@@ -98,12 +98,19 @@ final class Issue308DirectModeListTests: XCTestCase {
 
     // MARK: - Requirement: Server instructions state the track-changes default of open_document
 
-    // spec-example: che-word-mcp-tool-count-docs / Server instructions state that track changes are off by default
-    func testServerInstructionsStateThatTrackChangesAreOffByDefault() {
+    // spec-example: che-word-mcp-tool-count-docs / Server instructions state when open_document turns track changes on
+    func testServerInstructionsStateWhenOpenDocumentTurnsTrackChangesOn() throws {
         let instructions = WordMCPServer.serverInstructions
         XCTAssertFalse(instructions.contains("track changes enabled by default"),
                        "the instructions still say open_document enables track changes by default")
-        XCTAssertTrue(instructions.contains("track_changes: true"),
-                      "the instructions should say how to turn track changes on")
+        let lines = instructions.components(separatedBy: "\n")
+            .filter { $0.contains("`open_document` → get doc_id") }
+        XCTAssertEqual(lines.count, 1, "exactly one Common Workflows line describes open_document")
+        let line = try XCTUnwrap(lines.first)
+        // The parameter's default is false, but a document whose settings
+        // already turn track changes on keeps them on: open_document never
+        // turns them off (verify round 1 of #308).
+        XCTAssertTrue(line.contains("track changes are turned on only if you pass `track_changes: true`"), line)
+        XCTAssertTrue(line.contains("a document that already has track changes on keeps them on"), line)
     }
 }

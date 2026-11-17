@@ -1104,7 +1104,7 @@ actor WordMCPServer {
     3. `search_text` → find specific content
 
     **Edit document** (Session Mode):
-    1. `open_document` → get doc_id (track changes stay off unless you pass `track_changes: true`)
+    1. `open_document` → get doc_id (track changes are turned on only if you pass `track_changes: true`; a document that already has track changes on keeps them on)
     2. Edit: `insert_paragraph`, `replace_text`, `format_text`, etc.
     3. `finalize_document` → save and close in one step
     Or: `save_document` → write to disk, then `close_document` → release memory
