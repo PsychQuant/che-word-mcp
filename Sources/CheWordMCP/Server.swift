@@ -1057,12 +1057,16 @@ actor WordMCPServer {
 
     | Mode | Parameter | Use When | Tools |
     |------|-----------|----------|-------|
-    | **Direct Mode** | `source_path` | Quick read-only access, no state needed | Tools that take `source_path` |
+    | **Direct Mode** | `source_path` | Quick read-only access, no state needed | Listed under "Direct Mode Tools" below |
     | **Session Mode** | `doc_id` | Full read/write with open→edit→save lifecycle | Tools that take `doc_id` |
 
     ### Direct Mode (source_path)
     Pass `source_path` with the .docx file path. No need to call `open_document` first.
     Best for quick inspection: listing images, reading text, searching, checking properties.
+    The tools listed under "Direct Mode Tools" below all work this way; those that also take `doc_id` read an
+    open session instead when you pass it. `export_markdown` and `export_script` write a separate output file; the
+    source document is not changed. `classify_form` and `apply_form` are file-to-file tools (see below),
+    and the `splice_*_from_source` tools need a session `doc_id`: their `source_path` is the document they copy from.
 
     ```
     list_images: { "source_path": "/path/to/file.docx" }
@@ -1091,10 +1095,10 @@ actor WordMCPServer {
 
     ## Direct Mode Tools (source_path supported)
 
-    **Read content**: `get_text`, `get_document_text`, `get_paragraphs`, `get_document_info`, `search_text`
-    **List elements**: `list_images`, `list_styles`, `get_tables`, `get_cell_paragraphs`, `list_comments`,`list_hyperlinks`, `list_bookmarks`, `list_footnotes`, `list_endnotes`, `get_revisions`
-    **Properties**: `get_document_properties`, `get_section_properties`, `get_word_count_by_section`
-    **Export**: `export_markdown`
+    **Read content**: `get_text`, `get_document_text`, `get_paragraphs`, `get_document_info`, `get_cell_paragraphs`, `search_text`, `search_text_batch`, `find_inline_math_gaps`, `estimate_paragraph_for_page`
+    **List elements**: `list_images`, `list_styles`, `get_tables`, `list_comments`, `find_unresolved_comments`, `list_hyperlinks`, `list_bookmarks`, `list_footnotes`, `list_endnotes`, `get_revisions`, `list_content_controls`, `get_content_control`, `list_custom_xml_parts`, `list_numbering_definitions`, `get_style_inheritance_chain`
+    **Properties**: `get_document_properties`, `get_section_properties`, `get_all_sections`, `get_section_header_map`, `get_word_count_by_section`
+    **Export**: `export_markdown`, `export_script`, `get_script_coverage`, `export_revision_summary_markdown`, `export_comment_threads_markdown`
 
     ## Common Workflows
 
@@ -1104,7 +1108,7 @@ actor WordMCPServer {
     3. `search_text` → find specific content
 
     **Edit document** (Session Mode):
-    1. `open_document` → get doc_id (track changes enabled by default)
+    1. `open_document` → get doc_id (track changes stay off unless you pass `track_changes: true`)
     2. Edit: `insert_paragraph`, `replace_text`, `format_text`, etc.
     3. `finalize_document` → save and close in one step
     Or: `save_document` → write to disk, then `close_document` → release memory
