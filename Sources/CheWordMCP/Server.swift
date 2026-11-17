@@ -1064,7 +1064,7 @@ actor WordMCPServer {
     Pass `source_path` with the .docx file path. No need to call `open_document` first.
     Best for quick inspection: listing images, reading text, searching, checking properties.
     The tools listed under "Direct Mode Tools" below all work this way; those that also take `doc_id` read an
-    open session instead when you pass it. `export_markdown` and `export_script` write a separate output file; the
+    open session when you pass `doc_id` instead of `source_path`. `export_markdown` and `export_script` write a separate output file; the
     source document is not changed. `classify_form` and `apply_form` are file-to-file tools (see below),
     and the `splice_*_from_source` tools need a session `doc_id`: their `source_path` is the document they copy from.
 

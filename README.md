@@ -193,7 +193,7 @@ get_document_info: { "source_path": "/path/to/file.docx" }
 | Properties | `get_document_properties`, `get_section_properties`, `get_all_sections`, `get_section_header_map`, `get_word_count_by_section` |
 | Export | `export_markdown`, `export_script`, `get_script_coverage`, `export_revision_summary_markdown`, `export_comment_threads_markdown` |
 
-`export_markdown` and `export_script` write a separate output file; the source document is not changed. Tools that take both `source_path` and `doc_id` read an open session instead when you pass `doc_id`. The two `splice_*_from_source` tools are not in this list: they need a session `doc_id`, and their `source_path` is the document they copy from.
+`export_markdown` and `export_script` write a separate output file; the source document is not changed. Tools that take both `source_path` and `doc_id` read an open session when you pass `doc_id` instead of `source_path`. The two `splice_*_from_source` tools are not in this list: they need a session `doc_id`, and their `source_path` is the document they copy from.
 
 ### Session Mode (`doc_id`) — Full read/write lifecycle
 
