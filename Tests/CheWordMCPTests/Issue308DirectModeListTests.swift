@@ -11,9 +11,11 @@ import XCTest
 /// Spec: capability `che-word-mcp-tool-count-docs` (docs/spectra/specs).
 final class Issue308DirectModeListTests: XCTestCase {
 
-    /// File-to-file tools take `source_path` without `doc_id` but are described in their own
-    /// section of the instructions, not as Direct Mode reads.
-    private static let fileToFileTools: Set<String> = ["classify_form", "apply_form"]
+    /// Tools whose schema takes `source_path` without `doc_id` but which are not Direct Mode
+    /// reads (closed list, as in the requirement): the file-to-file tools, described in their
+    /// own section of the instructions, and `list_custom_xml_parts`, a stub that returns `[]`
+    /// without reading the document until it is implemented (#321).
+    private static let fileToFileTools: Set<String> = ["classify_form", "apply_form", "list_custom_xml_parts"]
 
     private static var repoRoot: URL {
         var url = URL(fileURLWithPath: #filePath)
