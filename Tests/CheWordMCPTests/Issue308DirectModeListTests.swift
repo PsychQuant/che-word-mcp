@@ -84,32 +84,74 @@ final class Issue308DirectModeListTests: XCTestCase {
                           where: "the server instructions' Direct Mode Tools section")
     }
 
+    /// What the README check finds in `readme`: the number stated on the
+    /// `**N tools support Direct Mode:**` line, the tools collected from the table under it,
+    /// and the problems found (an empty list means the format is right).
+    static func checkDirectModeTable(in readme: String) -> (stated: Int?, tools: [String], problems: [String]) {
+        var problems: [String] = []
+        let lines = readme.components(separatedBy: "\n")
+        guard let countLine = lines.firstIndex(where: { $0.hasPrefix("**") && $0.contains("tools support Direct Mode") }) else {
+            return (nil, [], ["README.md has no `**N tools support Direct Mode:**` line"])
+        }
+        // The whole line, so `**33.5 tools …**` or a stray word cannot pass as 33 (#308 round 2).
+        let countRegex = try! NSRegularExpression(pattern: "^\\*\\*([0-9]+) tools support Direct Mode:\\*\\*$")
+        let line = lines[countLine]
+        let match = countRegex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line))
+        let stated = match.flatMap { Range($0.range(at: 1), in: line) }.flatMap { Int(line[$0]) }
+        if stated == nil { problems.append("the count line is `\(line)`, not `**N tools support Direct Mode:**`") }
+        // The table directly under the count line: skip blank lines, then take the `|` rows.
+        let table = Array(lines[(countLine + 1)...].drop { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+            .prefix { $0.hasPrefix("|") })
+        // It must render as the two-column table the requirement states: a header row
+        // `| Category | Tools |`, a separator row, then the category rows, every row with
+        // exactly two cells; tools come from the `Tools` cell only (#308 round 2).
+        if table.count < 3 { problems.append("the Direct Mode table needs a header, a separator and rows") }
+        var tools: [String] = []
+        for (n, row) in table.enumerated() {
+            guard let cells = Self.cells(of: row), cells.count == 2 else {
+                problems.append("the row `\(row)` of the Direct Mode table does not have two cells")
+                continue
+            }
+            switch n {
+            case 0:
+                if cells != ["Category", "Tools"] { problems.append("the header row is `\(row)`, not `| Category | Tools |`") }
+            case 1:
+                if !cells.allSatisfy({ $0.range(of: "^:?-{3,}:?$", options: .regularExpression) != nil }) {
+                    problems.append("the second row `\(row)` of the Direct Mode table is not a Markdown separator row")
+                }
+            default:
+                tools += Self.backticked(in: cells[1])
+            }
+        }
+        return (stated, tools, problems)
+    }
+
+    /// The cells of a Markdown table row `| a | b |`, trimmed; nil when the row does not start
+    /// and end with `|`.
+    private static func cells(of row: String) -> [String]? {
+        let trimmed = row.trimmingCharacters(in: .whitespaces)
+        guard trimmed.count >= 2, trimmed.hasPrefix("|"), trimmed.hasSuffix("|") else { return nil }
+        return trimmed.dropFirst().dropLast().split(separator: "|", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+
     // spec-example: che-word-mcp-tool-count-docs / README.md lists every Direct Mode tool
     func testReadmeListsEveryDirectModeTool() async throws {
         let expected = await directModeTools()
         let readme = try String(contentsOf: Self.repoRoot.appendingPathComponent("README.md"), encoding: .utf8)
-        let lines = readme.components(separatedBy: "\n")
-        let countLine = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("**") && $0.contains("tools support Direct Mode") },
-                                      "README.md has no `**N tools support Direct Mode` line")
-        // The whole line, so `**33.5 tools …**` or a stray word cannot pass as 33 (#308 round 2).
-        let countRegex = try NSRegularExpression(pattern: "^\\*\\*([0-9]+) tools support Direct Mode:\\*\\*$")
-        let line = lines[countLine]
-        let match = countRegex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line))
-        let stated = match.flatMap { Range($0.range(at: 1), in: line) }.flatMap { Int(line[$0]) }
-        XCTAssertEqual(stated, expected.count, "README.md's count line is `\(line)`; it must read `**\(expected.count) tools support Direct Mode:**`")
-        // The table directly under the count line: skip blank lines, then take the `|` rows.
-        let table = lines[(countLine + 1)...].drop { $0.trimmingCharacters(in: .whitespaces).isEmpty }
-            .prefix { $0.hasPrefix("|") }
-        // It must render as a table: a header row, then a Markdown separator row (#308 round 2).
-        let tableLines = Array(table)
-        XCTAssertGreaterThanOrEqual(tableLines.count, 3, "README.md's Direct Mode table needs a header, a separator and rows")
-        let separator = try NSRegularExpression(pattern: "^\\|(\\s*:?-{3,}:?\\s*\\|)+\\s*$")
-        let second = tableLines.count > 1 ? tableLines[1] : ""
-        XCTAssertNotNil(separator.firstMatch(in: second, range: NSRange(second.startIndex..., in: second)),
-                        "the second line of README.md's Direct Mode table is `\(second)`, not a Markdown separator row")
-        let rows = table.dropFirst(2)   // header and separator rows
-        assertListMatches(rows.flatMap { Self.backticked(in: $0) }, expected: expected,
-                          where: "README.md's Direct Mode table")
+        let result = Self.checkDirectModeTable(in: readme)
+        XCTAssertEqual(result.problems, [], "README.md's Direct Mode count line or table")
+        XCTAssertEqual(result.stated, expected.count, "README.md's count line must read `**\(expected.count) tools support Direct Mode:**`")
+        assertListMatches(result.tools, expected: expected, where: "README.md's Direct Mode table")
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Separator row with one cell
+    func testReadmeCheckReportsARowWithoutTwoCells() {
+        let readme = ["**1 tools support Direct Mode:**", "", "| Category | Tools |", "| --- |",
+                      "| Read content | `get_text` |"].joined(separator: "\n")
+        let problems = Self.checkDirectModeTable(in: readme).problems
+        XCTAssertTrue(problems.contains { $0.contains("`| --- |`") && $0.contains("two cells") },
+                      "the check must report the row `| --- |` as not having two cells; it reported \(problems)")
     }
 
     // MARK: - Requirement: Server instructions state the track-changes default of open_document
