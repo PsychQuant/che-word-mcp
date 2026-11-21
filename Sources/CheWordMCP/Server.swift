@@ -15009,6 +15009,9 @@ actor WordMCPServer {
     // MARK: - #44 Phase 8.1: list_custom_xml_parts stub
     // TODO: replace with real implementation in Change B
     // (`che-word-mcp-customxml-databinding`).
+    // When it reads the document, remove it from the Direct Mode exceptions in the
+    // spec (che-word-mcp-tool-count-docs) and from `excludedTools` in
+    // Issue308DirectModeListTests, and add it back to both Direct Mode lists (#321).
 
     private func listCustomXmlParts(args: [String: Value]) async throws -> String {
         // Validate doc_id / source_path is at least present (so we surface

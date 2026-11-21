@@ -2,8 +2,9 @@ import XCTest
 @testable import CheWordMCP
 
 /// che-word-mcp#308 — the Direct Mode lists in the server instructions and in `README.md`
-/// were written by hand and named 19 tools each (different ones), while 34 registered tools
-/// can be called with `source_path` alone. These tests derive the Direct Mode set from the
+/// were written by hand and named 19 tools each (different ones), while 36 registered tools
+/// take `source_path` without requiring `doc_id` (33 of them are Direct Mode tools; the
+/// others are the closed list in `excludedTools`). These tests derive the Direct Mode set from the
 /// registered schemas and compare both lists with it, so a tool added later cannot be left
 /// out silently. They also pin the track-changes default the instructions state for
 /// `open_document`.
@@ -15,7 +16,7 @@ final class Issue308DirectModeListTests: XCTestCase {
     /// reads (closed list, as in the requirement): the file-to-file tools, described in their
     /// own section of the instructions, and `list_custom_xml_parts`, a stub that returns `[]`
     /// without reading the document until it is implemented (#321).
-    private static let fileToFileTools: Set<String> = ["classify_form", "apply_form", "list_custom_xml_parts"]
+    private static let excludedTools: Set<String> = ["classify_form", "apply_form", "list_custom_xml_parts"]
 
     private static var repoRoot: URL {
         var url = URL(fileURLWithPath: #filePath)
@@ -29,7 +30,7 @@ final class Issue308DirectModeListTests: XCTestCase {
     }
 
     /// Registered tools whose input schema has `source_path` and does not require `doc_id`,
-    /// minus the file-to-file tools.
+    /// minus the closed list of exceptions (`excludedTools`).
     private func directModeTools() async -> Set<String> {
         let tools = await WordMCPServer().toolsForTesting()
         var names: Set<String> = []
@@ -40,7 +41,7 @@ final class Issue308DirectModeListTests: XCTestCase {
             guard properties["source_path"] != nil, !required.contains("doc_id") else { continue }
             names.insert(tool.name)
         }
-        return names.subtracting(Self.fileToFileTools)
+        return names.subtracting(Self.excludedTools)
     }
 
     private static func backticked(in text: String) -> [String] {
