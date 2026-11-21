@@ -100,6 +100,13 @@ final class Issue308DirectModeListTests: XCTestCase {
         // The table directly under the count line: skip blank lines, then take the `|` rows.
         let table = lines[(countLine + 1)...].drop { $0.trimmingCharacters(in: .whitespaces).isEmpty }
             .prefix { $0.hasPrefix("|") }
+        // It must render as a table: a header row, then a Markdown separator row (#308 round 2).
+        let tableLines = Array(table)
+        XCTAssertGreaterThanOrEqual(tableLines.count, 3, "README.md's Direct Mode table needs a header, a separator and rows")
+        let separator = try NSRegularExpression(pattern: "^\\|(\\s*:?-{3,}:?\\s*\\|)+\\s*$")
+        let second = tableLines.count > 1 ? tableLines[1] : ""
+        XCTAssertNotNil(separator.firstMatch(in: second, range: NSRange(second.startIndex..., in: second)),
+                        "the second line of README.md's Direct Mode table is `\(second)`, not a Markdown separator row")
         let rows = table.dropFirst(2)   // header and separator rows
         assertListMatches(rows.flatMap { Self.backticked(in: $0) }, expected: expected,
                           where: "README.md's Direct Mode table")
