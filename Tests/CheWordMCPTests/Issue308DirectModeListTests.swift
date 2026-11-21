@@ -45,7 +45,9 @@ final class Issue308DirectModeListTests: XCTestCase {
     }
 
     private static func backticked(in text: String) -> [String] {
-        let regex = try! NSRegularExpression(pattern: "`([a-z][a-z0-9_]*)`")
+        // Every backticked span, whatever its spelling: a misspelt entry such as
+        // `list-images` must show up as an extra name, not be skipped (#308 round 2).
+        let regex = try! NSRegularExpression(pattern: "`([^`\\n]+)`")
         let ns = text as NSString
         return regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
             .map { ns.substring(with: $0.range(at: 1)) }
@@ -89,8 +91,12 @@ final class Issue308DirectModeListTests: XCTestCase {
         let lines = readme.components(separatedBy: "\n")
         let countLine = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("**") && $0.contains("tools support Direct Mode") },
                                       "README.md has no `**N tools support Direct Mode` line")
-        let stated = Int(lines[countLine].dropFirst(2).prefix { $0.isNumber })
-        XCTAssertEqual(stated, expected.count, "README.md states \(stated.map(String.init) ?? "no number") Direct Mode tools")
+        // The whole line, so `**33.5 tools …**` or a stray word cannot pass as 33 (#308 round 2).
+        let countRegex = try NSRegularExpression(pattern: "^\\*\\*([0-9]+) tools support Direct Mode:\\*\\*$")
+        let line = lines[countLine]
+        let match = countRegex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line))
+        let stated = match.flatMap { Range($0.range(at: 1), in: line) }.flatMap { Int(line[$0]) }
+        XCTAssertEqual(stated, expected.count, "README.md's count line is `\(line)`; it must read `**\(expected.count) tools support Direct Mode:**`")
         // The table directly under the count line: skip blank lines, then take the `|` rows.
         let table = lines[(countLine + 1)...].drop { $0.trimmingCharacters(in: .whitespaces).isEmpty }
             .prefix { $0.hasPrefix("|") }
