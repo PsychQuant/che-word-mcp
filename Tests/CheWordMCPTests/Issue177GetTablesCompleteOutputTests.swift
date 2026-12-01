@@ -20,12 +20,12 @@ import OOXMLSwift
 /// and cell-text truncation were entirely silent, so the tool's own output
 /// contradicted its own header (`[0] 2x5 table` followed by three columns).
 ///
-/// Downstream consequence: PsychQuant/ntu-claude-plugins#16 built an
+/// Downstream consequence: PsychQuantAdmin/ntu-claude-plugins#16 built an
 /// exhaustive cell-by-cell fidelity gate on the premise that `get_tables`
 /// returns the whole table. It compared the first 3 rows × 3 columns × 15
 /// characters and reported PASS.
 ///
-/// Refs PsychQuant/macdoc#157, PsychQuant/ntu-claude-plugins#16. Sibling
+/// Refs PsychQuant/macdoc#157, PsychQuantAdmin/ntu-claude-plugins#16. Sibling
 /// truncations in four other tools: #178.
 final class Issue177GetTablesCompleteOutputTests: XCTestCase {
 
