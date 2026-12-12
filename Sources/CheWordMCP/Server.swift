@@ -1298,7 +1298,7 @@ actor WordMCPServer {
     /// Snapshot the session state for response serialization.
     /// Returns nil if `docId` is unknown.
     private func sessionStateView(for docId: String) -> SessionStateView? {
-        guard openDocuments[docId] != nil,
+        guard let document = openDocuments[docId],
               let sourcePath = documentOriginalPaths[docId] else {
             return nil
         }
@@ -1310,7 +1310,12 @@ actor WordMCPServer {
             diskHash: documentDiskHash[docId],
             diskMtime: documentDiskMtime[docId],
             isDirty: isDirty(docId: docId),
-            trackChangesEnabled: documentTrackChangesEnforced[docId] ?? false,
+            // #320: the document's actual state, the same source
+            // `get_document_session_state` reads — not the `track_changes`
+            // argument `open_document` happened to receive, which disagrees
+            // with the document whenever tracking was already on in the file
+            // or was toggled later by enable/disable_track_changes.
+            trackChangesEnabled: document.isTrackChangesEnabled(),
             autosaveDetected: autosaveDetected,
             autosavePath: autosaveDetected ? autosavePath : nil
         )
@@ -8258,7 +8263,19 @@ actor WordMCPServer {
             try await storeDocument(doc, for: docId)
         }
 
-        let tcLabel = trackChanges ? "Track changes enabled." : "Track changes disabled (default since v3.0.0; pass track_changes: true to enable)."
+        // #320: report the state the document is actually in. `track_changes`
+        // only ever turns tracking ON — a document whose settings.xml already
+        // has it on stays on (and is written back that way), so "disabled"
+        // was the opposite of the truth for those documents.
+        let trackingIsOn = openDocuments[docId]?.isTrackChangesEnabled() ?? doc.isTrackChangesEnabled()
+        let tcLabel: String
+        if trackChanges {
+            tcLabel = "Track changes enabled."
+        } else if trackingIsOn {
+            tcLabel = "Track changes enabled (already on in the document; open_document never turns it off — call disable_track_changes to stop tracking)."
+        } else {
+            tcLabel = "Track changes disabled (default since v3.0.0; pass track_changes: true to enable)."
+        }
         openedSuccessfully = true
         return "Opened document '\(path)' with id: \(docId). \(tcLabel)"
     }
