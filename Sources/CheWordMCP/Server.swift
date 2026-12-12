@@ -1576,7 +1576,7 @@ actor WordMCPServer {
             // 文件管理
             Tool(
                 name: "create_document",
-                description: "建立新的 Word 文件 (.docx)，預設啟用追蹤修訂",
+                description: "建立新的 Word 文件 (.docx)。追蹤修訂預設關閉；傳 track_changes: true 才啟用",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
