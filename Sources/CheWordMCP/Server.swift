@@ -5428,7 +5428,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "compare_documents",
-                description: "比對兩個 Word 文件的差異（段落層級），只回傳差異部分。支援文字、格式、結構比對模式",
+                description: "比對兩個 Word 文件的差異（段落層級），只回傳差異部分。支援文字、格式、結構比對模式。表格儲存格內的段落（含巢狀表格）也納入比對：本文段落以 get_paragraphs 的索引標示（A[3]），表格段落以位置標示（A[table 0 row 1 col 2 para 0]，table／row／col 與表格工具的 0 起算索引相同）。頁首、頁尾、註腳、尾註、文字方塊不在比對範圍",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -16937,6 +16937,11 @@ actor WordMCPServer {
 
     private struct ParagraphSnapshot {
         let index: Int
+        /// What the comparison output prints inside `A[…]` / `B[…]`: the
+        /// `get_paragraphs` index for a body paragraph, or the table location
+        /// (`table 0 row 1 col 2 para 0`) for a table-cell paragraph (#298).
+        let label: String
+        let inTableCell: Bool
         let text: String
         let textHash: Int
         let style: String?
@@ -16959,19 +16964,88 @@ actor WordMCPServer {
         let formattedB: String?
     }
 
+    /// The paragraphs `compare_documents` compares, in document order.
+    ///
+    /// #298: this used to be `doc.getParagraphs()` — top-level body paragraphs
+    /// only — so two documents that differed only inside a table compared as
+    /// identical. Table-cell paragraphs (nested tables included) are now part
+    /// of the sequence. A body paragraph keeps its `get_paragraphs` index as
+    /// its label; a table-cell paragraph is labelled by where it sits, with
+    /// the same 0-based `table_index` / `row` / `col` the table tools take.
     private func snapshotParagraphs(_ doc: WordDocument) -> [ParagraphSnapshot] {
-        let paragraphs = doc.getParagraphs()
-        return paragraphs.enumerated().map { (index, para) in
+        var result: [ParagraphSnapshot] = []
+        var bodyIndex = 0
+        var tableIndex = 0
+        var nestedInControlIndex = 0
+
+        func add(_ para: Paragraph, label: String, inTableCell: Bool) {
             let text = para.getText().trimmingCharacters(in: .whitespacesAndNewlines)
-            return ParagraphSnapshot(
-                index: index,
+            // `formatParagraphWithMarkup` leads with "[n] ". The position is
+            // already in `label`, and comparing with it made every matched
+            // paragraph after an insertion look reformatted, so it is dropped
+            // here for body and table-cell paragraphs alike.
+            let markup = String(formatParagraphWithMarkup(para, index: 0).dropFirst("[0] ".count))
+            result.append(ParagraphSnapshot(
+                index: result.count,
+                label: label,
+                inTableCell: inTableCell,
                 text: text,
                 textHash: text.hashValue,
                 style: para.properties.style,
-                formattedText: formatParagraphWithMarkup(para, index: index),
+                formattedText: markup,
                 keepNext: para.properties.keepNext
-            )
+            ))
         }
+
+        func walkTable(_ table: Table, label: String) {
+            for (rowIndex, row) in table.rows.enumerated() {
+                for (colIndex, cell) in row.cells.enumerated() {
+                    let cellLabel = "\(label) row \(rowIndex) col \(colIndex)"
+                    for (paraIndex, para) in cell.paragraphs.enumerated() {
+                        add(para, label: "\(cellLabel) para \(paraIndex)", inTableCell: true)
+                    }
+                    for (nestedIndex, nested) in cell.nestedTables.enumerated() {
+                        walkTable(nested, label: "\(cellLabel) nested table \(nestedIndex)")
+                    }
+                }
+            }
+        }
+
+        func walk(_ child: BodyChild, insideContentControl: Bool) {
+            switch child {
+            case .paragraph(let para):
+                add(para, label: String(bodyIndex), inTableCell: false)
+                bodyIndex += 1
+            case .table(let table):
+                if insideContentControl {
+                    // Not addressable by `table_index` (the table tools count
+                    // direct body children only), so it gets its own label.
+                    walkTable(table, label: "content-control table \(nestedInControlIndex)")
+                    nestedInControlIndex += 1
+                } else {
+                    walkTable(table, label: "table \(tableIndex)")
+                    tableIndex += 1
+                }
+            case .contentControl(_, let children):
+                for inner in children { walk(inner, insideContentControl: true) }
+            case .bookmarkMarker, .rawBlockElement:
+                break
+            }
+        }
+
+        for child in doc.body.children { walk(child, insideContentControl: false) }
+        return result
+    }
+
+    /// `(N paragraphs, M words)` for the comparison header; says how many of
+    /// the paragraphs sit in table cells when any do (#298).
+    private func comparisonCounts(_ snapshots: [ParagraphSnapshot]) -> String {
+        let words = snapshots.reduce(0) { $0 + countWords($1.text) }
+        let inTables = snapshots.filter { $0.inTableCell }.count
+        let paragraphs = inTables > 0
+            ? "\(snapshots.count) paragraphs incl. \(inTables) in table cells"
+            : "\(snapshots.count) paragraphs"
+        return "\(paragraphs), \(formatNumber(words)) words"
     }
 
     private func computeLCS(_ a: [ParagraphSnapshot], _ b: [ParagraphSnapshot]) -> [[Int]] {
@@ -17135,8 +17209,8 @@ actor WordMCPServer {
     ) -> String {
         var output = """
         === Document Comparison (Structure) ===
-        Base: \(docIdA) (\(infoA.paragraphs) paragraphs, \(formatNumber(infoA.words)) words)
-        Compare: \(docIdB) (\(infoB.paragraphs) paragraphs, \(formatNumber(infoB.words)) words)
+        Base: \(docIdA) (\(comparisonCounts(snapshotsA)))
+        Compare: \(docIdB) (\(comparisonCounts(snapshotsB)))
 
         --- Statistics ---
         Paragraph count: \(infoA.paragraphs) → \(infoB.paragraphs) (\(infoB.paragraphs >= infoA.paragraphs ? "+" : "")\(infoB.paragraphs - infoA.paragraphs))
@@ -17174,7 +17248,7 @@ actor WordMCPServer {
             if isMatch {
                 let indent = headingIndent(s.style ?? "")
                 let marker = isHeuristic ? " (?)" : ""
-                output += "\(indent)[\(s.index)] (\(s.style ?? ""))\(marker) \(truncateText(s.text, summarize: summarize))\n"
+                output += "\(indent)[\(s.label)] (\(s.style ?? ""))\(marker) \(truncateText(s.text, summarize: summarize))\n"
             }
         }
         output += "\n--- Heading Outline: Compare (\(docIdB)) ---\n"
@@ -17183,7 +17257,7 @@ actor WordMCPServer {
             if isMatch {
                 let indent = headingIndent(s.style ?? "")
                 let marker = isHeuristic ? " (?)" : ""
-                output += "\(indent)[\(s.index)] (\(s.style ?? ""))\(marker) \(truncateText(s.text, summarize: summarize))\n"
+                output += "\(indent)[\(s.label)] (\(s.style ?? ""))\(marker) \(truncateText(s.text, summarize: summarize))\n"
             }
         }
         return output
@@ -17191,10 +17265,14 @@ actor WordMCPServer {
 
     private func formatComparisonResult(
         docIdA: String, docIdB: String,
-        infoA: (paragraphs: Int, words: Int), infoB: (paragraphs: Int, words: Int),
+        snapshotsA: [ParagraphSnapshot], snapshotsB: [ParagraphSnapshot],
         entries: [DiffEntry], mode: String, contextLines: Int, maxResults: Int = 0,
         summarize: Bool = false
     ) -> String {
+        // #298: entries carry positions in the snapshot sequences; the output
+        // prints each paragraph's label (body index, or table location).
+        func labelA(_ position: Int?) -> String { position.map { snapshotsA[$0].label } ?? "?" }
+        func labelB(_ position: Int?) -> String { position.map { snapshotsB[$0].label } ?? "?" }
         let unchanged = entries.filter { $0.type == .unchanged }.count
         let modified = entries.filter { $0.type == .modified }.count
         let added = entries.filter { $0.type == .added }.count
@@ -17204,18 +17282,19 @@ actor WordMCPServer {
         if modified == 0 && added == 0 && deleted == 0 && formatOnly == 0 {
             return """
             === Document Comparison ===
-            Base: \(docIdA) (\(infoA.paragraphs) paragraphs, \(formatNumber(infoA.words)) words)
-            Compare: \(docIdB) (\(infoB.paragraphs) paragraphs, \(formatNumber(infoB.words)) words)
+            Base: \(docIdA) (\(comparisonCounts(snapshotsA)))
+            Compare: \(docIdB) (\(comparisonCounts(snapshotsB)))
             Mode: \(mode)
 
             Documents are identical.
+            (Compared: body paragraphs and table-cell paragraphs. Headers, footers, footnotes, endnotes and text boxes are not compared.)
             """
         }
 
         var output = """
         === Document Comparison ===
-        Base: \(docIdA) (\(infoA.paragraphs) paragraphs, \(formatNumber(infoA.words)) words)
-        Compare: \(docIdB) (\(infoB.paragraphs) paragraphs, \(formatNumber(infoB.words)) words)
+        Base: \(docIdA) (\(comparisonCounts(snapshotsA)))
+        Compare: \(docIdB) (\(comparisonCounts(snapshotsB)))
         Mode: \(mode)
 
         --- Summary ---
@@ -17249,24 +17328,24 @@ actor WordMCPServer {
                     lookBack -= 1
                 }
                 for ctx in contextEntries {
-                    output += "\n  . A[\(ctx.indexA ?? 0)] \(truncateText(ctx.textA ?? "", summarize: summarize))"
+                    output += "\n  . A[\(labelA(ctx.indexA))] \(truncateText(ctx.textA ?? "", summarize: summarize))"
                 }
             }
 
             let style = entry.style ?? "Normal"
             switch entry.type {
             case .modified:
-                output += "\n[MODIFIED] A[\(entry.indexA!)] → B[\(entry.indexB!)] (\(style))"
+                output += "\n[MODIFIED] A[\(labelA(entry.indexA))] → B[\(labelB(entry.indexB))] (\(style))"
                 output += "\n  - \(truncateText(entry.textA ?? "", summarize: summarize))"
                 output += "\n  + \(truncateText(entry.textB ?? "", summarize: summarize))"
             case .deleted:
-                output += "\n[DELETED] A[\(entry.indexA!)] (\(style))"
+                output += "\n[DELETED] A[\(labelA(entry.indexA))] (\(style))"
                 output += "\n  \(truncateText(entry.textA ?? "", summarize: summarize))"
             case .added:
-                output += "\n[ADDED] B[\(entry.indexB!)] (\(style))"
+                output += "\n[ADDED] B[\(labelB(entry.indexB))] (\(style))"
                 output += "\n  \(truncateText(entry.textB ?? "", summarize: summarize))"
             case .formatOnly:
-                output += "\n[FORMAT_ONLY] A[\(entry.indexA!)] → B[\(entry.indexB!)] (\(style))"
+                output += "\n[FORMAT_ONLY] A[\(labelA(entry.indexA))] → B[\(labelB(entry.indexB))] (\(style))"
                 output += "\n  Text: \(truncateText(entry.textA ?? "", summarize: summarize))"
                 // Show formatting diff
                 let fmtA = entry.formattedA ?? ""
@@ -17360,7 +17439,7 @@ actor WordMCPServer {
 
         return formatComparisonResult(
             docIdA: docIdA, docIdB: docIdB,
-            infoA: infoA, infoB: infoB,
+            snapshotsA: snapshotsA, snapshotsB: snapshotsB,
             entries: entries, mode: mode, contextLines: contextLines, maxResults: maxResults,
             summarize: summarize
         )
@@ -17461,11 +17540,9 @@ actor WordMCPServer {
                 let snapB = snapshotParagraphs(to.doc)
                 let dp = computeLCS(snapA, snapB)
                 let entries = buildDiffEntries(snapA, snapB, dp, mode: "text")
-                let infoA = (paragraphs: snapA.count, words: snapA.reduce(0) { $0 + countWords($1.text) })
-                let infoB = (paragraphs: snapB.count, words: snapB.reduce(0) { $0 + countWords($1.text) })
                 let diffText = formatComparisonResult(
                     docIdA: from.label, docIdB: to.label,
-                    infoA: infoA, infoB: infoB,
+                    snapshotsA: snapA, snapshotsB: snapB,
                     entries: entries, mode: "text", contextLines: 0, maxResults: 0,
                     summarize: summarize
                 )
