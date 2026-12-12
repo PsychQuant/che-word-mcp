@@ -1295,6 +1295,62 @@ actor WordMCPServer {
         }
     }
 
+    /// #301 workaround (che-word-mcp side; the root cause is in ooxml-swift's
+    /// `DocxWriter.hasNewTypedParts` / `hasNewTypedRelationships`, the same
+    /// gap #134 worked around for `commentsExtended.xml`). In overlay mode —
+    /// a document opened from an existing file — the writer re-emits
+    /// `[Content_Types].xml` and `word/_rels/document.xml.rels` only when they
+    /// are marked dirty or when it notices a new header, footer, image or
+    /// hyperlink. `insertComment`, `insertFootnote`, `insertEndnote` and the
+    /// numbering mutators mark only their own part (and `document.xml`), so
+    /// the first comment / footnote / endnote / list added to a document that
+    /// never had that part wrote `word/comments.xml` (etc.) into the package
+    /// with no Override and no relationship. Word then shows blank comment
+    /// cards, while `list_comments` — which reads the part directly — reports
+    /// everything as fine.
+    ///
+    /// Runs on every committed mutation: when the typed model holds content
+    /// for one of these parts and the source archive's `[Content_Types].xml`
+    /// does not declare it, both package files are marked dirty so the
+    /// overlay writer recomputes them (a merge with what the source already
+    /// declares, not a replacement). Returns the part names it found
+    /// unregistered (empty when nothing was marked).
+    ///
+    /// Known limit, inherited from the overlay merge itself: the merge treats
+    /// comments / footnotes / endnotes / numbering as owned by the typed
+    /// model, so a part the typed model reads as empty (for example a
+    /// `footnotes.xml` holding only Word's separator notes) loses its Override
+    /// and relationship once these files are recomputed. That already happens
+    /// on the first image / header / footer insert; this makes the first
+    /// comment, footnote, endnote or list another trigger for it.
+    @discardableResult
+    static func markFirstUseTypedPartsDirtyIfNeeded(_ doc: inout WordDocument) -> [String] {
+        // Scratch mode (no source archive) writes every package file anyway.
+        guard let archive = doc.archiveTempDir else { return [] }
+        // Already marked by an earlier mutation (or by anything else): nothing
+        // to add, and `markPartDirty` is not free of side effects.
+        let alreadyDirty = doc.modifiedPartsView
+        if alreadyDirty.contains("[Content_Types].xml"),
+           alreadyDirty.contains("word/_rels/document.xml.rels") {
+            return []
+        }
+        var present: [String] = []
+        if !doc.comments.comments.isEmpty { present.append("comments.xml") }
+        if !doc.footnotes.footnotes.isEmpty { present.append("footnotes.xml") }
+        if !doc.endnotes.endnotes.isEmpty { present.append("endnotes.xml") }
+        if !doc.numbering.abstractNums.isEmpty { present.append("numbering.xml") }
+        guard !present.isEmpty else { return [] }
+        let contentTypesURL = archive.appendingPathComponent("[Content_Types].xml")
+        guard let contentTypes = try? String(contentsOf: contentTypesURL, encoding: .utf8) else {
+            return []  // unreadable source Content_Types: nothing to compare against
+        }
+        let unregistered = present.filter { !contentTypes.contains("/word/\($0)\"") }
+        guard !unregistered.isEmpty else { return [] }
+        doc.markPartDirty("[Content_Types].xml")
+        doc.markPartDirty("word/_rels/document.xml.rels")
+        return unregistered
+    }
+
     /// Snapshot the session state for response serialization.
     /// Returns nil if `docId` is unknown.
     private func sessionStateView(for docId: String) -> SessionStateView? {
@@ -1344,6 +1400,8 @@ actor WordMCPServer {
         var doc = document
         if markDirty {
             enforceTrackChangesIfNeeded(&doc, docId: docId)
+            // #301: a part created on first use must be registered in the package.
+            Self.markFirstUseTypedPartsDirtyIfNeeded(&doc)
         }
         openDocuments[docId] = doc
         documentDirtyState[docId] = markDirty
