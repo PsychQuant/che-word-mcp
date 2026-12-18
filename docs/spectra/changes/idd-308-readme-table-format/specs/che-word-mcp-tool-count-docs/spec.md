@@ -37,6 +37,11 @@ A tool is a Direct Mode tool when it is registered by `allTools`, its input sche
 - **WHEN** its Direct Mode table is checked
 - **THEN** the check reports the row `| --- |` as not having two cells
 
+#### Scenario: The README table is not followed by a blank line
+
+- **WHEN** a non-blank line directly follows the last row of the table under the `**N tools support Direct Mode:**` line
+- **THEN** the documentation test fails and names that line
+
 ##### Example: Text directly under the table
 
 - **GIVEN** a README whose lines are `**1 tools support Direct Mode:**`, a blank line, `| Category | Tools |`, `|---|---|`, ``| Read content | `get_text` |`` and `` `list_images` too ``
