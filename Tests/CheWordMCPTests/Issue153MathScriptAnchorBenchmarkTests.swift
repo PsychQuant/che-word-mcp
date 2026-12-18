@@ -53,7 +53,11 @@ import OOXMLSwift
 /// trials" technique (not mean/sum) to filter out scheduler jitter — the
 /// minimum observed time is the closest a wall-clock measurement gets to
 /// "the actual cost of the code", since noise can only ever make a trial
-/// SLOWER, never faster, than the true cost.
+/// SLOWER, never faster, than the true cost. Since #317 the two paths are
+/// timed interleaved (so a load spike hits both, not one), and a ratio over
+/// the ceiling is re-measured before it counts: on a heavily loaded machine
+/// the old "all of one path, then all of the other" order produced a 12.8x
+/// ratio with no code change.
 final class Issue153MathScriptAnchorBenchmarkTests: XCTestCase {
 
     /// Builds a document with `paragraphCount` paragraphs of `~charsPerParagraph`
@@ -72,17 +76,63 @@ final class Issue153MathScriptAnchorBenchmarkTests: XCTestCase {
         return doc
     }
 
-    /// Minimum wall-clock time (seconds) of `trials` repeated calls to `body`.
-    private func minTime(trials: Int, _ body: () -> Void) -> Double {
-        var best = Double.infinity
-        for _ in 0..<trials {
-            let start = CFAbsoluteTimeGetCurrent()
-            body()
-            let elapsed = CFAbsoluteTimeGetCurrent() - start
-            best = min(best, elapsed)
-        }
-        return best
+    /// One timed call, in seconds, on the monotonic clock.
+    private func time(_ body: () -> Void) -> Double {
+        let start = DispatchTime.now().uptimeNanoseconds
+        body()
+        return Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000_000
     }
+
+    /// Minimum time of each of two bodies over `trials` trials, measured
+    /// INTERLEAVED (#317): every trial times both bodies back to back, and
+    /// the order alternates from trial to trial. Timing all of one path and
+    /// then all of the other lets a load spike land on one path only — the
+    /// ratio then measures the machine, not the code. Interleaved, both
+    /// paths see the same load, and the per-path minimum still filters the
+    /// jitter that remains.
+    private func interleavedMinTimes(
+        trials: Int, baseline: () -> Void, candidate: () -> Void
+    ) -> BenchmarkSample {
+        var bestBaseline = Double.infinity
+        var bestCandidate = Double.infinity
+        for trial in 0..<trials {
+            if trial.isMultiple(of: 2) {
+                bestBaseline = min(bestBaseline, time(baseline))
+                bestCandidate = min(bestCandidate, time(candidate))
+            } else {
+                bestCandidate = min(bestCandidate, time(candidate))
+                bestBaseline = min(bestBaseline, time(baseline))
+            }
+        }
+        return BenchmarkSample(baseline: bestBaseline, candidate: bestCandidate)
+    }
+
+    struct BenchmarkSample {
+        let baseline: Double
+        let candidate: Double
+        var ratio: Double { baseline > 0 ? candidate / baseline : candidate / 0.000_001 }
+    }
+
+    /// The verdict of up to `maxRounds` measurements (#317): a round whose
+    /// ratio is under `ceiling` settles it at once; a round over the ceiling
+    /// is measured again, and only `maxRounds` rounds in a row over the
+    /// ceiling count as a failure. A real regression (the canonicalizer
+    /// turning quadratic) is over the ceiling every round; a busy machine is
+    /// not. Returns the last sample taken and how many rounds it took.
+    static func settle(
+        maxRounds: Int, ceiling: Double, measure: () -> BenchmarkSample
+    ) -> (sample: BenchmarkSample, rounds: Int) {
+        var sample = measure()
+        var rounds = 1
+        while sample.ratio >= ceiling && rounds < maxRounds {
+            sample = measure()
+            rounds += 1
+        }
+        return (sample, rounds)
+    }
+
+    /// Rounds measured before an over-the-ceiling ratio is reported.
+    private let maxRounds = 3
 
     /// Sanity ceiling for the flag-on/flag-off ratio. NOT the 2x #153 asks
     /// to verify (measured to be false, see file-level doc comment) — a
@@ -109,18 +159,20 @@ final class Issue153MathScriptAnchorBenchmarkTests: XCTestCase {
             2000
         )
 
-        let exactTime = minTime(trials: 20) {
-            _ = doc.findBodyChildContainingText("typical anchor", options: .exact)
+        let (sample, rounds) = Self.settle(maxRounds: maxRounds, ceiling: sanityRatioCeiling) {
+            interleavedMinTimes(
+                trials: 20,
+                baseline: { _ = doc.findBodyChildContainingText("typical anchor", options: .exact) },
+                candidate: {
+                    _ = doc.findBodyChildContainingText(
+                        "typical anchor", options: AnchorLookupOptions(mathScriptInsensitive: true))
+                })
         }
-        let mathScriptTime = minTime(trials: 20) {
-            _ = doc.findBodyChildContainingText("typical anchor", options: AnchorLookupOptions(mathScriptInsensitive: true))
-        }
-
-        let ratio = exactTime > 0 ? mathScriptTime / exactTime : mathScriptTime / 0.000_001
+        let (exactTime, mathScriptTime, ratio) = (sample.baseline, sample.candidate, sample.ratio)
         XCTAssertLessThan(
             ratio, sanityRatioCeiling,
             "#153 benchmark: flag-on \(mathScriptTime)s vs flag-off \(exactTime)s over a 2000-paragraph "
-                + "document — ratio \(ratio)x. #153's own 2x target is NOT met (root cause diagnosed: "
+                + "document — ratio \(ratio)x after \(rounds) interleaved round(s). #153's own 2x target is NOT met (root cause diagnosed: "
                 + "canonicalizeMathScriptVariants has no short-circuit for math-script-free text; fix belongs "
                 + "in ooxml-swift, see this test file's doc comment and the delivery report) — this assertion "
                 + "only catches a ratio blowing past \(sanityRatioCeiling)x (a genuine regression), not the "
@@ -142,19 +194,65 @@ final class Issue153MathScriptAnchorBenchmarkTests: XCTestCase {
             2000
         )
 
-        let exactTime = minTime(trials: 20) {
-            _ = doc.findBodyChildContainingText("H0", options: .exact)
+        let (sample, rounds) = Self.settle(maxRounds: maxRounds, ceiling: sanityRatioCeiling) {
+            interleavedMinTimes(
+                trials: 20,
+                baseline: { _ = doc.findBodyChildContainingText("H0", options: .exact) },
+                candidate: {
+                    _ = doc.findBodyChildContainingText(
+                        "H₀", options: AnchorLookupOptions(mathScriptInsensitive: true))
+                })
         }
-        let mathScriptTime = minTime(trials: 20) {
-            _ = doc.findBodyChildContainingText("H₀", options: AnchorLookupOptions(mathScriptInsensitive: true))
-        }
-
-        let ratio = exactTime > 0 ? mathScriptTime / exactTime : mathScriptTime / 0.000_001
+        let (exactTime, mathScriptTime, ratio) = (sample.baseline, sample.candidate, sample.ratio)
         XCTAssertLessThan(
             ratio, sanityRatioCeiling,
             "#153 benchmark (Unicode needle): flag-on \(mathScriptTime)s vs flag-off \(exactTime)s — ratio "
-                + "\(ratio)x. See testMathScriptInsensitiveLookupLatencyBenchmark's failure message for the "
+                + "\(ratio)x after \(rounds) interleaved round(s). See testMathScriptInsensitiveLookupLatencyBenchmark's failure message for the "
                 + "same root-cause note; this assertion only catches a ratio blowing past \(sanityRatioCeiling)x."
         )
+    }
+
+    // MARK: - #317: the re-measure rule itself
+
+    func testSettleAcceptsFirstRoundUnderCeiling() {
+        var calls = 0
+        let (sample, rounds) = Self.settle(maxRounds: 3, ceiling: 10) {
+            calls += 1
+            return BenchmarkSample(baseline: 1, candidate: 2.7)
+        }
+        XCTAssertEqual(rounds, 1)
+        XCTAssertEqual(calls, 1, "a passing round is not measured again")
+        XCTAssertEqual(sample.ratio, 2.7, accuracy: 0.0001)
+    }
+
+    func testSettleRemeasuresAnOverCeilingRound() {
+        // First round is the busy-machine outlier from #317 (12.8x); the
+        // re-measure is back to normal.
+        var samples = [
+            BenchmarkSample(baseline: 1, candidate: 12.8),
+            BenchmarkSample(baseline: 1, candidate: 2.7),
+        ]
+        let (sample, rounds) = Self.settle(maxRounds: 3, ceiling: 10) { samples.removeFirst() }
+        XCTAssertEqual(rounds, 2)
+        XCTAssertLessThan(sample.ratio, 10)
+    }
+
+    func testSettleStillReportsAPersistentRegression() {
+        var calls = 0
+        let (sample, rounds) = Self.settle(maxRounds: 3, ceiling: 10) {
+            calls += 1
+            return BenchmarkSample(baseline: 1, candidate: 40)
+        }
+        XCTAssertEqual(rounds, 3)
+        XCTAssertEqual(calls, 3, "no more than maxRounds measurements")
+        XCTAssertGreaterThanOrEqual(sample.ratio, 10, "a ratio over the ceiling every round is still a failure")
+    }
+
+    func testInterleavedMinTimesRunsBothBodiesEveryTrial() {
+        var baselineCalls = 0
+        var candidateCalls = 0
+        _ = interleavedMinTimes(trials: 5, baseline: { baselineCalls += 1 }, candidate: { candidateCalls += 1 })
+        XCTAssertEqual(baselineCalls, 5)
+        XCTAssertEqual(candidateCalls, 5)
     }
 }
