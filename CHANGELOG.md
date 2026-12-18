@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **說明文字與實際行為對齊**（#312）。沒有工具的行為改變。
+  - server instructions 的 mode 表不再把 Direct Mode 說成唯讀，也不再說它的工具是「帶 `source_path` 的工具」：`export_markdown`、`export_script` 會寫輸出檔，帶 `source_path` 的工具也不全是 Direct Mode 工具。那一列改成指向下方的 Direct Mode Tools 清單。`README.md` 的小節標題與兩份 README 開頭的 Dual-Mode 功能列同步。
+  - `replace_content_control_content` 的工具說明把檢查稱為「禁止清單」並列出四項（去掉前後空白後以 `<?xml` 開頭，或內容含 `<w:sdt`、`<w:body`、`<w:sectPr`）；原本寫「白名單」，但其他內容一律接受。檢查本身沒有變（PsychQuant/ooxml-swift#254）。
+  - 兩份 README：`insert_image_watermark`（以 `create_document` 新建的文件要先 `save_document`，再對同一個 `doc_id` 呼叫 `reload_from_disk`，或關閉後重新 `open_document`）、`set_columns`（`equal_width` 也不會寫入）、`apply_form`（`output_path` 已存在時要帶 `overwrite: true`）。
+
 ## [4.10.0] - 2026-11-11
 
 > 新增表單整理工具 `classify_form`／`apply_form`。相依升到 ooxml-swift 3.22.0：開啟既有文件後若只做定點編輯，存檔時只重寫被編輯的 body 區塊（同一個 session 做過「加在文件尾端」的操作就不適用，見 Changed）；表格儲存格維持段落與巢狀表格的來源順序。用 `replace_text` 遮蔽內容的人請看 Changed 的說明。

@@ -224,6 +224,30 @@ final class ContentControlToolsTests: XCTestCase {
             "element name missing: \(body)")
     }
 
+    // #312: the check trims whitespace before it looks for an XML declaration.
+    // spec-example: che-word-mcp-insertion-tools / XML declaration after leading whitespace
+    func testReplaceContentControlContentRejectsXmlDeclarationAfterWhitespace() async throws {
+        let server = await WordMCPServer()
+        let docId = "rpl-xml-\(UUID().uuidString)"
+        await openFreshDocument(server, id: docId)
+        defer { Task { await discardDocument(server, id: docId) } }
+
+        let id = await insertPlainTextControl(server, docId: docId, index: 1, tag: "x", content: "y")
+        XCTAssertGreaterThanOrEqual(id, 0, "the document has no content control to replace")
+        let r = await server.invokeToolForTesting(name: "replace_content_control_content", arguments: [
+            "doc_id": .string(docId),
+            "id": .int(id),
+            "content_xml": .string("  <?xml version=\"1.0\"?><w:p/>")
+        ])
+        let body = resultText(r)
+        XCTAssertEqual(r.isError, true, "the rejection must be an error result, got: \(body)")
+        let json = try XCTUnwrap(
+            try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
+            "the error result is not a JSON object: \(body)")
+        XCTAssertEqual(json["error"] as? String, "disallowed_element", "expected disallowed_element, got: \(body)")
+        XCTAssertEqual(json["element"] as? String, "<?xml", "the error does not name the XML declaration: \(body)")
+    }
+
     // MARK: - Task 6.3: delete_content_control
 
     func testDeleteContentControlKeepContentTrueAfterTask63() async throws {

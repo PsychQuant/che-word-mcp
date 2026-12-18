@@ -74,7 +74,7 @@ final class Issue308DirectModeListTests: XCTestCase {
         XCTAssertEqual(extra, [], "\(location) names tools that are not Direct Mode tools", file: file, line: line)
     }
 
-    // MARK: - Requirement: Direct Mode lists match the tools usable with source_path alone
+    // MARK: - Requirement: Direct Mode lists match the tools using source_path instead of doc_id
 
     // spec-example: che-word-mcp-tool-count-docs / Server instructions list every Direct Mode tool
     func testServerInstructionsListEveryDirectModeTool() async throws {
