@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - 過期工具總數的比對改成一條規則：`245 工具`、`245 Tools`、`245 MCP tools` 這些寫法現在都認得出來。
   - README 工具段落：有工具列的分類標題一定要寫 `(N tools`／`(N 個`；子表標籤（例如 `Core (6):`）的數字要等於底下的工具列數；各分類的數字加起來要等於總數，總數要寫成 `(N Total)`／`（共 N 個）`；每一列的第一格只寫一個工具。工具段落只接受一種寫法：含 `|` 的行以 `|` 開頭與結尾、標題不縮排、不放 HTML 註解與程式碼區塊；別的寫法會讓測試失敗，不會被略過。
   - 版本歷史的檢查只看版本歷史段落，認得粗體、行內程式碼與連結寫法的版本號；段落以外的表格不再被擋。段落裡要有連到 `CHANGELOG.md` 的 Markdown 連結，寫在 HTML 註解裡不算。
-  - Direct Mode 表格的檢查：恰有一行計數行、不接受補零的數字；計數行不能在前面沒關上的 HTML 註解或程式碼區塊（反引號或 `~` 圍欄）裡；縮排的列、儲存格裡的 `\|`、HTML 註解各自報出原因。
+  - Direct Mode 表格的檢查：恰有一行計數行、不接受補零的數字；計數行不能在前面沒關上的 HTML 註解或程式碼區塊（反引號或 `~` 圍欄）裡；縮排一到三格的表格與儲存格裡的 `\|` 現在讀得出來（原本會失敗，訊息也不對）；其他行用到同樣的字眼不再被當成計數行；儲存格裡的 HTML 註解會報錯。
 
 - **說明文字與實際行為對齊**（#312）。沒有工具的行為改變。
   - server instructions 的 mode 表不再把 Direct Mode 說成唯讀，也不再說它的工具是「帶 `source_path` 的工具」：`export_markdown`、`export_script` 會寫輸出檔，帶 `source_path` 的工具也不全是 Direct Mode 工具。那一列改成指向下方的 Direct Mode Tools 清單。`README.md` 的小節標題與兩份 README 開頭的 Dual-Mode 功能列同步。
