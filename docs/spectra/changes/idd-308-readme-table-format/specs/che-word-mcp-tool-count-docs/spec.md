@@ -2,7 +2,7 @@
 
 ### Requirement: Direct Mode lists match the tools usable with source_path alone
 
-A tool is a Direct Mode tool when it is registered by `allTools`, its input schema has a `source_path` property, and its input schema does not list `doc_id` as required, so that `source_path` names the document in place of `doc_id` without an open session; the tool's other required parameters still apply. The following tools are not Direct Mode tools, and this list of exceptions is closed: `classify_form` and `apply_form`, which the server instructions describe in their own file-to-file section, and `list_custom_xml_parts`, whose handler returns an empty list without reading the document until it is implemented. The section of the server instructions (`WordMCPServer.serverInstructions`) that begins with `## Direct Mode Tools` SHALL name, as backticked identifiers, every Direct Mode tool exactly once and no other tool. In `README.md`, one line SHALL read exactly `**N tools support Direct Mode:**`, where N is the number of Direct Mode tools, and the first non-blank lines after it SHALL be a Markdown table: a header row whose two cells are `Category` and `Tools`, a separator row, and one row per category, every row with exactly two cells. The backticked identifiers in the `Tools` cells of the category rows SHALL name every Direct Mode tool exactly once and no other tool. The server instructions SHALL NOT state the number of Direct Mode tools as a number followed by `tools`, because the only tool total they may state is the number of tools in `allTools`.
+A tool is a Direct Mode tool when it is registered by `allTools`, its input schema has a `source_path` property, and its input schema does not list `doc_id` as required, so that `source_path` names the document in place of `doc_id` without an open session; the tool's other required parameters still apply. The following tools are not Direct Mode tools, and this list of exceptions is closed: `classify_form` and `apply_form`, which the server instructions describe in their own file-to-file section, and `list_custom_xml_parts`, whose handler returns an empty list without reading the document until it is implemented. The section of the server instructions (`WordMCPServer.serverInstructions`) that begins with `## Direct Mode Tools` SHALL name, as backticked identifiers, every Direct Mode tool exactly once and no other tool. In `README.md`, one line SHALL read exactly `**N tools support Direct Mode:**`, where N is the number of Direct Mode tools, and the first non-blank lines after it SHALL be a Markdown table that ends at a blank line or at the end of the file: a header row whose two cells are `Category` and `Tools`, a separator row, and one row per category with each category named once, every row written between a leading and a trailing `|` with exactly two cells. The backticked identifiers in the `Tools` cells of the category rows SHALL name every Direct Mode tool exactly once and no other tool. The server instructions SHALL NOT state the number of Direct Mode tools as a number followed by `tools`, because the only tool total they may state is the number of tools in `allTools`.
 
 #### Scenario: A tool usable with source_path alone is missing from a list
 
@@ -26,9 +26,7 @@ A tool is a Direct Mode tool when it is registered by `allTools`, its input sche
 - **WHEN** either list names `list_custom_xml_parts`
 - **THEN** the documentation test fails and names `list_custom_xml_parts` as a tool that is not a Direct Mode tool
 
----
-
-#### Scenario: The README table does not render as a table
+#### Scenario: A row of the README table does not have two cells
 
 - **WHEN** a row of the table under the `**N tools support Direct Mode:**` line does not have exactly two cells
 - **THEN** the documentation test fails and names that row
@@ -38,3 +36,9 @@ A tool is a Direct Mode tool when it is registered by `allTools`, its input sche
 - **GIVEN** a README whose lines are `**1 tools support Direct Mode:**`, a blank line, `| Category | Tools |`, `| --- |` and ``| Read content | `get_text` |``
 - **WHEN** its Direct Mode table is checked
 - **THEN** the check reports the row `| --- |` as not having two cells
+
+##### Example: Text directly under the table
+
+- **GIVEN** a README whose lines are `**1 tools support Direct Mode:**`, a blank line, `| Category | Tools |`, `|---|---|`, ``| Read content | `get_text` |`` and `` `list_images` too ``
+- **WHEN** its Direct Mode table is checked
+- **THEN** the check reports the line `` `list_images` too `` as not ending the table with a blank line

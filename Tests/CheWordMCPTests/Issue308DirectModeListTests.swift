@@ -100,13 +100,20 @@ final class Issue308DirectModeListTests: XCTestCase {
         let stated = match.flatMap { Range($0.range(at: 1), in: line) }.flatMap { Int(line[$0]) }
         if stated == nil { problems.append("the count line is `\(line)`, not `**N tools support Direct Mode:**`") }
         // The table directly under the count line: skip blank lines, then take the `|` rows.
-        let table = Array(lines[(countLine + 1)...].drop { $0.trimmingCharacters(in: .whitespaces).isEmpty }
-            .prefix { $0.hasPrefix("|") })
+        let rest = lines[(countLine + 1)...].drop { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let table = Array(rest.prefix { $0.hasPrefix("|") })
+        // The table ends at a blank line or the end of the file: GFM reads a non-blank line
+        // directly under the last row as another row, which this check would not see (#308 round 3).
+        if let after = rest.dropFirst(table.count).first,
+           !after.trimmingCharacters(in: .whitespaces).isEmpty {
+            problems.append("the line `\(after)` directly under the Direct Mode table must be a blank line")
+        }
         // It must render as the two-column table the requirement states: a header row
         // `| Category | Tools |`, a separator row, then the category rows, every row with
         // exactly two cells; tools come from the `Tools` cell only (#308 round 2).
         if table.count < 3 { problems.append("the Direct Mode table needs a header, a separator and rows") }
         var tools: [String] = []
+        var categories: Set<String> = []
         for (n, row) in table.enumerated() {
             guard let cells = Self.cells(of: row), cells.count == 2 else {
                 problems.append("the row `\(row)` of the Direct Mode table does not have two cells")
@@ -116,10 +123,15 @@ final class Issue308DirectModeListTests: XCTestCase {
             case 0:
                 if cells != ["Category", "Tools"] { problems.append("the header row is `\(row)`, not `| Category | Tools |`") }
             case 1:
-                if !cells.allSatisfy({ $0.range(of: "^:?-{3,}:?$", options: .regularExpression) != nil }) {
+                if !cells.allSatisfy({ $0.range(of: "^:?-+:?$", options: .regularExpression) != nil }) {
                     problems.append("the second row `\(row)` of the Direct Mode table is not a Markdown separator row")
                 }
             default:
+                if cells[0].isEmpty {
+                    problems.append("the row `\(row)` of the Direct Mode table has an empty category")
+                } else if !categories.insert(cells[0]).inserted {
+                    problems.append("the category `\(cells[0])` is named more than once in the Direct Mode table")
+                }
                 tools += Self.backticked(in: cells[1])
             }
         }
@@ -152,6 +164,15 @@ final class Issue308DirectModeListTests: XCTestCase {
         let problems = Self.checkDirectModeTable(in: readme).problems
         XCTAssertTrue(problems.contains { $0.contains("`| --- |`") && $0.contains("two cells") },
                       "the check must report the row `| --- |` as not having two cells; it reported \(problems)")
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Text directly under the table
+    func testReadmeCheckReportsTextDirectlyUnderTheTable() {
+        let readme = ["**1 tools support Direct Mode:**", "", "| Category | Tools |", "|---|---|",
+                      "| Read content | `get_text` |", "`list_images` too"].joined(separator: "\n")
+        let problems = Self.checkDirectModeTable(in: readme).problems
+        XCTAssertTrue(problems.contains { $0.contains("`list_images` too") && $0.contains("blank line") },
+                      "the check must report the line under the table as not ending it with a blank line; it reported \(problems)")
     }
 
     // MARK: - Requirement: Server instructions state the track-changes default of open_document
