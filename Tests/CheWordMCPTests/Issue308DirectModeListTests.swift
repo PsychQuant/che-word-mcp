@@ -96,9 +96,20 @@ final class Issue308DirectModeListTests: XCTestCase {
         guard let countLine = countLines.first else {
             return (nil, [], ["README.md has no `**N tools support Direct Mode:**` line"])
         }
+        // With more than one such line the check cannot tell which states the count, so it
+        // reports that and nothing else: a table looked for under the wrong line would only
+        // add problems that are not there (#311).
         if countLines.count > 1 {
-            problems.append("\(countLines.count) lines contain `tools support Direct Mode`; exactly one line states the count")
+            return (nil, [], ["\(countLines.count) lines contain `tools support Direct Mode`; exactly one line states the count"])
         }
+        // A reader must see the count line: not inside an HTML comment, not inside a fenced
+        // code block (#311). Comments and fences are counted on the lines before it.
+        let before = lines[..<countLine]
+        let opened = before.reduce(0) { $0 + $1.components(separatedBy: "<!--").count - 1 }
+        let closed = before.reduce(0) { $0 + $1.components(separatedBy: "-->").count - 1 }
+        if opened != closed { problems.append("the count line stands inside an HTML comment") }
+        let fences = before.filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }.count
+        if fences % 2 == 1 { problems.append("the count line stands inside a fenced code block") }
         // The whole line, so `**33.5 tools …**` or a stray word cannot pass as 33 (#308 round 2),
         // and no leading zero, so `033` cannot pass as 33 (#311).
         let countRegex = try! NSRegularExpression(pattern: "^\\*\\*([1-9][0-9]*|0) tools support Direct Mode:\\*\\*$")
@@ -205,9 +216,32 @@ final class Issue308DirectModeListTests: XCTestCase {
     func testReadmeCheckReportsASecondCountLine() {
         let readme = (Self.directModeHead + ["| Read content | `get_text` |", "", "**2 tools support Direct Mode:**"])
             .joined(separator: "\n")
-        let problems = Self.checkDirectModeTable(in: readme).problems
-        XCTAssertTrue(problems.contains { $0.contains("2 lines contain `tools support Direct Mode`") },
-                      "the check must report that 2 lines contain the count text; it reported \(problems)")
+        XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems,
+                       ["2 lines contain `tools support Direct Mode`; exactly one line states the count"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Count text on a line above the count line
+    func testReadmeCheckReportsCountTextAboveTheCountLine() {
+        let readme = (["Older releases: 3 tools support Direct Mode.", ""] + Self.directModeHead
+                      + ["| Read content | `get_text` |"]).joined(separator: "\n")
+        XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems,
+                       ["2 lines contain `tools support Direct Mode`; exactly one line states the count"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Table inside an HTML comment
+    func testReadmeCheckReportsATableInsideAnHtmlComment() {
+        let readme = (["<!--"] + Self.directModeHead + ["| Read content | `get_text` |", "", "-->"])
+            .joined(separator: "\n")
+        XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems, ["the count line stands inside an HTML comment"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Table inside a fenced code block
+    func testReadmeCheckReportsATableInsideAFencedCodeBlock() {
+        let fence = String(repeating: "`", count: 3)
+        let readme = ([fence] + Self.directModeHead + ["| Read content | `get_text` |", "", fence])
+            .joined(separator: "\n")
+        XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems,
+                       ["the count line stands inside a fenced code block"])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Count written with a leading zero

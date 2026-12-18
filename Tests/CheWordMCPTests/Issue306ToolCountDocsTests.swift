@@ -61,6 +61,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     struct ToolSection {
         let heading: String
         let leadingTools: [String]
+        /// Table rows whose first cell names more than one tool.
+        let crowdedRows: [String]
         let categories: [Category]
         var allTools: [String] { leadingTools + categories.flatMap(\.tools) }
     }
@@ -69,11 +71,15 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     struct CountForms {
         /// `tools` in `(N tools`, `個` in `(N 個`.
         let categoryNoun: String
-        /// The text directly before the total in the section heading: `(` or `（共 `.
-        let totalOpener: String
+        /// The pattern of the total in the section heading, the number as group 1.
+        let totalPattern: String
+        /// How the requirement writes that form: `(N Total)` or `（共 N 個）`.
+        let totalForm: String
 
-        static let english = CountForms(categoryNoun: "tools", totalOpener: "(")
-        static let chinese = CountForms(categoryNoun: "個", totalOpener: "（共 ")
+        static let english = CountForms(
+            categoryNoun: "tools", totalPattern: "\\(([0-9]+) Total\\)", totalForm: "(N Total)")
+        static let chinese = CountForms(
+            categoryNoun: "個", totalPattern: "（共 ([0-9]+) 個）", totalForm: "（共 N 個）")
     }
 
     /// The tool section starts at the first line beginning with `sectionPrefix` and ends at
@@ -87,6 +93,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         let end = lines[(start + 1)...].firstIndex { $0.hasPrefix("## ") } ?? lines.endIndex
 
         var leading: [String] = []
+        var crowded: [String] = []
         var categories: [Category] = []
         for line in lines[(start + 1)..<end] {
             if line.hasPrefix("### ") {
@@ -96,6 +103,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                 guard cells.count > 2 else { continue }
                 let tools = backticked(in: cells[1])
                 guard !tools.isEmpty else { continue }
+                if tools.count > 1 { crowded.append(line) }
                 if categories.isEmpty {
                     leading += tools
                 } else {
@@ -109,7 +117,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                 categories[categories.count - 1].labels.append(Label(line: line, stated: stated, rows: 0))
             }
         }
-        return ToolSection(heading: lines[start], leadingTools: leading, categories: categories)
+        return ToolSection(
+            heading: lines[start], leadingTools: leading, crowdedRows: crowded, categories: categories)
     }
 
     private func toolSection(of markdown: String, sectionPrefix: String) throws -> ToolSection {
@@ -129,13 +138,13 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     private static func labelCount(in line: String) -> Int? {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         guard trimmed.hasSuffix(":") || trimmed.hasSuffix("：") else { return nil }
-        return firstNumber(matching: "\\((\\d+)", in: trimmed)
+        return firstNumber(matching: "\\(([0-9]+)", in: trimmed)
     }
 
     /// The number in the first `(N <noun>` of `line`, or nil when the heading states no count
     /// in that form.
     private static func statedCount(noun: String, in line: String) -> Int? {
-        firstNumber(matching: "\\((\\d+) " + NSRegularExpression.escapedPattern(for: noun), in: line)
+        firstNumber(matching: "\\(([0-9]+) " + NSRegularExpression.escapedPattern(for: noun), in: line)
     }
 
     private static func firstNumber(matching pattern: String, in line: String) -> Int? {
@@ -145,21 +154,19 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         return Int(ns.substring(with: match.range(at: 1)))
     }
 
-    /// The first integer that directly follows `opener` in `line`, or nil.
-    private static func number(after opener: String, in line: String) -> Int? {
-        guard let range = line.range(of: opener) else { return nil }
-        let digits = line[range.upperBound...].prefix { $0.isNumber }
-        return Int(digits)
+    /// The total a section heading states in the form of `forms`, or nil.
+    static func statedTotal(in heading: String, forms: CountForms) -> Int? {
+        firstNumber(matching: forms.totalPattern, in: heading)
     }
 
     /// The stated tool totals of `text`, as the requirement "No stale tool total in
-    /// instructions, skill or developer notes" defines them: a decimal number not directly
-    /// preceded by a digit or a `.`, at most one whitespace character, optionally `MCP` and one
+    /// instructions, skill or developer notes" defines them: a number in the digits 0 to 9 not
+    /// directly preceded by such a digit or a `.`, at most one whitespace character, optionally `MCP` and one
     /// whitespace character, optionally `個`, then `tools` in any letter case not directly
     /// followed by an ASCII letter, or `工具`.
     static func statedTotals(in text: String) -> [Int] {
         let regex = try! NSRegularExpression(
-            pattern: "(?<![0-9.])(\\d+)\\s?(?:MCP\\s)?(?:個)?(?:(?i:tools)(?![A-Za-z])|工具)")
+            pattern: "(?<![0-9.])([0-9]+)\\s?(?:MCP\\s)?(?:個)?(?:(?i:tools)(?![A-Za-z])|工具)")
         let ns = text as NSString
         return regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
             .compactMap { Int(ns.substring(with: $0.range(at: 1))) }
@@ -172,6 +179,9 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         if !section.leadingTools.isEmpty {
             problems.append("\(section.leadingTools.count) tool row(s) come before the first level-3 heading of the tool section")
         }
+        for row in section.crowdedRows {
+            problems.append("the row `\(row)` names more than one tool in its first cell")
+        }
         var sum = 0
         for category in section.categories where !category.tools.isEmpty {
             if let stated = statedCount(noun: forms.categoryNoun, in: category.heading) {
@@ -183,15 +193,21 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                 problems.append("the heading `\(category.heading)` states no count in the form `(N \(forms.categoryNoun)`")
             }
         }
+        for category in section.categories where !category.labels.isEmpty {
+            let underLabels = category.labels.reduce(0) { $0 + $1.rows }
+            if underLabels != category.tools.count {
+                problems.append("\(category.tools.count - underLabels) tool row(s) of `\(category.heading)` come before its first sub-table label")
+            }
+        }
         for label in section.categories.flatMap(\.labels) where label.stated != label.rows {
             problems.append("the label `\(label.line)` states \(label.stated) with \(label.rows) tool row(s) under it")
         }
-        if let total = number(after: forms.totalOpener, in: section.heading) {
+        if let total = statedTotal(in: section.heading, forms: forms) {
             if sum != total {
                 problems.append("the category counts add up to \(sum), the section heading \(section.heading) states \(total)")
             }
         } else {
-            problems.append("the section heading \(section.heading) states no total after `\(forms.totalOpener)`")
+            problems.append("the section heading `\(section.heading)` states no total in the form `\(forms.totalForm)`")
         }
         return problems
     }
@@ -205,26 +221,37 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         guard starts.count == 1, let start = starts.first else {
             return ["\(starts.count) lines read `\(heading)`; a README has exactly one version history section"]
         }
-        let end = lines[(start + 1)...].firstIndex { $0.hasPrefix("## ") } ?? lines.endIndex
+        let end = lines[(start + 1)...].firstIndex { isLevel2Heading($0) } ?? lines.endIndex
         let section = lines[(start + 1)..<end]
         var problems: [String] = []
-        if !section.contains(where: { $0.contains("(CHANGELOG.md)") }) {
+        // A link a reader can follow: outside any HTML comment, with CHANGELOG.md as its target.
+        let visible = section.joined(separator: "\n")
+            .replacingOccurrences(of: "<!--[\\s\\S]*?-->", with: "", options: .regularExpression)
+        if visible.range(of: "\\[[^\\]]+\\]\\(CHANGELOG\\.md\\)", options: .regularExpression) == nil {
             problems.append("the section `\(heading)` does not link to CHANGELOG.md")
         }
         let link = try! NSRegularExpression(pattern: "\\[([^\\]]*)\\]\\([^)]*\\)")
-        for row in section where row.hasPrefix("|") {
-            let cells = row.components(separatedBy: "|")
-            guard cells.count > 2 else { continue }
-            var cell = cells[1].replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
-            cell = link.stringByReplacingMatches(
-                in: cell, range: NSRange(location: 0, length: (cell as NSString).length), withTemplate: "$1")
-            cell = cell.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
+        // A table row is any line with a `|`: GFM does not need the leading one.
+        for row in section where row.contains("|") {
+            let trimmed = row.trimmingCharacters(in: .whitespaces)
+            let cells = trimmed.components(separatedBy: "|")
+            let first = trimmed.hasPrefix("|") ? (cells.count > 1 ? cells[1] : "") : cells[0]
+            // The link's text first, then the marks around it: `**`, backticks.
+            let cell = link.stringByReplacingMatches(
+                in: first, range: NSRange(location: 0, length: (first as NSString).length), withTemplate: "$1")
+                .replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
                 .trimmingCharacters(in: .whitespaces)
-            if cell.range(of: "^v?\\d+\\.\\d", options: .regularExpression) != nil {
+            if cell.range(of: "^v?[0-9]+\\.[0-9]", options: .regularExpression) != nil {
                 problems.append("the row `\(row)` of the section `\(heading)` begins with a version")
             }
         }
         return problems
+    }
+
+    /// A level-2 heading: at most three leading spaces, then `## `.
+    private static func isLevel2Heading(_ line: String) -> Bool {
+        let indent = line.prefix { $0 == " " }.count
+        return indent <= 3 && line.dropFirst(indent).hasPrefix("## ")
     }
 
     private func assertListsEachToolOnce(_ section: ToolSection, registered: [String], file: String) {
@@ -243,7 +270,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         _ section: ToolSection, forms: CountForms, registered: [String], file: String
     ) {
         XCTAssertEqual(
-            Self.number(after: forms.totalOpener, in: section.heading), registered.count,
+            Self.statedTotal(in: section.heading, forms: forms), registered.count,
             "\(file): the section heading \(section.heading) does not state \(registered.count)")
         XCTAssertEqual(Self.countProblems(of: section, forms: forms), [], "\(file): the counts of the tool section")
     }
@@ -302,6 +329,59 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             "the check must report the label, and only the label")
     }
 
+    // spec-example: che-word-mcp-tool-count-docs / Total that the categories do not reach
+    func testCountCheckReportsATotalTheCategoriesDoNotReach() throws {
+        let markdown = ["## Available Tools (3 Total)", "### Forms (1 tools)", "| Tool | Description |",
+                        "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        XCTAssertEqual(
+            Self.countProblems(of: section, forms: .english),
+            ["the category counts add up to 1, the section heading ## Available Tools (3 Total) states 3"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Tool row before the first category heading
+    func testCountCheckReportsAToolRowBeforeTheFirstCategoryHeading() throws {
+        let markdown = ["## Available Tools (1 Total)", "| Tool | Description |", "|---|---|",
+                        "| `apply_form` | Tidy a form |"].joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        let problems = Self.countProblems(of: section, forms: .english)
+        XCTAssertTrue(
+            problems.contains("1 tool row(s) come before the first level-3 heading of the tool section"),
+            "the check must report the tool row before the first category heading; it reported \(problems)")
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Tool row before the first sub-table label
+    func testCountCheckReportsAToolRowBeforeTheFirstSubTableLabel() throws {
+        let markdown = ["## Available Tools (2 Total)", "### Tables (2 tools)", "| Tool | Description |", "|---|---|",
+                        "| `insert_table` | Insert a table |", "Core (1):", "| Tool | Description |", "|---|---|",
+                        "| `get_tables` | Read tables |"].joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        XCTAssertEqual(
+            Self.countProblems(of: section, forms: .english),
+            ["1 tool row(s) of `### Tables (2 tools)` come before its first sub-table label"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Two tools in one first cell
+    func testCountCheckReportsTwoToolsInOneFirstCell() throws {
+        let row = "| `classify_form`, `apply_form` | Form tools |"
+        let markdown = ["## Available Tools (2 Total)", "### Forms (2 tools)", "| Tool | Description |",
+                        "|---|---|", row].joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        XCTAssertEqual(
+            Self.countProblems(of: section, forms: .english),
+            ["the row `\(row)` names more than one tool in its first cell"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Total written with another noun
+    func testCountCheckReportsATotalWrittenWithAnotherNoun() throws {
+        let markdown = ["## Available Tools (1 widgets)", "### Forms (1 tools)", "| Tool | Description |",
+                        "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        XCTAssertEqual(
+            Self.countProblems(of: section, forms: .english),
+            ["the section heading `## Available Tools (1 widgets)` states no total in the form `(N Total)`"])
+    }
+
     // spec-example: che-word-mcp-tool-count-docs / Sub-table labels of both READMEs agree with their tables
     func testSubTableLabelsOfBothReadmesAgreeWithTheirTables() throws {
         for (file, prefix, forms) in [
@@ -309,10 +389,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             ("README_zh-TW.md", "## 可用工具", CountForms.chinese),
         ] {
             let section = try toolSection(of: read(file), sectionPrefix: prefix)
-            let labels = section.categories.flatMap(\.labels)
-            XCTAssertFalse(labels.isEmpty, "\(file) has no sub-table label to check")
             XCTAssertEqual(
-                labels.filter { $0.stated != $0.rows }.map(\.line), [],
+                section.categories.flatMap(\.labels).filter { $0.stated != $0.rows }.map(\.line), [],
                 "\(file): these sub-table labels do not state the number of tool rows under them")
             XCTAssertEqual(Self.countProblems(of: section, forms: forms), [], "\(file): the counts of the tool section")
         }
@@ -381,6 +459,39 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         XCTAssertEqual(Self.versionHistoryProblems(in: markdown, heading: "## Version History"), [])
     }
 
+    // spec-example: che-word-mcp-tool-count-docs / CHANGELOG link above the section
+    func testVersionCheckReportsAChangelogLinkOutsideTheSection() {
+        let markdown = ["See [CHANGELOG.md](CHANGELOG.md).", "", "## Version History", "",
+                        "Releases are listed elsewhere."].joined(separator: "\n")
+        XCTAssertEqual(
+            Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
+            ["the section `## Version History` does not link to CHANGELOG.md"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Version row without a leading pipe
+    func testVersionCheckReportsARowWithoutALeadingPipe() {
+        let markdown = ["## Version History", "", "See [CHANGELOG.md](CHANGELOG.md).", "", "Version | Notes",
+                        "---|---", "v4.0.0 | first"].joined(separator: "\n")
+        XCTAssertEqual(
+            Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
+            ["the row `v4.0.0 | first` of the section `## Version History` begins with a version"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Indented heading ends the section
+    func testVersionCheckStopsAtAnIndentedLevel2Heading() {
+        let markdown = ["## Version History", "", "See [CHANGELOG.md](CHANGELOG.md).", "", "  ## Compatibility", "",
+                        "| Version | macOS |", "|---|---|", "| 4.10.0 | 13+ |"].joined(separator: "\n")
+        XCTAssertEqual(Self.versionHistoryProblems(in: markdown, heading: "## Version History"), [])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / CHANGELOG link only inside an HTML comment
+    func testVersionCheckReportsAChangelogLinkInsideAnHtmlComment() {
+        let markdown = ["## Version History", "", "<!-- [CHANGELOG.md](CHANGELOG.md) -->"].joined(separator: "\n")
+        XCTAssertEqual(
+            Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
+            ["the section `## Version History` does not link to CHANGELOG.md"])
+    }
+
     // MARK: - Requirement: Manifest description names no version or tool count
 
     // spec-example: che-word-mcp-tool-count-docs / Manifest description names no version or count
@@ -439,7 +550,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
 
     // spec-example: che-word-mcp-tool-count-docs / Forms that are not stated tool totals
     func testFormsThatAreNotStatedToolTotals() {
-        for text in ["1 tool", "Core (6):", "v3.10.0", "3 toolbars", "3.10 tools", "245  tools"] {
+        for text in ["1 tool", "Core (6):", "v3.10.0", "3 toolbars", "3 toolsets", "3.10 tools", "245  tools", "２４５ 工具"] {
             XCTAssertEqual(Self.statedTotals(in: text), [], "`\(text)` states no tool total")
         }
     }
@@ -476,10 +587,17 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         let commands = lines.indices.filter { lines[$0].hasPrefix("swift test --package-path \"$BUILD_TREE\"") }
         XCTAssertEqual(commands.count, 1, "scripts/release.sh must run swift test on $BUILD_TREE exactly once")
         let command = try XCTUnwrap(commands.first)
-        XCTAssertTrue(
-            lines[command].contains("--filter \"$PREFLIGHT_TESTS\""),
-            "the pre-flight must pass \"$PREFLIGHT_TESTS\" to --filter: \(lines[command])")
+        XCTAssertEqual(
+            lines[command], "swift test --package-path \"$BUILD_TREE\" --filter \"$PREFLIGHT_TESTS\" \\",
+            "the pre-flight command must read exactly this, continued on the next line")
         let next = command + 1 < lines.count ? lines[command + 1] : ""
-        XCTAssertTrue(next.contains("exit 3"), "the line after the pre-flight must stop the release: \(next)")
+        XCTAssertNotNil(
+            next.range(of: "^ +\\|\\| \\{ echo \"[^\"]*\" >&2; exit 3; \\}$", options: .regularExpression),
+            "the line after the pre-flight must be `|| { echo \"…\" >&2; exit 3; }`: \(next)")
+        let assigned = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("PREFLIGHT_TESTS=") })
+        let firstBuild = try XCTUnwrap(
+            lines.firstIndex { $0.contains("swift build") }, "scripts/release.sh has no `swift build` line")
+        XCTAssertLessThan(assigned, command, "PREFLIGHT_TESTS must be assigned before the pre-flight runs")
+        XCTAssertLessThan(command, firstBuild, "the pre-flight must run before the first `swift build`")
     }
 }
