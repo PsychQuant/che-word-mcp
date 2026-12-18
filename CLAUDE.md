@@ -84,8 +84,12 @@ cd mcpb && zip -r che-word-mcp.mcpb .
 1. `mcpb/manifest.json` - version 欄位
 2. `CHANGELOG.md` - 新增版本條目
 3. `README.md` 與 `README_zh-TW.md` - 新增或移除工具時，把它加進（或移出）工具表、更新該分類標題的數字與總數；
-   `Issue306ToolCountDocsTests`（`swift test`）會比對兩份 README 的工具表、各分類數字與總數是否和 `allTools` 一致，
-   也會擋 server instructions、`skills/che-word-mcp/SKILL.md`、本檔與 `mcpb/manifest.json` 裡過期的工具總數（#306）
+   `Issue306ToolCountDocsTests`（`swift test`）檢查下面這些（#306）：
+   - 兩份 README 的工具表、各分類標題的數字、工具段落的總數，都和 `allTools` 一致
+   - 兩份 README 開頭功能列的工具總數（「N MCP Tools」／「N MCP 工具」）與比較表的總數（「Tools Count」／「工具數量」）
+   - 兩份 README 不保留版本歷史表，只連到 `CHANGELOG.md`
+   - `server.json` 的 description、server instructions、`skills/che-word-mcp/SKILL.md` 的 description 與本檔，沒有過期的工具總數
+   - `mcpb/manifest.json` 的 description 不得出現任何版本號或工具數；寫對的數字也會失敗
 4. **新增／移除某工具的「目前未實作」註記時，同步更新 `README.md` 與
    `README_zh-TW.md` 裡對該工具（或該工具所屬能力分類，如 Watermark CRUD）
    的敘述**——工具數量不變時上面第 3 項不會觸發，但過度宣稱能力（description

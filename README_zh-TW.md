@@ -342,7 +342,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `get_section_properties` | 取得文件的節屬性（頁面設定等）（支援 Direct Mode） |
 | `insert_continuous_section_break` | 插入連續分節符（不換頁的分節） |
 | `insert_column_break` | 在指定段落插入分欄符號 |
-| `set_columns` | 設定文件最後一節的欄數（1–4）與欄距；`separator` 會接受但不會寫入 |
+| `set_columns` | 設定文件最後一節的欄數（1–4）與欄距；`equal_width` 與 `separator` 會接受但不會寫入 |
 | `set_line_numbers` | 設定文件行號顯示——尚未實作：回報成功但不寫入（請用 `set_line_numbers_for_section`） |
 | `set_page_borders` | 設定頁面邊框（四邊可獨立顯示/隱藏，樣式/顏色/粗細/起算位置四邊共用） |
 | `set_text_direction` | 設定段落或文件的文字方向（直書）——尚未實作：回報成功但不寫入 |
@@ -369,7 +369,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `update_footer` | 更新頁尾內容 |
 | `insert_page_number` | 插入頁碼欄位 |
 | `insert_watermark` | 插入斜向文字浮水印，寫進每個 header part（沒有 header 時自動建立） |
-| `insert_image_watermark` | 插入置中的圖片浮水印（png、jpg、jpeg、gif、bmp、tif、tiff，上限 10MB），寫進每個 header part；新建的文件要先存檔一次 |
+| `insert_image_watermark` | 插入置中的圖片浮水印（png、jpg、jpeg、gif、bmp、tif、tiff，上限 10MB），寫進每個 header part；以 `create_document` 新建的文件要先存檔，再用 `open_document` 重新開啟 |
 | `remove_watermark` | 移除每個 header part 的文字與圖片浮水印（沒有浮水印時也回成功） |
 
 讀取與刪除工具 (8，**v3.3.0+**，closes #26 #27)：
@@ -591,7 +591,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | 工具 | 說明 |
 |------|------|
 | `update_content_control_text` | 修改純文字 SDT 的文字內容（保留 sdtPr） |
-| `replace_content_control_content` | 替換 SDT 的完整 sdtContent XML（白名單：禁止 w:sdt / w:body / w:sectPr / XML 宣告） |
+| `replace_content_control_content` | 替換 SDT 的完整 sdtContent XML。檢查是禁止清單：開頭是 XML 宣告，或內容含 `<w:sdt`、`<w:body`、`<w:sectPr` 時拒絕；不做其他檢查 |
 | `delete_content_control` | 刪除指定 SDT，可選擇是否保留內容 |
 | `update_repeating_section_item` | 修改重複區段內單一項目的文字內容 |
 
@@ -600,7 +600,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | 工具 | 說明 |
 |------|------|
 | `classify_form` | 列出 .docx 表單裡帶 `w14:paraId` 的段落（paraId、類型、全文），供 `apply_form` 點名（讀磁碟上的檔案） |
-| `apply_form` | 整理已填寫的 .docx 表單（與 `macdoc word form apply` 同一個函式庫），結果寫到 `output_path` |
+| `apply_form` | 整理已填寫的 .docx 表單（與 `macdoc word form apply` 同一個函式庫），結果寫到 `output_path`；`output_path` 已存在時預設拒絕，要帶 `overwrite: true` |
 
 ### 文件保護 (5 個)
 
