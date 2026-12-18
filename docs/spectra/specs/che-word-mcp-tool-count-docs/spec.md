@@ -131,11 +131,11 @@ The server instructions returned at MCP `initialize` (`WordMCPServer.serverInstr
 - **THEN** each collected number equals the number of tools in `allTools`
 
 ---
-### Requirement: Direct Mode lists match the tools usable with source_path alone
+### Requirement: Direct Mode lists match the tools using source_path instead of doc_id
 
 A tool is a Direct Mode tool when it is registered by `allTools`, its input schema has a `source_path` property, and its input schema does not list `doc_id` as required, so that `source_path` names the document in place of `doc_id` without an open session; the tool's other required parameters still apply. The following tools are not Direct Mode tools, and this list of exceptions is closed: `classify_form` and `apply_form`, which the server instructions describe in their own file-to-file section, and `list_custom_xml_parts`, whose handler returns an empty list without reading the document until it is implemented. The section of the server instructions (`WordMCPServer.serverInstructions`) that begins with `## Direct Mode Tools` SHALL name, as backticked identifiers, every Direct Mode tool exactly once and no other tool. In `README.md`, one line SHALL read exactly `**N tools support Direct Mode:**`, where N is the number of Direct Mode tools, and the first non-blank lines after it SHALL be a Markdown table that ends at a blank line or at the end of the file: a header row whose two cells are `Category` and `Tools`, a separator row, and one row per category with each category named once, every row written between a leading and a trailing `|` with exactly two cells. The backticked identifiers in the `Tools` cells of the category rows SHALL name every Direct Mode tool exactly once and no other tool. The server instructions SHALL NOT state the number of Direct Mode tools as a number followed by `tools`, because the only tool total they may state is the number of tools in `allTools`.
 
-#### Scenario: A tool usable with source_path alone is missing from a list
+#### Scenario: A tool using source_path instead of doc_id is missing from a list
 
 - **WHEN** `allTools` registers `list_content_controls` with an optional `doc_id` and a `source_path` property, and the server instructions' Direct Mode section does not name it
 - **THEN** the documentation test fails and names `list_content_controls`
@@ -194,3 +194,30 @@ The server instructions SHALL NOT state that `open_document` enables track chang
 - **GIVEN** `WordMCPServer.serverInstructions`
 - **WHEN** the line that contains `` `open_document` → get doc_id `` is read
 - **THEN** that line contains `track changes are turned on only if you pass` followed by `` `track_changes: true` `` and contains `a document that already has track changes on keeps them on`, and the instructions do not contain `track changes enabled by default`
+
+---
+### Requirement: Direct Mode is not described as read-only
+
+`export_markdown` and `export_script` are Direct Mode tools and write output files, and some tools that take `source_path` are not Direct Mode tools. In the server instructions (`WordMCPServer.serverInstructions`), the mode table is the first Markdown table after the heading `## Two Modes of Operation`. The row of that table whose first cell is `**Direct Mode**` SHALL name the section `Direct Mode Tools` in its last cell, and SHALL contain neither the text `Tools that take` nor the text `read-only`, in any letter case. In the server instructions, `README.md` and `README_zh-TW.md`, a line that contains `Direct Mode` SHALL contain neither `read-only`, in any letter case, nor `唯讀`.
+
+#### Scenario: The mode table calls Direct Mode read-only
+
+- **WHEN** the Direct Mode row of the mode table in the server instructions contains `Quick read-only access`
+- **THEN** the documentation test fails and quotes that row
+
+##### Example: Direct Mode row of the server instructions
+
+- **GIVEN** `WordMCPServer.serverInstructions`
+- **WHEN** the row whose first cell is `**Direct Mode**` is read from the first table after `## Two Modes of Operation`
+- **THEN** its last cell contains `Direct Mode Tools`, and the row, compared in lower case, contains neither `tools that take` nor `read-only`
+
+#### Scenario: A line calls Direct Mode read-only
+
+- **WHEN** a line of the server instructions, `README.md` or `README_zh-TW.md` contains `Direct Mode` and also `read-only` or `唯讀`
+- **THEN** the documentation test fails and quotes that line
+
+##### Example: Lines that name Direct Mode
+
+- **GIVEN** `WordMCPServer.serverInstructions`, `README.md` and `README_zh-TW.md`
+- **WHEN** every line that contains `Direct Mode` is read
+- **THEN** each of the three texts has at least one such line, and none of them contains `read-only`, compared in lower case, or `唯讀`

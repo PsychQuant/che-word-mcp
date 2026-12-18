@@ -1057,12 +1057,13 @@ actor WordMCPServer {
 
     | Mode | Parameter | Use When | Tools |
     |------|-----------|----------|-------|
-    | **Direct Mode** | `source_path` | Quick read-only access, no state needed | Tools that take `source_path` |
+    | **Direct Mode** | `source_path` | Read a .docx on disk without opening a session | The tools listed under "Direct Mode Tools" below |
     | **Session Mode** | `doc_id` | Full read/write with open→edit→save lifecycle | Tools that take `doc_id` |
 
     ### Direct Mode (source_path)
     Pass `source_path` with the .docx file path. No need to call `open_document` first.
     Best for quick inspection: listing images, reading text, searching, checking properties.
+    Two of the Direct Mode tools also write to disk: `export_markdown` writes the Markdown file and extracts the document's images into a figures directory (`figures/` next to the Markdown file unless `figures_directory` is given), and `export_script` writes the script file. The other Direct Mode tools only read.
 
     ```
     list_images: { "source_path": "/path/to/file.docx" }
@@ -1098,7 +1099,7 @@ actor WordMCPServer {
 
     ## Common Workflows
 
-    **Read-only inspection** (Direct Mode):
+    **Inspection** (Direct Mode):
     1. `get_document_text` or `get_paragraphs` → read content
     2. `list_images` → check embedded images
     3. `search_text` → find specific content
@@ -4390,7 +4391,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "replace_content_control_content",
-                description: "替換 SDT 的完整 sdtContent XML（白名單：禁止 w:sdt / w:body / w:sectPr / XML 宣告）",
+                description: "替換 SDT 的完整 sdtContent XML。檢查是禁止清單：content_xml 去掉前後空白後以 <?xml 開頭，或內容含 <w:sdt、<w:body、<w:sectPr 時拒絕；不做其他檢查（不驗證是否為合法 XML，也不限制其他元素）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -14902,7 +14903,8 @@ actor WordMCPServer {
         return "Updated content control id=\(id) text"
     }
 
-    /// Phase 6.2: replace_content_control_content — full XML replacement with whitelist.
+    /// Phase 6.2: replace_content_control_content — full XML replacement behind a deny list
+    /// (four checks in ooxml-swift; anything else is accepted, #312).
     private func replaceContentControlContentTool(args: [String: Value]) async throws -> String {
         guard let docId = args["doc_id"]?.stringValue else {
             throw WordError.missingParameter("doc_id")
