@@ -48,21 +48,27 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         var rows: Int
     }
 
-    /// One level-3 heading of a README tool section with the tool names in the first column
-    /// of the tables under it, and the sub-table labels under it.
+    /// One level-3 heading of a README tool section: the tools named in the first column of
+    /// the tables under it, the number of tool rows (a row counts once, however many tools its
+    /// first cell names), and the sub-table labels under it.
     struct Category {
         let heading: String
         var tools: [String]
+        var rows: Int
         var labels: [Label]
     }
 
-    /// A README tool section: its heading, the tools named before the first level-3 heading
-    /// (there should be none) and its categories.
+    /// A README tool section: its heading, what stands before the first level-3 heading (there
+    /// should be nothing), the lines written in a form the section does not allow, and its
+    /// categories.
     struct ToolSection {
         let heading: String
         let leadingTools: [String]
+        let leadingRows: Int
         /// Table rows whose first cell names more than one tool.
         let crowdedRows: [String]
+        /// One problem for each line the section does not allow (see `irregularity(of:)`).
+        let irregularLines: [String]
         let categories: [Category]
         var allTools: [String] { leadingTools + categories.flatMap(\.tools) }
     }
@@ -86,31 +92,37 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     /// the next level-2 heading; nil when no line begins with `sectionPrefix`. A tool row is a
     /// table row whose first cell names a tool as a backticked identifier. A sub-table label
     /// is a line that is neither a table row nor a heading, ends with `:` or `：`, and
-    /// contains `(` directly followed by a number.
+    /// contains `(` directly followed by a number. A line in a form the section does not allow
+    /// is recorded as a problem and read as nothing else: refused, not skipped.
     static func toolSection(of markdown: String, sectionPrefix: String) -> ToolSection? {
         let lines = markdown.components(separatedBy: "\n")
         guard let start = lines.firstIndex(where: { $0.hasPrefix(sectionPrefix) }) else { return nil }
         let end = lines[(start + 1)...].firstIndex { $0.hasPrefix("## ") } ?? lines.endIndex
 
         var leading: [String] = []
+        var leadingRows = 0
         var crowded: [String] = []
+        var irregular: [String] = []
         var categories: [Category] = []
         for line in lines[(start + 1)..<end] {
-            if line.hasPrefix("### ") {
-                categories.append(Category(heading: line, tools: [], labels: []))
+            if let problem = irregularity(of: line) {
+                irregular.append(problem)
+            } else if line.hasPrefix("### ") {
+                categories.append(Category(heading: line, tools: [], rows: 0, labels: []))
             } else if line.hasPrefix("|") {
-                let cells = line.components(separatedBy: "|")
-                guard cells.count > 2 else { continue }
-                let tools = backticked(in: cells[1])
+                // Not irregular, so the line also ends with `|` and has a first cell.
+                let tools = backticked(in: line.components(separatedBy: "|")[1])
                 guard !tools.isEmpty else { continue }
                 if tools.count > 1 { crowded.append(line) }
                 if categories.isEmpty {
                     leading += tools
+                    leadingRows += 1
                 } else {
-                    categories[categories.count - 1].tools += tools
-                    let labelCount = categories[categories.count - 1].labels.count
-                    if labelCount > 0 {
-                        categories[categories.count - 1].labels[labelCount - 1].rows += tools.count
+                    let last = categories.count - 1
+                    categories[last].tools += tools
+                    categories[last].rows += 1
+                    if !categories[last].labels.isEmpty {
+                        categories[last].labels[categories[last].labels.count - 1].rows += 1
                     }
                 }
             } else if !categories.isEmpty, !line.hasPrefix("#"), let stated = labelCount(in: line) {
@@ -118,7 +130,23 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             }
         }
         return ToolSection(
-            heading: lines[start], leadingTools: leading, crowdedRows: crowded, categories: categories)
+            heading: lines[start], leadingTools: leading, leadingRows: leadingRows, crowdedRows: crowded,
+            irregularLines: irregular, categories: categories)
+    }
+
+    /// Why the tool section does not allow `line`, or nil. The closed list of the requirement:
+    /// an HTML comment opener, a line that starts a fenced code block, an indented heading,
+    /// and a line with a `|` that is not written between a leading and a trailing `|`.
+    private static func irregularity(of line: String) -> String? {
+        let body = line.drop { $0 == " " || $0 == "\t" }
+        if line.contains("<!--") { return "the line `\(line)` contains an HTML comment opener" }
+        if body.hasPrefix("```") || body.hasPrefix("~~~") { return "the line `\(line)` starts a fenced code block" }
+        if body.hasPrefix("#"), body.count != line.count { return "the heading `\(line)` is indented" }
+        if line.contains("|"),
+           !line.hasPrefix("|") || !line.trimmingCharacters(in: .whitespaces).hasSuffix("|") {
+            return "the line `\(line)` contains `|` but is not written between a leading and a trailing `|`"
+        }
+        return nil
     }
 
     private func toolSection(of markdown: String, sectionPrefix: String) throws -> ToolSection {
@@ -151,7 +179,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         let regex = try! NSRegularExpression(pattern: pattern)
         let ns = line as NSString
         guard let match = regex.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
-        return Int(ns.substring(with: match.range(at: 1)))
+        // A number too large to hold is still a stated number: it differs from every count.
+        return Int(ns.substring(with: match.range(at: 1))) ?? Int.max
     }
 
     /// The total a section heading states in the form of `forms`, or nil.
@@ -169,25 +198,27 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             pattern: "(?<![0-9.])([0-9]+)\\s?(?:MCP\\s)?(?:個)?(?:(?i:tools)(?![A-Za-z])|工具)")
         let ns = text as NSString
         return regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
-            .compactMap { Int(ns.substring(with: $0.range(at: 1))) }
+            .map { Int(ns.substring(with: $0.range(at: 1))) ?? Int.max }
     }
 
-    /// What is wrong with the counts of a tool section; an empty list means every category
-    /// heading and sub-table label states its row count and the counts add up to the total.
+    /// What is wrong with the form and the counts of a tool section; an empty list means every
+    /// line is in an allowed form, every category heading and sub-table label states its row
+    /// count, and the counts add up to the total.
     static func countProblems(of section: ToolSection, forms: CountForms) -> [String] {
-        var problems: [String] = []
-        if !section.leadingTools.isEmpty {
-            problems.append("\(section.leadingTools.count) tool row(s) come before the first level-3 heading of the tool section")
+        var problems = section.irregularLines
+        if section.leadingRows > 0 {
+            problems.append("\(section.leadingRows) tool row(s) come before the first level-3 heading of the tool section")
         }
         for row in section.crowdedRows {
             problems.append("the row `\(row)` names more than one tool in its first cell")
         }
         var sum = 0
-        for category in section.categories where !category.tools.isEmpty {
+        for category in section.categories where category.rows > 0 {
             if let stated = statedCount(noun: forms.categoryNoun, in: category.heading) {
-                sum += stated
-                if stated != category.tools.count {
-                    problems.append("\(category.heading) states \(stated) but lists \(category.tools.count)")
+                let added = sum.addingReportingOverflow(stated)
+                sum = added.overflow ? Int.max : added.partialValue
+                if stated != category.rows {
+                    problems.append("\(category.heading) states \(stated) but has \(category.rows) tool row(s)")
                 }
             } else {
                 problems.append("the heading `\(category.heading)` states no count in the form `(N \(forms.categoryNoun)`")
@@ -195,8 +226,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         }
         for category in section.categories where !category.labels.isEmpty {
             let underLabels = category.labels.reduce(0) { $0 + $1.rows }
-            if underLabels != category.tools.count {
-                problems.append("\(category.tools.count - underLabels) tool row(s) of `\(category.heading)` come before its first sub-table label")
+            if underLabels != category.rows {
+                problems.append("\(category.rows - underLabels) tool row(s) of `\(category.heading)` come before its first sub-table label")
             }
         }
         for label in section.categories.flatMap(\.labels) where label.stated != label.rows {
@@ -213,21 +244,35 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     }
 
     /// What is wrong with the version history section of a README; an empty list means there
-    /// is exactly one section starting at the line `heading`, it links to `CHANGELOG.md`, and
-    /// none of its table rows has a first cell that begins with a version.
+    /// is exactly one section starting at the line `heading`, one of its lines carries the link
+    /// to `CHANGELOG.md` in the form the requirement states, no line opens a comment or a
+    /// fenced code block, and none of its table rows has a first cell that begins with a version.
     static func versionHistoryProblems(in markdown: String, heading: String) -> [String] {
         let lines = markdown.components(separatedBy: "\n")
-        let starts = lines.indices.filter { lines[$0].trimmingCharacters(in: .whitespaces) == heading }
+        // The heading as written, from the first column: an indented copy is not the heading.
+        let starts = lines.indices.filter { lines[$0] == heading }
         guard starts.count == 1, let start = starts.first else {
             return ["\(starts.count) lines read `\(heading)`; a README has exactly one version history section"]
         }
         let end = lines[(start + 1)...].firstIndex { isLevel2Heading($0) } ?? lines.endIndex
         let section = lines[(start + 1)..<end]
         var problems: [String] = []
-        // A link a reader can follow: outside any HTML comment, with CHANGELOG.md as its target.
-        let visible = section.joined(separator: "\n")
-            .replacingOccurrences(of: "<!--[\\s\\S]*?-->", with: "", options: .regularExpression)
-        if visible.range(of: "\\[[^\\]]+\\]\\(CHANGELOG\\.md\\)", options: .regularExpression) == nil {
+        for line in section {
+            let body = line.drop { $0 == " " || $0 == "\t" }
+            if line.contains("<!--") {
+                problems.append("the line `\(line)` of the section `\(heading)` contains an HTML comment opener")
+            }
+            if body.hasPrefix("```") || body.hasPrefix("~~~") {
+                problems.append("the line `\(line)` of the section `\(heading)` starts a fenced code block")
+            }
+        }
+        // The link, on a line where it is not in a code span, an indented code block or an
+        // image: no leading space or tab, no backtick, and no `!` directly before it.
+        let linked = section.contains { line in
+            !line.hasPrefix(" ") && !line.hasPrefix("\t") && !line.contains("`") && !line.contains("<!--")
+                && line.range(of: "(?<!!)\\[[^\\]]+\\]\\(CHANGELOG\\.md\\)", options: .regularExpression) != nil
+        }
+        if !linked {
             problems.append("the section `\(heading)` does not link to CHANGELOG.md")
         }
         let link = try! NSRegularExpression(pattern: "\\[([^\\]]*)\\]\\([^)]*\\)")
@@ -364,7 +409,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     // spec-example: che-word-mcp-tool-count-docs / Two tools in one first cell
     func testCountCheckReportsTwoToolsInOneFirstCell() throws {
         let row = "| `classify_form`, `apply_form` | Form tools |"
-        let markdown = ["## Available Tools (2 Total)", "### Forms (2 tools)", "| Tool | Description |",
+        let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "Core (1):", "| Tool | Description |",
                         "|---|---|", row].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
         XCTAssertEqual(
@@ -380,6 +425,32 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         XCTAssertEqual(
             Self.countProblems(of: section, forms: .english),
             ["the section heading `## Available Tools (1 widgets)` states no total in the form `(N Total)`"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Chinese sub-table label
+    func testCountCheckReadsAChineseSubTableLabel() throws {
+        let markdown = ["## 可用工具（共 1 個）", "### 表格 (1 個)", "基本 (2)：", "| 工具 | 說明 |",
+                        "|------|------|", "| `insert_table` | 插入表格 |"].joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## 可用工具")
+        XCTAssertEqual(
+            Self.countProblems(of: section, forms: .chinese),
+            ["the label `基本 (2)：` states 2 with 1 tool row(s) under it"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Lines the tool section does not allow
+    func testCountCheckRefusesLinesTheToolSectionDoesNotAllow() throws {
+        let fence = String(repeating: "`", count: 3)
+        for line in ["`classify_form` | Read a form", "| `classify_form` | Read a form",
+                     "  | `classify_form` | Read a form |", " ### More",
+                     "<!-- note -->", fence, "~~~"] {
+            let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |",
+                            "|---|---|", "| `apply_form` | Tidy a form |", line].joined(separator: "\n")
+            let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+            let problems = Self.countProblems(of: section, forms: .english)
+            XCTAssertEqual(problems.count, 1, "the line `\(line)` must be the one problem; the check reported \(problems)")
+            XCTAssertTrue(problems.first?.contains("`\(line)`") ?? false, "the problem must name the line `\(line)`: \(problems)")
+            XCTAssertEqual(section.allTools, ["apply_form"], "a refused line is not read as a tool row")
+        }
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Sub-table labels of both READMEs agree with their tables
@@ -489,7 +560,27 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         let markdown = ["## Version History", "", "<!-- [CHANGELOG.md](CHANGELOG.md) -->"].joined(separator: "\n")
         XCTAssertEqual(
             Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
-            ["the section `## Version History` does not link to CHANGELOG.md"])
+            ["the line `<!-- [CHANGELOG.md](CHANGELOG.md) -->` of the section `## Version History` contains an HTML comment opener",
+             "the section `## Version History` does not link to CHANGELOG.md"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Text that is not the link
+    func testVersionCheckDoesNotTakeOtherTextForTheLink() {
+        for line in ["`[CHANGELOG.md](CHANGELOG.md)`", "![CHANGELOG.md](CHANGELOG.md)",
+                     "    [CHANGELOG.md](CHANGELOG.md)"] {
+            let markdown = ["## Version History", "", line].joined(separator: "\n")
+            XCTAssertEqual(
+                Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
+                ["the section `## Version History` does not link to CHANGELOG.md"], "the line `\(line)`")
+        }
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Indented copy of the heading
+    func testVersionCheckDoesNotTakeAnIndentedLineForTheHeading() {
+        let markdown = ["    ## Version History", "", "See [CHANGELOG.md](CHANGELOG.md)."].joined(separator: "\n")
+        XCTAssertEqual(
+            Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
+            ["0 lines read `## Version History`; a README has exactly one version history section"])
     }
 
     // MARK: - Requirement: Manifest description names no version or tool count
@@ -546,6 +637,11 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         ] {
             XCTAssertEqual(Self.statedTotals(in: text), [expected], "`\(text)` states the tool total \(expected)")
         }
+    }
+
+    /// A number too large to hold is not dropped: it is reported as a total that differs.
+    func testANumberTooLargeToHoldIsStillAStatedTotal() {
+        XCTAssertEqual(Self.statedTotals(in: "99999999999999999999 tools"), [Int.max])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Forms that are not stated tool totals
