@@ -7,8 +7,9 @@ The documentation tests of che-word-mcp (issue #306, #308) let several kinds of 
 - One rule says what a stated tool total is, and the checks of the server instructions, the skill, `CLAUDE.md`, `server.json` and the manifest all use it.
 - A category heading with tool rows must state its count in the documented form; sub-table labels are compared with the rows under them; the category counts add up to the total.
 - The version-history check reads only the version history section of each README, and recognises bold, code-span and link forms of a version.
-- The Direct Mode table check requires exactly one count line without a leading zero, and names an indented row, an escaped pipe and an HTML comment for what they are.
-- `scripts/release.sh` runs the documentation test classes in its pre-flight, next to the script-pipeline parity tests.
+- The Direct Mode table check requires exactly one count line without a leading zero, does not take another line that uses the same words for a count line, reads a table indented by up to three spaces and a cell with an escaped pipe, and reports a row that contains an HTML comment and a count line inside a fenced code block or an HTML comment left open above it.
+- The tool section and the version history section accept one written form: a line in another form is refused, not skipped, and a tool row is read only below the header row and the separator row of a table.
+- `scripts/release.sh` runs the documentation test classes in its pre-flight, next to the script-pipeline parity tests; two tests run a copy of the script with stand-ins for `swift`, `xcrun` and `gh` to see that a failing pre-flight ends with status 3 before the build.
 - `CLAUDE.md` item 3 of the version checklist describes the checks as they now are.
 
 ## Non-Goals (optional)

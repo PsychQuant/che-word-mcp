@@ -2,7 +2,7 @@
 
 ### Requirement: README tool counts agree with the tables and the server
 
-Inside the tool section, tables, headings and labels are written in one form, and a line in another form is refused, not skipped: a line that contains `|` SHALL start with `|` and, trailing spaces aside, end with a `|` that is not escaped (a `|` directly after a `\` is an escaped pipe: it belongs to its cell and does not end it); a line whose first character other than a space or tab is `#` SHALL start with that `#`; no line SHALL contain `<!--`; and no line SHALL start, leading spaces or tabs aside, with three backticks or three tildes. The heading of the tool section SHALL NOT stand inside a fenced code block or an HTML comment that the lines before it leave open, the two being read as the requirement "Direct Mode lists match the tools using source_path instead of doc_id" reads them. A table is a run of consecutive lines that start with `|`: its first line is a header row, its second line SHALL be a separator row (every cell dashes, with an optional colon at either end) with as many cells as the header row, and its rows follow; a line that names a tool in its first cell SHALL NOT be the first line of a table.
+Inside the tool section, tables, headings and labels are written in one form, and a line in another form is refused, not skipped: a line that contains `|` SHALL start with `|` and, trailing spaces aside, end with a `|` that is not escaped (a `|` directly after a `\` is an escaped pipe: it belongs to its cell and does not end it); a line whose first character other than a space or tab is `#` SHALL start with that `#`; no line SHALL contain `<!--`; and no line SHALL start, leading spaces or tabs aside, with three backticks or three tildes. The heading of the tool section SHALL NOT stand inside a fenced code block or an HTML comment that the lines before it leave open, the two being read as the requirement "Direct Mode lists match the tools using source_path instead of doc_id" reads them. A table is a run of consecutive lines that start with `|`: its first line is a header row, its second line SHALL be a separator row (every cell dashes, with an optional colon at either end) with as many cells as the header row, and its rows follow, and when the second line is not such a separator row no tool row is read from that table; a line that names a tool in its first cell SHALL NOT be the first line of a table.
 
 The first cell of a table row is the text between its leading `|` and the next `|` that is not escaped. A tool row is a row of a table of the tool section, below the header row and the separator row, whose first cell names a tool as a backticked identifier; the first cell of a tool row SHALL name exactly one tool, and a tool row counts once however many tools its first cell names. In each README, every level-3 heading inside the tool section that has at least one tool row under it is a category heading; it SHALL state a count of tools, and that count SHALL be the number of tool rows under it. `README.md` writes a category count as `(N tools`, not directly followed by an ASCII letter, and `README_zh-TW.md` writes it as `(N 個`, where N is written in the digits `0` to `9`; a category heading that states no count in that form, such as `(1 tool)`, `(6 Tools)`, `(6 toolsets)` or `（6 個）`, does not satisfy this requirement. No tool row SHALL come before the first level-3 heading of the tool section. The heading of the tool section SHALL state the number of tools in `allTools`, written as `(N Total)` in `README.md` and as `（共 N 個）` in `README_zh-TW.md`, and the counts of the category headings SHALL add up to that number.
 
@@ -24,6 +24,12 @@ Inside a category, a sub-table label is a line that is neither a table row nor a
 - **GIVEN** `README_zh-TW.md` and the number N of tools that `allTools` registers
 - **WHEN** the heading of its tool section, written like `## 可用工具（共 248 個）`, and each category heading, written like `### 文件管理 (6 個)`, are checked against the tool rows under them
 - **THEN** the check reports no problem and the total the section heading states is N
+
+##### Example: Category heading that counts one row too many
+
+- **GIVEN** a tool section whose lines are `## Available Tools (2 Total)`, `### Forms (2 tools)`, `| Tool | Description |`, `|---|---|` and ``| `apply_form` | Tidy a form |``, checked with the `README.md` forms
+- **WHEN** its counts are checked
+- **THEN** the check reports exactly one problem: `### Forms (2 tools)` states 2 but has 1 tool row
 
 #### Scenario: A category heading states its count in another form
 
@@ -136,13 +142,13 @@ Inside a category, a sub-table label is a line that is neither a table row nor a
 
 - **GIVEN** a tool section whose lines are `## Available Tools (1 Total)`, `### Forms (1 tools)`, `| Tool | Description |`, ``| `apply_form` | Tidy a form |`` and ``| `classify_form` | Read a form |``, checked with the `README.md` forms
 - **WHEN** its counts are checked
-- **THEN** the check reports the row that names `apply_form` as the second row of its table and not a separator row with as many cells as its header row
+- **THEN** the check reports the row that names `apply_form` as the second row of its table and not a separator row with as many cells as its header row, and no tool is read from the section
 
 ##### Example: Separator row with fewer cells than the header row
 
 - **GIVEN** a tool section whose lines are `## Available Tools (1 Total)`, `### Forms (1 tools)`, `| Tool | Description |`, `|---|` and ``| `apply_form` | Tidy a form |``, checked with the `README.md` forms
 - **WHEN** its counts are checked
-- **THEN** the check reports exactly one problem: `|---|` is the second row of its table and is not a separator row with as many cells as its header row
+- **THEN** the check reports `|---|` as the second row of its table and not a separator row with as many cells as its header row, and no tool is read from the section
 
 #### Scenario: The tool section stands inside something opened above it
 
@@ -168,7 +174,7 @@ Inside a category, a sub-table label is a line that is neither a table row nor a
 
 ### Requirement: Version history is kept only in the changelog
 
-Each README SHALL have exactly one version history section: in `README.md` it starts at the line that reads exactly `## Version History` and in `README_zh-TW.md` at the line that reads exactly `## 版本歷史`, written from the first column, and it ends at the next level-2 heading (a line that, after at most three leading spaces, starts with `## `) or at the end of the file; a heading written by underlining its text with dashes is not read as the end of the section. One line of that section SHALL start without a space or tab, contain no backtick, and contain text of the form `[text](CHANGELOG.md)` that is not directly preceded by `!` or `\`; and no line of the section SHALL contain `<!--` or start, leading spaces or tabs aside, with three backticks, three tildes or `<` (an HTML block, inside which Markdown is not read). These conditions keep the link out of a code span, an image, an escaped bracket, an indented or fenced code block and a comment written inside the section. The heading of the section SHALL NOT stand inside a fenced code block or an HTML comment that the lines before it leave open, the two being read as the requirement "Direct Mode lists match the tools using source_path instead of doc_id" reads them. The section SHALL NOT keep a version history table: no table row of the section has a first cell that begins with a version. A table row here is any line of the section that contains `|`; its first cell is the text, leading spaces aside, between its leading `|` if it has one and the next `|` that is not escaped (a `|` directly after a `\`). A first cell begins with a version when, after every Markdown link `[text](target)` in it is replaced by its text and every `**` and every backtick in it is removed, it begins with an optional `v` followed by digits, a `.` and a digit. Table rows outside the version history section are not checked by this requirement.
+Each README SHALL have exactly one version history section: in `README.md` it starts at the line that reads exactly `## Version History` and in `README_zh-TW.md` at the line that reads exactly `## 版本歷史`, written from the first column, and it ends at the next level-2 heading (a line that, after at most three leading spaces, starts with `## `) or at the end of the file; a heading written by underlining its text with dashes is not read as the end of the section. One line of that section SHALL start without a space or tab, contain no backtick and no `<!--`, and contain text of the form `[text](CHANGELOG.md)` that is not directly preceded by `!` or `\`; and no line of the section SHALL contain `<!--` or start, leading spaces or tabs aside, with three backticks, three tildes or `<` (an HTML block, inside which Markdown is not read; a line that contains `<!--` is reported for the comment opener only). These conditions keep the link out of a code span, an image, an escaped bracket, an indented or fenced code block and a comment written inside the section. The heading of the section SHALL NOT stand inside a fenced code block or an HTML comment that the lines before it leave open, the two being read as the requirement "Direct Mode lists match the tools using source_path instead of doc_id" reads them. The section SHALL NOT keep a version history table: no table row of the section has a first cell that begins with a version. A table row here is any line of the section that contains `|`; its first cell is the text, leading spaces aside, between its leading `|` if it has one and the next `|` that is not escaped (a `|` directly after a `\`). A first cell begins with a version when, after every Markdown link `[text](target)` in it is replaced by its text and every `**` and every backtick in it is removed, it begins with an optional `v` followed by digits, a `.` and a digit. Table rows outside the version history section are not checked by this requirement.
 
 #### Scenario: A README keeps its own version table
 
@@ -184,6 +190,12 @@ Each README SHALL have exactly one version history section: in `README.md` it st
 ##### Example: Version written as a code span or a link
 
 - **GIVEN** a README whose lines are `## Version History`, a blank line, `| Version | Notes |`, `|---|---|`, `` | `v4.0.0` | first | ``, `| [v4.1.0](CHANGELOG.md) | second |` and the row whose first cell is the link `[v4.2.0 \| stable](CHANGELOG.md)` and whose second cell is `third`
+- **WHEN** its version history section is checked
+- **THEN** the check reports exactly those three rows as beginning with a version
+
+##### Example: Version rows in plain and bold forms
+
+- **GIVEN** a README whose lines are `## Version History`, a blank line, `See [CHANGELOG.md](CHANGELOG.md).`, a blank line, `| Version | Notes |`, `|---|---|`, `| v4.0.0 | first |`, `| **v4.0.0** | second |` and `| 4.10.0 | third |`
 - **WHEN** its version history section is checked
 - **THEN** the check reports exactly those three rows as beginning with a version
 
@@ -260,6 +272,12 @@ Each README SHALL have exactly one version history section: in `README.md` it st
 - **GIVEN** a README whose lines are `## Version History` after four leading spaces, a blank line and `See [CHANGELOG.md](CHANGELOG.md).`
 - **WHEN** its version history section is checked
 - **THEN** the check reports exactly one problem: 0 lines read `## Version History`
+
+##### Example: Two version history sections
+
+- **GIVEN** a README whose lines are `## Version History`, a blank line, `See [CHANGELOG.md](CHANGELOG.md).`, a blank line, and the same three lines again
+- **WHEN** its version history section is checked
+- **THEN** the check reports exactly one problem: 2 lines read `## Version History`
 
 ### Requirement: Manifest description names no version or tool count
 

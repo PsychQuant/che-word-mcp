@@ -117,6 +117,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         }
         var tableLine = 0  // the position of the line in its table; 0 outside a table
         var headerCells = 0  // the number of cells of the header row of that table
+        var tableHasRows = true  // false when the second row of that table is not a separator row
         for line in lines[(start + 1)..<end] {
             if let problem = irregularity(of: line) {
                 irregular.append(problem)
@@ -125,11 +126,15 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                 // Not irregular, so the line also ends with `|` and has a first cell.
                 tableLine += 1
                 let tools = backticked(in: firstCell(of: line))
-                if tableLine == 1 { headerCells = cells(of: line).count }
+                if tableLine == 1 {
+                    headerCells = cells(of: line).count
+                    tableHasRows = true
+                }
                 if tableLine == 2, !isSeparatorRow(line) || cells(of: line).count != headerCells {
+                    tableHasRows = false
                     irregular.append("the row `\(line)` is the second row of its table and is not a separator row with as many cells as its header row")
                 }
-                guard !tools.isEmpty else { continue }
+                guard !tools.isEmpty, tableHasRows || tableLine <= 2 else { continue }
                 if tableLine <= 2 {
                     if tableLine == 1 {
                         irregular.append("the row `\(line)` names a tool and is the first row of its table: a tool row stands under a header row and a separator row")
@@ -466,6 +471,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         XCTAssertTrue(
             problems.contains("the row `\(second)` is the second row of its table and is not a separator row with as many cells as its header row"),
             "the check must report the second row; it reported \(problems)")
+        XCTAssertEqual(section.allTools, [], "a table without a separator row has no rows to read")
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Separator row with fewer cells than the header row
@@ -473,9 +479,21 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |",
                         "|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        let problems = Self.countProblems(of: section, forms: .english)
+        XCTAssertTrue(
+            problems.contains("the row `|---|` is the second row of its table and is not a separator row with as many cells as its header row"),
+            "the check must report the separator row; it reported \(problems)")
+        XCTAssertEqual(section.allTools, [], "a table whose separator row is wrong has no rows to read")
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Category heading that counts one row too many
+    func testCountCheckReportsACategoryHeadingThatCountsOneRowTooMany() throws {
+        let markdown = ["## Available Tools (2 Total)", "### Forms (2 tools)", "| Tool | Description |",
+                        "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
         XCTAssertEqual(
             Self.countProblems(of: section, forms: .english),
-            ["the row `|---|` is the second row of its table and is not a separator row with as many cells as its header row"])
+            ["### Forms (2 tools) states 2 but has 1 tool row(s)"])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Tool section inside a comment opened above it
@@ -675,6 +693,25 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         XCTAssertEqual(
             Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
             ["the section `## Version History` does not link to CHANGELOG.md"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Version rows in plain and bold forms
+    func testVersionCheckReportsPlainAndBoldVersionRows() {
+        let rows = ["| v4.0.0 | first |", "| **v4.0.0** | second |", "| 4.10.0 | third |"]
+        let markdown = (["## Version History", "", "See [CHANGELOG.md](CHANGELOG.md).", "", "| Version | Notes |",
+                         "|---|---|"] + rows).joined(separator: "\n")
+        XCTAssertEqual(
+            Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
+            rows.map { "the row `\($0)` of the section `## Version History` begins with a version" })
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Two version history sections
+    func testVersionCheckReportsTwoSections() {
+        let markdown = ["## Version History", "", "See [CHANGELOG.md](CHANGELOG.md).", "", "## Version History", "",
+                        "See [CHANGELOG.md](CHANGELOG.md)."].joined(separator: "\n")
+        XCTAssertEqual(
+            Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
+            ["2 lines read `## Version History`; a README has exactly one version history section"])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Version row without a leading pipe
