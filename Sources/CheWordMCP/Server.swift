@@ -64,6 +64,45 @@ struct ToolRefusal: LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// #325 — the text of a failing tool result.
+///
+/// `error.localizedDescription` only says something useful for errors that
+/// conform to `LocalizedError` (or are real `NSError`s). A plain Swift error
+/// enum bridges to an `NSError` whose description is the type name and a case
+/// number ("OOXMLSwift.EditError error 4."), and whatever the case carried —
+/// for `EditError.operationLogFailure` the whole reason — is dropped on the
+/// way. The macdoc CLI prints the case with its payload for the same script,
+/// so only the MCP caller was left without the reason.
+///
+/// `EditError` gets explicit wording; any other enum that supplies no
+/// description of its own (neither `LocalizedError` nor `CustomNSError`)
+/// falls back to `String(describing:)`, which keeps the case name and its
+/// associated values. Everything else keeps `localizedDescription`.
+func describeToolError(_ error: Error) -> String {
+    if let editError = error as? EditError {
+        switch editError {
+        case .operationLogFailure(let underlying):
+            return "edit could not be applied (operationLogFailure): \(underlying)"
+        case .pathNotFound(let id):
+            return "edit could not be applied (pathNotFound): no element matches \(id.raw)"
+        case .preserveViolation(let part, let expected, let actual):
+            return "edit could not be applied (preserveViolation): part '\(part)' changed outside the edit's target "
+                + "(expected digest \(expected), actual \(actual))"
+        case .unsupportedOperation(let reason):
+            return "edit could not be applied (unsupportedOperation): \(reason)"
+        case .notImplemented(let reason):
+            return "edit could not be applied (notImplemented): \(reason)"
+        }
+    }
+    if error is LocalizedError || error is CustomNSError {
+        return error.localizedDescription
+    }
+    if Mirror(reflecting: error).displayStyle == .enum {
+        return String(describing: error)
+    }
+    return error.localizedDescription
+}
+
 /// #182 — a handler that wants to fail AND carry a structured payload, at the
 /// same time. Before this, `handleToolCall` offered exactly two shapes: throw
 /// (isError: true, but the body is whatever prose `error.localizedDescription`
@@ -1488,7 +1527,7 @@ actor WordMCPServer {
         do {
             return try await handleToolCall(params)
         } catch {
-            return CallTool.Result(content: [.text("Error: \(error.localizedDescription)")], isError: true)
+            return CallTool.Result(content: [.text("Error: \(describeToolError(error))")], isError: true)
         }
     }
 
@@ -7489,7 +7528,7 @@ actor WordMCPServer {
                 isError: true)
         } catch {
             return CallTool.Result(
-                content: buildResultContent(mainText: "Error: \(error.localizedDescription)", advisories: advisoryBox.all),
+                content: buildResultContent(mainText: "Error: \(describeToolError(error))", advisories: advisoryBox.all),
                 isError: true
             )
         }
@@ -19056,7 +19095,7 @@ actor WordMCPServer {
         } catch WrapCaptionError.scopeNotImplemented(let s) {
             throw ToolRefusal("wrap_caption_seq: scope_not_implemented: \(s == .all ? "all" : "body") (Phase 1 ships .body only; .all lands in v3.17.x)")
         } catch {
-            throw ToolRefusal("wrap_caption_seq: \(error.localizedDescription)")
+            throw ToolRefusal("wrap_caption_seq: \(describeToolError(error))")
         }
 
         // 7. Persist.
