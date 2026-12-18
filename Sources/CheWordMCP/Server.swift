@@ -1091,10 +1091,10 @@ actor WordMCPServer {
 
     ## Direct Mode Tools (source_path supported)
 
-    **Read content**: `get_text`, `get_document_text`, `get_paragraphs`, `get_document_info`, `search_text`
-    **List elements**: `list_images`, `list_styles`, `get_tables`, `get_cell_paragraphs`, `list_comments`,`list_hyperlinks`, `list_bookmarks`, `list_footnotes`, `list_endnotes`, `get_revisions`
-    **Properties**: `get_document_properties`, `get_section_properties`, `get_word_count_by_section`
-    **Export**: `export_markdown`
+    **Read content**: `get_text`, `get_document_text`, `get_paragraphs`, `get_document_info`, `get_cell_paragraphs`, `search_text`, `search_text_batch`, `find_inline_math_gaps`, `estimate_paragraph_for_page`
+    **List elements**: `list_images`, `list_styles`, `get_tables`, `list_comments`, `find_unresolved_comments`, `list_hyperlinks`, `list_bookmarks`, `list_footnotes`, `list_endnotes`, `get_revisions`, `list_content_controls`, `get_content_control`, `list_numbering_definitions`, `get_style_inheritance_chain`
+    **Properties**: `get_document_properties`, `get_section_properties`, `get_all_sections`, `get_section_header_map`, `get_word_count_by_section`
+    **Export**: `export_markdown`, `export_script`, `get_script_coverage`, `export_revision_summary_markdown`, `export_comment_threads_markdown`
 
     ## Common Workflows
 
@@ -1104,7 +1104,7 @@ actor WordMCPServer {
     3. `search_text` → find specific content
 
     **Edit document** (Session Mode):
-    1. `open_document` → get doc_id (track changes enabled by default)
+    1. `open_document` → get doc_id (track changes are turned on only if you pass `track_changes: true`; a document that already has track changes on keeps them on)
     2. Edit: `insert_paragraph`, `replace_text`, `format_text`, etc.
     3. `finalize_document` → save and close in one step
     Or: `save_document` → write to disk, then `close_document` → release memory
@@ -15009,6 +15009,9 @@ actor WordMCPServer {
     // MARK: - #44 Phase 8.1: list_custom_xml_parts stub
     // TODO: replace with real implementation in Change B
     // (`che-word-mcp-customxml-databinding`).
+    // When it reads the document, remove it from the Direct Mode exceptions in the
+    // spec (che-word-mcp-tool-count-docs) and from `excludedTools` in
+    // Issue308DirectModeListTests, and add it back to both Direct Mode lists (#321).
 
     private func listCustomXmlParts(args: [String: Value]) async throws -> String {
         // Validate doc_id / source_path is at least present (so we surface
