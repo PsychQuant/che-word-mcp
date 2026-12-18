@@ -102,14 +102,13 @@ final class Issue308DirectModeListTests: XCTestCase {
         if countLines.count > 1 {
             return (nil, [], ["\(countLines.count) lines contain `tools support Direct Mode`; exactly one line states the count"])
         }
-        // A reader must see the count line: not inside an HTML comment, not inside a fenced
-        // code block (#311). Comments and fences are counted on the lines before it.
-        let before = lines[..<countLine]
-        let opened = before.reduce(0) { $0 + $1.components(separatedBy: "<!--").count - 1 }
-        let closed = before.reduce(0) { $0 + $1.components(separatedBy: "-->").count - 1 }
-        if opened != closed { problems.append("the count line stands inside an HTML comment") }
-        let fences = before.filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }.count
-        if fences % 2 == 1 { problems.append("the count line stands inside a fenced code block") }
+        // A reader must see the count line: not inside a fenced code block, not inside an
+        // HTML comment that the lines before it left open (#311).
+        switch Self.openConstruct(after: lines[..<countLine]) {
+        case .fence: problems.append("the count line stands inside a fenced code block")
+        case .comment: problems.append("the count line stands inside an HTML comment")
+        case nil: break
+        }
         // The whole line, so `**33.5 tools …**` or a stray word cannot pass as 33 (#308 round 2),
         // and no leading zero, so `033` cannot pass as 33 (#311).
         let countRegex = try! NSRegularExpression(pattern: "^\\*\\*([1-9][0-9]*|0) tools support Direct Mode:\\*\\*$")
@@ -171,6 +170,54 @@ final class Issue308DirectModeListTests: XCTestCase {
             }
         }
         return (stated, tools, problems)
+    }
+
+    enum OpenConstruct: Equatable { case fence, comment }
+
+    /// What `lines` leave open at their end, as the requirement defines the two constructs.
+    /// A fenced code block opens at a line that, after at most three spaces, starts with three
+    /// or more backticks (and has no other backtick) or three or more tildes; it closes at a
+    /// line that, after at most three spaces, has at least as many of the same character and
+    /// nothing else but spaces or tabs. Outside such a block an HTML comment opens at `<!--`
+    /// that is not inside a code span, and closes at the next `-->`.
+    static func openConstruct(after lines: ArraySlice<String>) -> OpenConstruct? {
+        var fence: (character: Character, length: Int)?
+        var inComment = false
+        for line in lines {
+            let body = line.drop { $0 == " " }
+            let indent = line.count - body.count
+            if let open = fence {
+                let run = body.prefix { $0 == open.character }.count
+                if indent <= 3, run >= open.length,
+                   body.dropFirst(run).allSatisfy({ $0 == " " || $0 == "\t" }) {
+                    fence = nil
+                }
+                continue
+            }
+            var rest = line
+            if inComment {
+                guard let close = rest.range(of: "-->") else { continue }
+                inComment = false
+                rest = String(rest[close.upperBound...])
+            } else if indent <= 3, let first = body.first, first == "`" || first == "~" {
+                let run = body.prefix { $0 == first }.count
+                if run >= 3, first == "~" || !body.dropFirst(run).contains("`") {
+                    fence = (first, run)
+                    continue
+                }
+            }
+            // A code span: two runs of the same number of backticks with no backtick between.
+            var text = rest.replacingOccurrences(of: "(`+)[^`]*\\1", with: "", options: .regularExpression)
+            while let open = text.range(of: "<!--") {
+                guard let close = text.range(of: "-->", range: open.upperBound..<text.endIndex) else {
+                    inComment = true
+                    break
+                }
+                text = String(text[close.upperBound...])
+            }
+        }
+        if fence != nil { return .fence }
+        return inComment ? .comment : nil
     }
 
     /// The cells of a Markdown table row `| a | b |`, trimmed; nil when the row does not start
@@ -242,6 +289,29 @@ final class Issue308DirectModeListTests: XCTestCase {
             .joined(separator: "\n")
         XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems,
                        ["the count line stands inside a fenced code block"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Table inside a block fenced with tildes
+    func testReadmeCheckReportsATableInsideATildeFence() {
+        let readme = (["~~~"] + Self.directModeHead + ["| Read content | `get_text` |", "", "~~~"])
+            .joined(separator: "\n")
+        XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems,
+                       ["the count line stands inside a fenced code block"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Shorter fence does not close a longer one
+    func testReadmeCheckDoesNotLetAShorterFenceCloseALongerOne() {
+        let readme = ([String(repeating: "`", count: 4), String(repeating: "`", count: 3)] + Self.directModeHead
+                      + ["| Read content | `get_text` |"]).joined(separator: "\n")
+        XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems,
+                       ["the count line stands inside a fenced code block"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Comment opener inside a code span
+    func testReadmeCheckDoesNotTakeACodeSpanForAComment() {
+        let readme = (["A comment starts with `<!--` in HTML.", ""] + Self.directModeHead
+                      + ["| Read content | `get_text` |"]).joined(separator: "\n")
+        XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems, [])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Count written with a leading zero

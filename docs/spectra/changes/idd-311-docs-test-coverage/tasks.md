@@ -27,4 +27,4 @@ Every test below carries the marker `spec-example: che-word-mcp-tool-count-docs 
 
 ## 5. Whole suite
 
-- [ ] 5.1 `swift test --resolver-fingerprint-checking warn`: every test passes
+- [x] 5.1 `swift test --resolver-fingerprint-checking warn`: every test passes

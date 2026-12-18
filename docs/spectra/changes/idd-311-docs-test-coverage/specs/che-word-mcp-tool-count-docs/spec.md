@@ -2,9 +2,9 @@
 
 ### Requirement: README tool counts agree with the tables and the server
 
-Inside the tool section, tables, headings and labels are written in one form, and a line in another form is refused, not skipped: a line that contains `|` SHALL start with `|` and, trailing spaces aside, end with `|`; a line whose first character other than a space or tab is `#` SHALL start with that `#`; no line SHALL contain `<!--`; and no line SHALL start, leading spaces or tabs aside, with three backticks or three tildes. Whether the tool section as a whole stands inside a comment or a code block opened before its heading is not checked.
+Inside the tool section, tables, headings and labels are written in one form, and a line in another form is refused, not skipped: a line that contains `|` SHALL start with `|` and, trailing spaces aside, end with a `|` that is not escaped (a `|` directly after a `\` is an escaped pipe: it belongs to its cell and does not end it); a line whose first character other than a space or tab is `#` SHALL start with that `#`; no line SHALL contain `<!--`; and no line SHALL start, leading spaces or tabs aside, with three backticks or three tildes. Whether the tool section as a whole stands inside a comment or a code block opened before its heading is not checked.
 
-A tool row is a table row of the tool section whose first cell names a tool as a backticked identifier; the first cell of a tool row SHALL name exactly one tool, and a tool row counts once however many tools its first cell names. In each README, every level-3 heading inside the tool section that has at least one tool row under it is a category heading; it SHALL state a count of tools, and that count SHALL be the number of tool rows under it. `README.md` writes a category count as `(N tools` and `README_zh-TW.md` writes it as `(N 個`, where N is written in the digits `0` to `9`; a category heading that states no count in that form, such as `(1 tool)`, `(6 Tools)` or `（6 個）`, does not satisfy this requirement. No tool row SHALL come before the first level-3 heading of the tool section. The heading of the tool section SHALL state the number of tools in `allTools`, written as `(N Total)` in `README.md` and as `（共 N 個）` in `README_zh-TW.md`, and the counts of the category headings SHALL add up to that number.
+The first cell of a table row is the text between its leading `|` and the next `|` that is not escaped. A tool row is a table row of the tool section whose first cell names a tool as a backticked identifier; the first cell of a tool row SHALL name exactly one tool, and a tool row counts once however many tools its first cell names. In each README, every level-3 heading inside the tool section that has at least one tool row under it is a category heading; it SHALL state a count of tools, and that count SHALL be the number of tool rows under it. `README.md` writes a category count as `(N tools` and `README_zh-TW.md` writes it as `(N 個`, where N is written in the digits `0` to `9`; a category heading that states no count in that form, such as `(1 tool)`, `(6 Tools)` or `（6 個）`, does not satisfy this requirement. No tool row SHALL come before the first level-3 heading of the tool section. The heading of the tool section SHALL state the number of tools in `allTools`, written as `(N Total)` in `README.md` and as `（共 N 個）` in `README_zh-TW.md`, and the counts of the category headings SHALL add up to that number.
 
 Inside a category, a sub-table label is a line that is neither a table row nor a heading, ends with `:` or `：`, and contains `(` directly followed by a decimal number, such as `Core (6):`, `Advanced (5, **v3.11.0**):` or `基本 (6)：`. A sub-table label SHALL state the number of tool rows between it and the next sub-table label, the next level-3 heading or the end of the tool section, whichever comes first. When a category has at least one sub-table label, no tool row of that category SHALL come before its first sub-table label.
 
@@ -105,9 +105,15 @@ Inside a category, a sub-table label is a line that is neither a table row nor a
 
 ##### Example: Lines the tool section does not allow
 
-- **GIVEN** a tool section whose lines are `## Available Tools (1 Total)`, `### Forms (1 tools)`, `| Tool | Description |`, `|---|---|` and ``| `apply_form` | Tidy a form |``, followed in turn by one of these lines: a row without the leading and trailing pipes (`` `classify_form` | Read a form ``), a row without the trailing pipe (``| `classify_form` | Read a form``), the row ``| `classify_form` | Read a form |`` after two leading spaces, the heading `### More` after one leading space, `<!-- note -->`, a line of three backticks, and `~~~`
+- **GIVEN** a tool section whose lines are `## Available Tools (1 Total)`, `### Forms (1 tools)`, `| Tool | Description |`, `|---|---|` and ``| `apply_form` | Tidy a form |``, followed in turn by one of these lines: a row without the leading and trailing pipes (`` `classify_form` | Read a form ``), a row without the trailing pipe (``| `classify_form` | Read a form``), the same row ending in an escaped pipe (`\|`), the row ``| `classify_form` | Read a form |`` after two leading spaces, the heading `### More` after one leading space, `<!-- note -->`, a line of three backticks, and `~~~`
 - **WHEN** its counts are checked with the `README.md` forms
 - **THEN** in each case the check reports exactly one problem, which names the added line, and the only tool read from the section is `apply_form`
+
+##### Example: Escaped pipe in a first cell
+
+- **GIVEN** a tool section whose lines are `## Available Tools (2 Total)`, `### Forms (2 tools)`, `| Tool | Description |`, `|---|---|`, the row whose first cell is `` `apply_form` \| `classify_form` `` and whose second cell is `Form tools`, and the row whose first cell is `` `get_text` `` and whose second cell is `Read text (plain\|formatted)`, checked with the `README.md` forms
+- **WHEN** its counts are checked
+- **THEN** the check reports exactly one problem: the first of those rows names more than one tool in its first cell
 
 #### Scenario: The section heading states its total in another form
 
@@ -122,7 +128,7 @@ Inside a category, a sub-table label is a line that is neither a table row nor a
 
 ### Requirement: Version history is kept only in the changelog
 
-Each README SHALL have exactly one version history section: in `README.md` it starts at the line that reads exactly `## Version History` and in `README_zh-TW.md` at the line that reads exactly `## 版本歷史`, written from the first column, and it ends at the next level-2 heading (a line that, after at most three leading spaces, starts with `## `) or at the end of the file. One line of that section SHALL start without a space or tab, contain no backtick, and contain text of the form `[text](CHANGELOG.md)` that is not directly preceded by `!`; and no line of the section SHALL contain `<!--` or start, leading spaces or tabs aside, with three backticks or three tildes. These conditions keep the link out of a code span, an image, an indented or fenced code block and a comment written inside the section; whether the section as a whole stands inside a comment or a code block opened before its heading is not checked. The section SHALL NOT keep a version history table: no table row of the section has a first cell that begins with a version. A table row here is any line of the section that contains `|`; its first cell is the text between the first two `|` when the line, leading spaces aside, starts with `|`, and the text before the first `|` otherwise. A first cell begins with a version when, after surrounding `**` and backticks are removed and a Markdown link `[text](target)` is replaced by its text, it begins with an optional `v` followed by digits, a `.` and a digit. Table rows outside the version history section are not checked by this requirement.
+Each README SHALL have exactly one version history section: in `README.md` it starts at the line that reads exactly `## Version History` and in `README_zh-TW.md` at the line that reads exactly `## 版本歷史`, written from the first column, and it ends at the next level-2 heading (a line that, after at most three leading spaces, starts with `## `) or at the end of the file. One line of that section SHALL start without a space or tab, contain no backtick, and contain text of the form `[text](CHANGELOG.md)` that is not directly preceded by `!` or `\`; and no line of the section SHALL contain `<!--` or start, leading spaces or tabs aside, with three backticks or three tildes. These conditions keep the link out of a code span, an image, an escaped bracket, an indented or fenced code block and a comment written inside the section; whether the section as a whole stands inside a comment or a code block opened before its heading is not checked. The section SHALL NOT keep a version history table: no table row of the section has a first cell that begins with a version. A table row here is any line of the section that contains `|`; its first cell is the text between the first two `|` when the line, leading spaces aside, starts with `|`, and the text before the first `|` otherwise. A first cell begins with a version when, after every Markdown link `[text](target)` in it is replaced by its text and every `**` and every backtick in it is removed, it begins with an optional `v` followed by digits, a `.` and a digit. Table rows outside the version history section are not checked by this requirement.
 
 #### Scenario: A README keeps its own version table
 
@@ -183,7 +189,7 @@ Each README SHALL have exactly one version history section: in `README.md` it st
 
 ##### Example: Text that is not the link
 
-- **GIVEN** a README whose lines are `## Version History`, a blank line and, in turn, one of these lines: the link inside a code span (`` `[CHANGELOG.md](CHANGELOG.md)` ``), the image `![CHANGELOG.md](CHANGELOG.md)`, and the link after four leading spaces
+- **GIVEN** a README whose lines are `## Version History`, a blank line and, in turn, one of these lines: the link inside a code span (`` `[CHANGELOG.md](CHANGELOG.md)` ``), the image `![CHANGELOG.md](CHANGELOG.md)`, the link after four leading spaces, and `See \[CHANGELOG.md](CHANGELOG.md).` with its bracket escaped
 - **WHEN** its version history section is checked
 - **THEN** in each case the check reports exactly one problem: the section does not link to `CHANGELOG.md`
 
@@ -281,7 +287,7 @@ The server instructions returned at MCP `initialize` (`WordMCPServer.serverInstr
 
 ### Requirement: Direct Mode lists match the tools using source_path instead of doc_id
 
-A tool is a Direct Mode tool when it is registered by `allTools`, its input schema has a `source_path` property, and its input schema does not list `doc_id` as required, so that `source_path` names the document in place of `doc_id` without an open session; the tool's other required parameters still apply. The following tools are not Direct Mode tools, and this list of exceptions is closed: `classify_form` and `apply_form`, which the server instructions describe in their own file-to-file section, and `list_custom_xml_parts`, whose handler returns an empty list without reading the document until it is implemented. The section of the server instructions (`WordMCPServer.serverInstructions`) that begins with `## Direct Mode Tools` SHALL name, as backticked identifiers, every Direct Mode tool exactly once and no other tool. In `README.md`, exactly one line SHALL contain the text `tools support Direct Mode`, a line of prose that happens to contain it included, because the check does not decide which of several lines states the count; and that line SHALL read exactly `**N tools support Direct Mode:**`, where N is the number of Direct Mode tools written as a decimal number without a leading zero. The first non-blank lines after it SHALL be a Markdown table that ends at a blank line or at the end of the file: a header row whose two cells are `Category` and `Tools`, a separator row, and one row per category with each category named once, every row starting at the first column of its line and written between a leading and a trailing `|` with exactly two cells. No row of that table SHALL contain an escaped pipe (`\|`) or an HTML comment (`<!--`). On the lines of `README.md` before the count line, `<!--` SHALL occur as often as `-->`, and the number of lines that start, leading spaces aside, with three backticks SHALL be even. These two conditions catch a count line inside an HTML comment, or inside a code block fenced with backticks, that was opened earlier; a block fenced with `~~~`, and fences of different lengths, are not told apart by them. The backticked identifiers in the `Tools` cells of the category rows SHALL name every Direct Mode tool exactly once and no other tool. The server instructions SHALL NOT state the number of Direct Mode tools as a number followed by `tools`, because the only tool total they may state is the number of tools in `allTools`.
+A tool is a Direct Mode tool when it is registered by `allTools`, its input schema has a `source_path` property, and its input schema does not list `doc_id` as required, so that `source_path` names the document in place of `doc_id` without an open session; the tool's other required parameters still apply. The following tools are not Direct Mode tools, and this list of exceptions is closed: `classify_form` and `apply_form`, which the server instructions describe in their own file-to-file section, and `list_custom_xml_parts`, whose handler returns an empty list without reading the document until it is implemented. The section of the server instructions (`WordMCPServer.serverInstructions`) that begins with `## Direct Mode Tools` SHALL name, as backticked identifiers, every Direct Mode tool exactly once and no other tool. In `README.md`, exactly one line SHALL contain the text `tools support Direct Mode`, a line of prose that happens to contain it included, because the check does not decide which of several lines states the count; and that line SHALL read exactly `**N tools support Direct Mode:**`, where N is the number of Direct Mode tools written as a decimal number without a leading zero. The first non-blank lines after it SHALL be a Markdown table that ends at a blank line or at the end of the file: a header row whose two cells are `Category` and `Tools`, a separator row, and one row per category with each category named once, every row starting at the first column of its line and written between a leading and a trailing `|` with exactly two cells. No row of that table SHALL contain an escaped pipe (`\|`) or an HTML comment (`<!--`). The count line SHALL NOT stand inside a fenced code block or an HTML comment that the lines of `README.md` before it leave open, the two being read as follows. A fenced code block opens at a line that, after at most three spaces, starts with three or more backticks and has no other backtick, or starts with three or more tildes; it closes at the next line that, after at most three spaces, has at least as many of the same character and nothing else but spaces or tabs. Outside a fenced code block, an HTML comment opens at `<!--` that is not inside a code span (two runs of the same number of backticks with no backtick between them) and closes at the next `-->`. Other ways of hiding text from a reader, such as an indented code block or an HTML block, are not checked. The backticked identifiers in the `Tools` cells of the category rows SHALL name every Direct Mode tool exactly once and no other tool. The server instructions SHALL NOT state the number of Direct Mode tools as a number followed by `tools`, because the only tool total they may state is the number of tools in `allTools`.
 
 #### Scenario: A tool using source_path instead of doc_id is missing from a list
 
@@ -357,7 +363,7 @@ A tool is a Direct Mode tool when it is registered by `allTools`, its input sche
 
 #### Scenario: The count line is hidden from the reader
 
-- **WHEN** an HTML comment, or a code block fenced with backticks, is opened before the count line of `README.md` and not closed before it
+- **WHEN** the lines of `README.md` before the count line leave a fenced code block or an HTML comment open
 - **THEN** the documentation test fails and says which of the two it is
 
 ##### Example: Table inside an HTML comment
@@ -371,6 +377,24 @@ A tool is a Direct Mode tool when it is registered by `allTools`, its input sche
 - **GIVEN** a README whose lines are a line of three backticks, `**1 tools support Direct Mode:**`, a blank line, `| Category | Tools |`, `|---|---|`, ``| Read content | `get_text` |``, a blank line and a line of three backticks
 - **WHEN** its Direct Mode table is checked
 - **THEN** the check reports exactly one problem: the count line stands inside a fenced code block
+
+##### Example: Table inside a block fenced with tildes
+
+- **GIVEN** a README whose lines are `~~~`, `**1 tools support Direct Mode:**`, a blank line, `| Category | Tools |`, `|---|---|`, ``| Read content | `get_text` |``, a blank line and `~~~`
+- **WHEN** its Direct Mode table is checked
+- **THEN** the check reports exactly one problem: the count line stands inside a fenced code block
+
+##### Example: Shorter fence does not close a longer one
+
+- **GIVEN** a README whose lines are a line of four backticks, a line of three backticks, `**1 tools support Direct Mode:**`, a blank line, `| Category | Tools |`, `|---|---|` and ``| Read content | `get_text` |``
+- **WHEN** its Direct Mode table is checked
+- **THEN** the check reports exactly one problem: the count line stands inside a fenced code block
+
+##### Example: Comment opener inside a code span
+
+- **GIVEN** a README whose lines are ``A comment starts with `<!--` in HTML.``, a blank line, `**1 tools support Direct Mode:**`, a blank line, `| Category | Tools |`, `|---|---|` and ``| Read content | `get_text` |``
+- **WHEN** its Direct Mode table is checked
+- **THEN** the check reports no problem
 
 #### Scenario: A row of the README table is written in a form the check does not read
 
@@ -410,7 +434,7 @@ A tool is a Direct Mode tool when it is registered by `allTools`, its input sche
 
 ### Requirement: Release pre-flight runs the documentation tests
 
-Before it builds, `scripts/release.sh` SHALL run `swift test` on its isolated build tree with a filter that names exactly these test classes, and this list is closed: `ScriptPipelineParityTests`, `Issue211VersionConsistencyTests`, `Issue306ToolCountDocsTests`, `Issue308DirectModeListTests` and `Issue312DocAccuracyTests`. The script SHALL keep the list in one assignment `PREFLIGHT_TESTS='A|B|…'`. The one line that starts with `swift test --package-path "$BUILD_TREE"` SHALL read exactly `swift test --package-path "$BUILD_TREE" --filter "$PREFLIGHT_TESTS" \`, and the line after it SHALL have the form `|| { echo "<message>" >&2; exit 3; }` after its leading spaces, so that the script stops with exit status 3 when the tests fail. The assignment SHALL come before that line, and that line before the first line that contains `swift build`. The documentation test reads the text of the script; it does not run it. Each class the list names SHALL exist as a test class under `Tests/CheWordMCPTests`.
+Before it builds, `scripts/release.sh` SHALL run `swift test` on its isolated build tree with a filter that names exactly these test classes, and this list is closed: `ScriptPipelineParityTests`, `Issue211VersionConsistencyTests`, `Issue306ToolCountDocsTests`, `Issue308DirectModeListTests` and `Issue312DocAccuracyTests`. The script SHALL keep the list in one assignment `PREFLIGHT_TESTS='A|B|…'`. The one line that starts with `swift test --package-path "$BUILD_TREE"` SHALL read exactly `swift test --package-path "$BUILD_TREE" --filter "$PREFLIGHT_TESTS" \`, and the line after it SHALL have the form `|| { echo "<message>" >&2; exit 3; }` after its leading spaces, so that the script stops with exit status 3 when the tests fail. The assignment SHALL come before that line, and that line before the first line that contains `swift build`. Each class the list names SHALL exist as a test class under `Tests/CheWordMCPTests`.
 
 #### Scenario: A documentation test class is left out of the pre-flight
 
@@ -421,4 +445,21 @@ Before it builds, `scripts/release.sh` SHALL run `swift test` on its isolated bu
 
 - **GIVEN** `scripts/release.sh` and the Swift files under `Tests/CheWordMCPTests`
 - **WHEN** the one `PREFLIGHT_TESTS='…'` assignment is read and split at `|`, and the one line that starts with `swift test --package-path "$BUILD_TREE"` is read together with the line after it
-- **THEN** the names are exactly the five classes of the requirement, each is declared as `final class <name>: XCTestCase` in a file under `Tests/CheWordMCPTests`, the `swift test` line reads exactly as the requirement states, the line after it has the form `|| { echo "<message>" >&2; exit 3; }`, and the assignment, the `swift test` line and the first `swift build` line stand in that order
+- **THEN** the names are exactly the five classes of the requirement, each is declared at the start of a line as `final class <name>: XCTestCase` in a file under `Tests/CheWordMCPTests`, the `swift test` line reads exactly as the requirement states, the line after it has the form `|| { echo "<message>" >&2; exit 3; }`, and the assignment, the `swift test` line and the first `swift build` line stand in that order
+
+#### Scenario: The pre-flight tests fail
+
+- **WHEN** the `swift test` call of the pre-flight ends with a non-zero status
+- **THEN** the script stops with exit status 3 and does not call `swift build`
+
+##### Example: Failing pre-flight stops the release before the build
+
+- **GIVEN** a copy of `scripts/release.sh` in a temporary git repository whose version files say 9.9.9, with stand-ins for `swift`, `xcrun` and `gh` first on `PATH`: the `swift` stand-in records its arguments and ends `swift test` with status 1
+- **WHEN** the script is run for version 9.9.9
+- **THEN** it ends with status 3, and `swift` was called once, with `test --package-path <tree> --filter` followed by exactly the five classes of the requirement joined by `|`
+
+##### Example: Passing pre-flight is followed by the build
+
+- **GIVEN** the same copy and stand-ins, the `swift` stand-in ending `swift test` with status 0 and every other call with status 1
+- **WHEN** the script is run for version 9.9.9
+- **THEN** `swift` was called twice, first with `test` and then with `build`, and the script ends with a non-zero status because the stand-in build fails

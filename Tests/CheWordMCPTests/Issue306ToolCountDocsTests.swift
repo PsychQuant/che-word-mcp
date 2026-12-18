@@ -111,7 +111,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                 categories.append(Category(heading: line, tools: [], rows: 0, labels: []))
             } else if line.hasPrefix("|") {
                 // Not irregular, so the line also ends with `|` and has a first cell.
-                let tools = backticked(in: line.components(separatedBy: "|")[1])
+                let tools = backticked(in: firstCell(of: line))
                 guard !tools.isEmpty else { continue }
                 if tools.count > 1 { crowded.append(line) }
                 if categories.isEmpty {
@@ -142,8 +142,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         if line.contains("<!--") { return "the line `\(line)` contains an HTML comment opener" }
         if body.hasPrefix("```") || body.hasPrefix("~~~") { return "the line `\(line)` starts a fenced code block" }
         if body.hasPrefix("#"), body.count != line.count { return "the heading `\(line)` is indented" }
-        if line.contains("|"),
-           !line.hasPrefix("|") || !line.trimmingCharacters(in: .whitespaces).hasSuffix("|") {
+        let ending = line.trimmingCharacters(in: .whitespaces)
+        if line.contains("|"), !line.hasPrefix("|") || !ending.hasSuffix("|") || ending.hasSuffix("\\|") {
             return "the line `\(line)` contains `|` but is not written between a leading and a trailing `|`"
         }
         return nil
@@ -153,6 +153,19 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         try XCTUnwrap(
             Self.toolSection(of: markdown, sectionPrefix: sectionPrefix),
             "no line starts with \(sectionPrefix)")
+    }
+
+    /// The first cell of a table row that starts with `|`: the text up to the next `|` that
+    /// is not escaped. A `|` directly after a `\` belongs to its cell.
+    private static func firstCell(of row: String) -> String {
+        var cell = ""
+        var escaped = false
+        for character in row.dropFirst() {
+            if character == "|", !escaped { break }
+            escaped = character == "\\"
+            cell.append(character)
+        }
+        return cell
     }
 
     private static func backticked(in text: String) -> [String] {
@@ -267,10 +280,11 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             }
         }
         // The link, on a line where it is not in a code span, an indented code block or an
-        // image: no leading space or tab, no backtick, and no `!` directly before it.
+        // image, and its `[` is not escaped: no leading space or tab, no backtick, and no `!`
+        // or `\` directly before it.
         let linked = section.contains { line in
             !line.hasPrefix(" ") && !line.hasPrefix("\t") && !line.contains("`") && !line.contains("<!--")
-                && line.range(of: "(?<!!)\\[[^\\]]+\\]\\(CHANGELOG\\.md\\)", options: .regularExpression) != nil
+                && line.range(of: "(?<![!\\\\])\\[[^\\]]+\\]\\(CHANGELOG\\.md\\)", options: .regularExpression) != nil
         }
         if !linked {
             problems.append("the section `\(heading)` does not link to CHANGELOG.md")
@@ -417,6 +431,17 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             ["the row `\(row)` names more than one tool in its first cell"])
     }
 
+    // spec-example: che-word-mcp-tool-count-docs / Escaped pipe in a first cell
+    func testCountCheckReadsAnEscapedPipeAsPartOfTheFirstCell() throws {
+        let row = "| `apply_form` \\| `classify_form` | Form tools |"
+        let markdown = ["## Available Tools (2 Total)", "### Forms (2 tools)", "| Tool | Description |", "|---|---|",
+                        row, "| `get_text` | Read text (plain\\|formatted) |"].joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        XCTAssertEqual(
+            Self.countProblems(of: section, forms: .english),
+            ["the row `\(row)` names more than one tool in its first cell"])
+    }
+
     // spec-example: che-word-mcp-tool-count-docs / Total written with another noun
     func testCountCheckReportsATotalWrittenWithAnotherNoun() throws {
         let markdown = ["## Available Tools (1 widgets)", "### Forms (1 tools)", "| Tool | Description |",
@@ -441,6 +466,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     func testCountCheckRefusesLinesTheToolSectionDoesNotAllow() throws {
         let fence = String(repeating: "`", count: 3)
         for line in ["`classify_form` | Read a form", "| `classify_form` | Read a form",
+                     "| `classify_form` | Read a form \\|",
                      "  | `classify_form` | Read a form |", " ### More",
                      "<!-- note -->", fence, "~~~"] {
             let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |",
@@ -567,7 +593,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     // spec-example: che-word-mcp-tool-count-docs / Text that is not the link
     func testVersionCheckDoesNotTakeOtherTextForTheLink() {
         for line in ["`[CHANGELOG.md](CHANGELOG.md)`", "![CHANGELOG.md](CHANGELOG.md)",
-                     "    [CHANGELOG.md](CHANGELOG.md)"] {
+                     "    [CHANGELOG.md](CHANGELOG.md)", "See \\[CHANGELOG.md](CHANGELOG.md)."] {
             let markdown = ["## Version History", "", line].joined(separator: "\n")
             XCTAssertEqual(
                 Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
@@ -676,7 +702,9 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             .map { try String(contentsOf: $0, encoding: .utf8) }
         for name in names {
             XCTAssertTrue(
-                sources.contains { $0.contains("final class \(name): XCTestCase") },
+                sources.contains {
+                    $0.range(of: "(?m)^final class \(name): XCTestCase", options: .regularExpression) != nil
+                },
                 "PREFLIGHT_TESTS names \(name), which is not a test class under Tests/CheWordMCPTests")
         }
 
@@ -695,5 +723,102 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             lines.firstIndex { $0.contains("swift build") }, "scripts/release.sh has no `swift build` line")
         XCTAssertLessThan(assigned, command, "PREFLIGHT_TESTS must be assigned before the pre-flight runs")
         XCTAssertLessThan(command, firstBuild, "the pre-flight must run before the first `swift build`")
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Failing pre-flight stops the release before the build
+    func testFailingPreflightStopsTheReleaseBeforeTheBuild() throws {
+        let run = try runReleaseScript(swiftTestStatus: 1)
+        XCTAssertEqual(run.status, 3, "the script must stop with exit status 3; it printed:\n\(run.output)")
+        XCTAssertEqual(run.swiftCalls.count, 1, "swift must be called once, for the tests: \(run.swiftCalls)")
+        let call = try XCTUnwrap(run.swiftCalls.first)
+        XCTAssertTrue(call.hasPrefix("test --package-path "), call)
+        let filter = try XCTUnwrap(call.components(separatedBy: " --filter ").last)
+        XCTAssertEqual(
+            filter.components(separatedBy: "|").sorted(),
+            ["Issue211VersionConsistencyTests", "Issue306ToolCountDocsTests", "Issue308DirectModeListTests",
+             "Issue312DocAccuracyTests", "ScriptPipelineParityTests"],
+            "the tests the script asks swift to run")
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Passing pre-flight is followed by the build
+    func testPassingPreflightIsFollowedByTheBuild() throws {
+        let run = try runReleaseScript(swiftTestStatus: 0)
+        XCTAssertEqual(run.swiftCalls.count, 2, "swift must be called for the tests and then for the build: \(run.swiftCalls)\n\(run.output)")
+        XCTAssertTrue(run.swiftCalls.first?.hasPrefix("test ") ?? false, "\(run.swiftCalls)")
+        XCTAssertTrue(run.swiftCalls.last?.hasPrefix("build ") ?? false, "\(run.swiftCalls)")
+        XCTAssertNotEqual(run.status, 0, "the stand-in build fails, so the script stops there")
+    }
+
+    /// Runs a copy of `scripts/release.sh` for version 9.9.9 in a temporary repository whose
+    /// version files say 9.9.9, with stand-ins for `swift`, `xcrun` and `gh` first on PATH.
+    /// The `swift` stand-in records its arguments, ends `swift test` with `swiftTestStatus`
+    /// and fails every other call, so nothing is built, signed or published.
+    private func runReleaseScript(swiftTestStatus: Int) throws -> (status: Int32, swiftCalls: [String], output: String) {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent("che-word-mcp-release-\(UUID().uuidString)")
+        let repo = root.appendingPathComponent("repo")
+        let stubs = root.appendingPathComponent("stubs")
+        let log = root.appendingPathComponent("swift-calls.log")
+        defer { try? files.removeItem(at: root) }
+        for directory in ["scripts", "Sources/CheWordMCP", "mcpb"] {
+            try files.createDirectory(at: repo.appendingPathComponent(directory), withIntermediateDirectories: true)
+        }
+        try files.createDirectory(at: stubs, withIntermediateDirectories: true)
+        try files.copyItem(
+            at: Self.repoRoot.appendingPathComponent("scripts/release.sh"),
+            to: repo.appendingPathComponent("scripts/release.sh"))
+        let fixture = [
+            "Sources/CheWordMCP/Server.swift": "static let serverVersion = \"9.9.9\"\n",
+            "mcpb/manifest.json": "{\"version\": \"9.9.9\"}\n",
+            "server.json": "{\"version\": \"9.9.9\", \"packages\": [{\"version\": \"9.9.9\", "
+                + "\"identifier\": \"https://example.invalid/v9.9.9/CheWordMCP\"}]}\n",
+        ]
+        for (path, text) in fixture {
+            try text.write(to: repo.appendingPathComponent(path), atomically: true, encoding: .utf8)
+        }
+        let standIns = [
+            "xcrun": "#!/bin/bash\nexit 0\n",
+            "gh": "#!/bin/bash\nexit 1\n",
+            "swift": "#!/bin/bash\necho \"$*\" >> \"$STUB_SWIFT_LOG\"\n"
+                + "if [ \"$1\" = test ]; then exit \"$STUB_SWIFT_TEST_STATUS\"; fi\nexit 1\n",
+        ]
+        for (name, text) in standIns {
+            let url = stubs.appendingPathComponent(name)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        }
+        var environment = ProcessInfo.processInfo.environment
+        environment["PATH"] = stubs.path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
+        environment["GIT_CONFIG_GLOBAL"] = "/dev/null"
+        environment["GIT_CONFIG_NOSYSTEM"] = "1"
+        environment["STUB_SWIFT_LOG"] = log.path
+        environment["STUB_SWIFT_TEST_STATUS"] = String(swiftTestStatus)
+        environment["NOTARY_PROFILE"] = "stand-in"
+
+        func run(_ arguments: [String]) throws -> (status: Int32, output: String) {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            process.arguments = arguments
+            process.currentDirectoryURL = repo
+            process.environment = environment
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = pipe
+            try process.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return (process.terminationStatus, String(decoding: data, as: UTF8.self))
+        }
+        for arguments in [
+            ["git", "init", "-q"], ["git", "add", "-A"],
+            ["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-q", "-m", "fixture"],
+        ] {
+            let result = try run(arguments)
+            XCTAssertEqual(result.status, 0, "\(arguments.joined(separator: " ")) failed: \(result.output)")
+        }
+        let result = try run(["bash", "scripts/release.sh", "9.9.9"])
+        let calls = ((try? String(contentsOf: log, encoding: .utf8)) ?? "")
+            .split(separator: "\n").map(String.init)
+        return (result.status, calls, result.output)
     }
 }

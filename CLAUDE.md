@@ -86,12 +86,12 @@ cd mcpb && zip -r che-word-mcp.mcpb .
 3. `README.md` 與 `README_zh-TW.md` - 新增或移除工具時，把它加進（或移出）工具表、更新該分類標題的數字與總數；
    `Issue306ToolCountDocsTests`（`swift test`）檢查下面這些（#306、#311）：
    - 兩份 README 的工具表列出 `allTools` 的每個工具各一次；每一列的第一格只寫一個工具
-   - 工具段落裡的寫法只有一種，別的寫法測試會失敗、不會略過：含 `|` 的行要以 `|` 開頭與結尾；標題不縮排；不放 HTML 註解；不放程式碼區塊（三個反引號或三個 `~`）
+   - 工具段落裡的寫法只有一種，別的寫法測試會失敗、不會略過：含 `|` 的行要以 `|` 開頭與結尾（儲存格裡要寫 `|` 時寫成 `\|`，它算儲存格的內容）；標題不縮排；不放 HTML 註解；不放程式碼區塊（三個反引號或三個 `~`）
    - 底下有工具列的分類標題一定要寫數字，寫法是 `(N tools`（英文）或 `(N 個`（中文），數字等於該分類的工具列數；寫成 `(1 tool)`、`(N Tools)`、`（N 個）`（N 代表數字）或沒寫數字，測試都會失敗
    - 分類裡的子表標籤（例如 `Core (6):`、`基本 (6)：`）的數字，等於它到下一個標籤或標題之間的工具列數；分類有子表標籤時，工具列都要放在某個標籤底下
    - 工具段落標題的總數寫成 `(N Total)`（英文）或 `（共 N 個）`（中文）；各分類的數字加起來等於這個總數，總數等於 `allTools` 的工具數
    - 兩份 README 開頭功能列的工具總數（「N MCP Tools」／「N MCP 工具」）與比較表的總數（「Tools Count」／「工具數量」）
-   - 兩份 README 各有一個版本歷史段落（`## Version History`／`## 版本歷史`），標題從行首寫起；段落裡要有一行不縮排、不含反引號、寫著 `[文字](CHANGELOG.md)` 的連結（圖片寫法不算），段落裡不放 HTML 註解與程式碼區塊，不放版本表：第一格以版本號開頭的表格列會失敗，版本號寫成粗體、行內程式碼或連結、或表格列不以 `|` 開頭也一樣。段落以外的表格不受這一條限制
+   - 兩份 README 各有一個版本歷史段落（`## Version History`／`## 版本歷史`），標題從行首寫起；段落裡要有一行不縮排、不含反引號、寫著 `[文字](CHANGELOG.md)` 的連結（圖片寫法、`[` 前面有反斜線的都不算），段落裡不放 HTML 註解與程式碼區塊，不放版本表：第一格以版本號開頭的表格列會失敗，版本號寫成粗體、行內程式碼或連結、或表格列不以 `|` 開頭也一樣。段落以外的表格不受這一條限制
    - `server.json` 的 description、server instructions、`skills/che-word-mcp/SKILL.md`（整份）與本檔，沒有過期的工具總數。算作「寫出的工具總數」的寫法只有一種：數字（前面不緊接數字或 `.`）、最多一個空白字元、可有 `MCP` 加一個空白字元、可有 `個`，後面接 `tools`（不分大小寫，後面不緊接英文字母）或 `工具`。以 N 代表數字，`N tools`、`N Tools`、`N MCP tools`、`N 工具`、`N 個工具` 都算；`1 tool`、`Core (6):`、`3 toolbars` 不算（這一行不寫出實際數字，因為本檔也在受檢範圍內）
    - `mcpb/manifest.json` 的 description 不寫版本號、也不寫工具數，寫對的數字也一樣。測試擋的是符合 `\bv?\d+\.\d+(\.\d+)?\b` 的字串，以及上一條定義的「寫出的工具總數」；其他寫法測試擋不到，仍照這條規則不寫
 4. **新增／移除某工具的「目前未實作」註記時，同步更新 `README.md` 與
@@ -119,7 +119,7 @@ sha 就不同，所以發版前不可能知道正確值：`scripts/release.sh` �
 
 `scripts/release.sh` 的 `[0.5/7]` 步驟在建置前會跑 `PREFLIGHT_TESTS` 列出的測試 class（#311）：
 `ScriptPipelineParityTests`、`Issue211VersionConsistencyTests`、`Issue306ToolCountDocsTests`、
-`Issue308DirectModeListTests`、`Issue312DocAccuracyTests`。任何一個失敗就不發版。這張清單是封閉的，
+`Issue308DirectModeListTests`、`Issue312DocAccuracyTests`。任何一個失敗就不發版（腳本以 3 結束，不會進到建置；`Issue306ToolCountDocsTests` 有兩個測試在暫存的 repo 裡用替身的 `swift`、`xcrun`、`gh` 實際執行腳本來確認這一點）。這張清單是封閉的，
 `Issue306ToolCountDocsTests` 會檢查腳本裡列的正好是這五個；要增減時，規格
 `che-word-mcp-tool-count-docs`、腳本與測試三處一起改。
 
