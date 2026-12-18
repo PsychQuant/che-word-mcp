@@ -19,7 +19,7 @@ Every test below carries the marker `spec-example: che-word-mcp-tool-count-docs 
 ## 3. Release pre-flight
 
 - [x] 3.1 `scripts/release.sh` keeps the pre-flight classes in `PREFLIGHT_TESTS='…'` and passes `"$PREFLIGHT_TESTS"` to `--filter`; test 1.6 passes, and so do the two tests that run a copy of the script with stand-ins ("Failing pre-flight stops the release before the build", "Passing pre-flight is followed by the build")
-- [ ] 3.2 Run the pre-flight line by hand against a detached worktree of the commit that holds the final checks and script (the commits after it change only this checklist and archive the change): `git worktree add --detach`, then `swift test --package-path <tree> --filter "$PREFLIGHT_TESTS"` with the value the script assigns; see the five classes run with 0 failures, and remove the worktree
+- [x] 3.2 Run the pre-flight line by hand against a detached worktree of the commit that holds the final checks and script (the commits after it change only this checklist and archive the change): `git worktree add --detach`, then `swift test --package-path <tree> --filter "$PREFLIGHT_TESTS"` with the value the script assigns; see the five classes run with 0 failures, and remove the worktree
 
 ## 4. Notes for maintainers
 
