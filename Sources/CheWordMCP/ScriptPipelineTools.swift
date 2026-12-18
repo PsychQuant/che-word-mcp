@@ -171,12 +171,62 @@ struct ScriptVerificationFailure: LocalizedError, StructuredToolFailure {
     }
 }
 
+// MARK: - #322 output-path-is-source guard
+
+/// True when the two paths name the same file on disk.
+///
+/// Compared after `..` and symlinks are resolved, and — when both paths
+/// exist — by file identity (device + file number), which is what catches a
+/// differently-cased spelling on a case-insensitive volume. Hard links to the
+/// source compare equal too; refusing those is the conservative side.
+func pathsNameSameFile(_ lhs: String, _ rhs: String) -> Bool {
+    let left = URL(fileURLWithPath: lhs).standardizedFileURL.resolvingSymlinksInPath()
+    let right = URL(fileURLWithPath: rhs).standardizedFileURL.resolvingSymlinksInPath()
+    if left.path == right.path { return true }
+    let fileManager = FileManager.default
+    guard let leftAttributes = try? fileManager.attributesOfItem(atPath: left.path),
+          let rightAttributes = try? fileManager.attributesOfItem(atPath: right.path),
+          let leftFile = leftAttributes[.systemFileNumber] as? NSNumber,
+          let rightFile = rightAttributes[.systemFileNumber] as? NSNumber,
+          let leftDevice = leftAttributes[.systemNumber] as? NSNumber,
+          let rightDevice = rightAttributes[.systemNumber] as? NSNumber else {
+        return false
+    }
+    return leftFile == rightFile && leftDevice == rightDevice
+}
+
+/// #322 — an export that would write its output over the document it reads
+/// from is refused before anything is written. `export_script` and
+/// `export_markdown` take a `source_path` and are documented as read-only
+/// access to it; with the output path equal to the source they used to
+/// report success and leave the `.docx` replaced by script or Markdown text.
+func refuseOutputOverSource(
+    outputPath: String, outputParameter: String,
+    sourcePath: String, sourceDescription: String = "source_path"
+) throws {
+    guard pathsNameSameFile(outputPath, sourcePath) else { return }
+    throw WordError.invalidParameter(
+        outputParameter,
+        "解析後與 \(sourceDescription) 是同一個檔案（\(sourcePath)）；匯出會覆寫來源，已拒絕、未寫入任何內容。請改用其他輸出路徑")
+}
+
+/// The oplog sidecar paths `SidecarStore.loadLog(alongside:)` may read for a
+/// document: the canonical `<name>.docx.oplog.jsonl`, then the legacy
+/// `<name>.oplog.jsonl` it falls back to.
+func oplogSidecarCandidatePaths(for docxURL: URL) -> [String] {
+    [
+        SidecarStore.oplogURL(for: docxURL).path,
+        docxURL.deletingPathExtension().appendingPathExtension("oplog.jsonl").path,
+    ]
+}
+
 // MARK: - Handlers (pure functions; MCP plumbing stays in Server.swift)
 
 /// docx → full-fidelity `.mdocx.swift` rebuild script. Strict mode: slot
 /// designation failures throw (TranscodeError.slotDesignationFailure), and
 /// the script file is NOT written on failure. The caller-supplied output
-/// path is overwritten when it exists (explicit path = explicit intent).
+/// path is overwritten when it exists (explicit path = explicit intent) —
+/// except when it is the source document itself, which is refused (#322).
 func scriptPipelineExport(
     sourcePath: String,
     outputPath: String,
@@ -186,6 +236,9 @@ func scriptPipelineExport(
     guard FileManager.default.fileExists(atPath: sourceURL.path) else {
         throw ScriptPipelineError.fileNotFound(sourcePath)
     }
+    // #322: never write the script over the document it is exported from.
+    try refuseOutputOverSource(
+        outputPath: outputPath, outputParameter: "output_path", sourcePath: sourcePath)
     // Same sequence as MacDoc+Word.swift's full-fidelity default branch.
     let parts = try RawPartChannel.readAllParts(from: sourceURL)
     let result = try ReverseExtractor.reverse(parts: parts)
@@ -236,6 +289,9 @@ func scriptPipelineExportParagraphsOnly(
     guard FileManager.default.fileExists(atPath: sourceURL.path) else {
         throw ScriptPipelineError.fileNotFound(sourcePath)
     }
+    // #322: never write the script over the document it is exported from.
+    try refuseOutputOverSource(
+        outputPath: outputPath, outputParameter: "output_path", sourcePath: sourcePath)
     // Same lookup the CLI uses to decide it will export the sidecar instead.
     if try SidecarStore.loadLog(alongside: sourceURL) != nil {
         throw ParagraphsOnlySidecarConflict(
@@ -268,6 +324,18 @@ func scriptPipelineExportFromOplog(
     let sourceURL = URL(fileURLWithPath: sourcePath)
     guard FileManager.default.fileExists(atPath: sourceURL.path) else {
         throw ScriptPipelineError.fileNotFound(sourcePath)
+    }
+    // #322: never write the script over the document it is exported from.
+    try refuseOutputOverSource(
+        outputPath: outputPath, outputParameter: "output_path", sourcePath: sourcePath)
+    // The oplog sidecar is this mode's other input — same rule. `loadLog`
+    // reads the canonical `<name>.docx.oplog.jsonl` and falls back to the
+    // legacy `<name>.oplog.jsonl`, so both spellings are refused.
+    for sidecarPath in oplogSidecarCandidatePaths(for: sourceURL) {
+        try refuseOutputOverSource(
+            outputPath: outputPath, outputParameter: "output_path",
+            sourcePath: sidecarPath,
+            sourceDescription: "source_path 的 oplog sidecar")
     }
     guard let log = try SidecarStore.loadLog(alongside: sourceURL) else {
         throw OplogSidecarMissing(sidecarPath: SidecarStore.oplogURL(for: sourceURL).path)

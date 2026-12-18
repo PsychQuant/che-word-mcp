@@ -3061,7 +3061,7 @@ actor WordMCPServer {
                         ]),
                         "path": .object([
                             "type": .string("string"),
-                            "description": .string("Markdown 匯出路徑")
+                            "description": .string("Markdown 匯出路徑（不可與 source_path 是同一個檔案，否則拒絕）")
                         ]),
                         "figures_directory": .object([
                             "type": .string("string"),
@@ -7253,7 +7253,7 @@ actor WordMCPServer {
                         ]),
                         "output_path": .object([
                             "type": .string("string"),
-                            "description": .string("輸出 .mdocx.swift 路徑（已存在則覆寫）")
+                            "description": .string("輸出 .mdocx.swift 路徑（已存在則覆寫；與 source_path 是同一個檔案時拒絕）")
                         ]),
                         "slots": .object([
                             "type": .string("array"),
@@ -12076,6 +12076,9 @@ actor WordMCPServer {
         guard FileManager.default.fileExists(atPath: sourcePath) else {
             throw WordError.fileNotFound(sourcePath)
         }
+        // #322: never write the Markdown over the document it is exported from.
+        try refuseOutputOverSource(
+            outputPath: outputPath, outputParameter: "path", sourcePath: sourcePath)
 
         // 檢查 Word lock file
         let sourceURL = URL(fileURLWithPath: sourcePath)
