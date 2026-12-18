@@ -133,7 +133,7 @@ final class Issue308DirectModeListTests: XCTestCase {
         })
         // The table ends at a blank line or the end of the file: GFM reads a non-blank line
         // directly under the last row as another row, which this check would not see (#308 round 3).
-        if let after = rest.dropFirst(table.count).first,
+        if !table.isEmpty, let after = rest.dropFirst(table.count).first,
            !after.trimmingCharacters(in: .whitespaces).isEmpty {
             problems.append("the line `\(after)` directly under the Direct Mode table must be a blank line")
         }
@@ -399,12 +399,14 @@ final class Issue308DirectModeListTests: XCTestCase {
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Indented table
-    func testReadmeCheckReportsAnIndentedTable() {
-        let rows = [" | Category | Tools |", " |---|---|", " | Read content | `get_text` |"]
-        let readme = (["**1 tools support Direct Mode:**", ""] + rows).joined(separator: "\n")
-        let result = Self.checkDirectModeTable(in: readme)
-        XCTAssertEqual(result.problems, [], "a table indented by one space is a table")
-        XCTAssertEqual(result.tools, ["get_text"])
+    func testReadmeCheckReadsAnIndentedTable() {
+        for indent in [" ", "   "] {
+            let rows = ["| Category | Tools |", "|---|---|", "| Read content | `get_text` |"].map { indent + $0 }
+            let readme = (["**1 tools support Direct Mode:**", ""] + rows).joined(separator: "\n")
+            let result = Self.checkDirectModeTable(in: readme)
+            XCTAssertEqual(result.problems, [], "a table indented by \(indent.count) space(s) is a table")
+            XCTAssertEqual(result.tools, ["get_text"])
+        }
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Table indented by four spaces
@@ -412,13 +414,13 @@ final class Issue308DirectModeListTests: XCTestCase {
         let readme = ["**1 tools support Direct Mode:**", "", "    | Category | Tools |", "    |---|---|",
                       "    | Read content | `get_text` |"].joined(separator: "\n")
         let result = Self.checkDirectModeTable(in: readme)
-        XCTAssertTrue(result.problems.contains("the Direct Mode table needs a header, a separator and rows"),
-                      "lines indented by four spaces are code, not a table; it reported \(result.problems)")
+        XCTAssertEqual(result.problems, ["the Direct Mode table needs a header, a separator and rows"],
+                       "lines indented by four spaces are code, not a table, and that is the only problem")
         XCTAssertEqual(result.tools, [])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Escaped pipe in a cell
-    func testReadmeCheckReportsAnEscapedPipe() {
+    func testReadmeCheckReadsAnEscapedPipe() {
         let row = "| Read \\| write | `get_text` |"
         let readme = (Self.directModeHead + [row]).joined(separator: "\n")
         let result = Self.checkDirectModeTable(in: readme)

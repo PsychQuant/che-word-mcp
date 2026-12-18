@@ -56,6 +56,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         var tools: [String]
         var rows: Int
         var labels: [Label]
+        /// Lines that look like a sub-table label but do not state their count in its form.
+        var labelLikeLines: [String] = []
     }
 
     /// A README tool section: its heading, what stands before the first level-3 heading (there
@@ -103,7 +105,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     static func toolSection(of markdown: String, sectionPrefix: String) -> ToolSection? {
         let lines = markdown.components(separatedBy: "\n")
         guard let start = lines.firstIndex(where: { $0.hasPrefix(sectionPrefix) }) else { return nil }
-        let end = lines[(start + 1)...].firstIndex { $0.hasPrefix("## ") } ?? lines.endIndex
+        let end = lines[(start + 1)...].firstIndex { isHeading($0, level: 2) } ?? lines.endIndex
 
         var leading: [String] = []
         var leadingRows = 0
@@ -117,28 +119,44 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         }
         var tableLine = 0  // the position of the line in its table; 0 outside a table
         var headerCells = 0  // the number of cells of the header row of that table
+        var headerRow = ""  // the header row of that table
         var tableHasRows = true  // false when the second row of that table is not a separator row
+        // A table that ends after its header row has no separator row.
+        func endTable() {
+            if tableLine == 1 {
+                irregular.append("the row `\(headerRow)` is a table of one line: a table has a header row and a separator row")
+            }
+            tableLine = 0
+        }
         for line in lines[(start + 1)..<end] {
             if let problem = irregularity(of: line) {
                 irregular.append(problem)
-                tableLine = 0
+                // A refused line that starts with `|` is still a line of its table.
+                if line.hasPrefix("|") { tableLine += 1 } else { endTable() }
             } else if line.hasPrefix("|") {
                 // Not irregular, so the line also ends with `|` and has a first cell.
                 tableLine += 1
                 let tools = backticked(in: firstCell(of: line))
                 if tableLine == 1 {
                     headerCells = cells(of: line).count
+                    headerRow = line
                     tableHasRows = true
                 }
                 if tableLine == 2, !isSeparatorRow(line) || cells(of: line).count != headerCells {
                     tableHasRows = false
                     irregular.append("the row `\(line)` is the second row of its table and is not a separator row with as many cells as its header row")
                 }
-                guard !tools.isEmpty, tableHasRows || tableLine <= 2 else { continue }
                 if tableLine <= 2 {
-                    if tableLine == 1 {
+                    if tableLine == 1, !tools.isEmpty {
                         irregular.append("the row `\(line)` names a tool and is the first row of its table: a tool row stands under a header row and a separator row")
                     }
+                    continue
+                }
+                guard tableHasRows else { continue }
+                // Below the separator row every row names a tool: a row that names none is
+                // refused, not skipped, so that the rows a reader sees are the rows counted.
+                guard !tools.isEmpty else {
+                    irregular.append("the row `\(line)` names no tool in its first cell")
                     continue
                 }
                 if tools.count > 1 { crowded.append(line) }
@@ -154,14 +172,19 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                     }
                 }
             } else {
-                tableLine = 0
-                if line.hasPrefix("### ") {
+                endTable()
+                if isHeading(line, level: 3) {
                     categories.append(Category(heading: line, tools: [], rows: 0, labels: []))
-                } else if !categories.isEmpty, !line.hasPrefix("#"), let stated = labelCount(in: line) {
-                    categories[categories.count - 1].labels.append(Label(line: line, stated: stated, rows: 0))
+                } else if !categories.isEmpty, !line.hasPrefix("#") {
+                    if let stated = labelCount(in: line) {
+                        categories[categories.count - 1].labels.append(Label(line: line, stated: stated, rows: 0))
+                    } else if isLabelLike(line) {
+                        categories[categories.count - 1].labelLikeLines.append(line)
+                    }
                 }
             }
         }
+        endTable()
         return ToolSection(
             heading: lines[start], leadingTools: leading, leadingRows: leadingRows, crowdedRows: crowded,
             irregularLines: irregular, categories: categories)
@@ -232,11 +255,27 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             .map { ns.substring(with: $0.range(at: 1)) }
     }
 
-    /// The number a sub-table label states, or nil when `line` is not a sub-table label.
+    /// A heading of `level`: that many `#` characters from the first column, then a space or a tab.
+    private static func isHeading(_ line: String, level: Int) -> Bool {
+        let marks = String(repeating: "#", count: level)
+        return line.hasPrefix(marks + " ") || line.hasPrefix(marks + "\t")
+    }
+
+    /// The number a sub-table label states, or nil when `line` is not a sub-table label: the
+    /// line ends with `:` or `：` and contains `(`, a number, then `)`, `,` or `，`.
     private static func labelCount(in line: String) -> Int? {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         guard trimmed.hasSuffix(":") || trimmed.hasSuffix("：") else { return nil }
-        return firstNumber(matching: "\\(([0-9]+)", in: trimmed)
+        return firstNumber(matching: "\\(([0-9]+)[),，]", in: trimmed)
+    }
+
+    /// A label-like line: it ends with `:` or `：` once trailing `*` characters and spaces are
+    /// set aside, and contains `(` or `（` directly followed by a digit, ASCII or full-width.
+    private static func isLabelLike(_ line: String) -> Bool {
+        var end = Substring(line)
+        while let last = end.last, last == "*" || last == " " || last == "\t" { end = end.dropLast() }
+        guard end.hasSuffix(":") || end.hasSuffix("：") else { return false }
+        return line.range(of: "[(（][0-9０-９]", options: .regularExpression) != nil
     }
 
     private static func firstNumber(matching pattern: String, in line: String) -> Int? {
@@ -277,8 +316,11 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             problems.append("the row `\(row)` names more than one tool in its first cell")
         }
         var sum = 0
-        for category in section.categories where category.rows > 0 {
-            if let stated = firstNumber(matching: forms.categoryPattern, in: category.heading) {
+        for category in section.categories {
+            let count = firstNumber(matching: forms.categoryPattern, in: category.heading)
+            // A level-3 heading without tool rows is a category only when it states a count.
+            if category.rows == 0, count == nil { continue }
+            if let stated = count {
                 let added = sum.addingReportingOverflow(stated)
                 sum = added.overflow ? Int.max : added.partialValue
                 if stated != category.rows {
@@ -288,13 +330,18 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                 problems.append("the heading `\(category.heading)` states no count in the form `\(forms.categoryForm)`")
             }
         }
-        for category in section.categories where !category.labels.isEmpty {
+        // Labels are read under a heading that has tool rows; elsewhere such a line is prose.
+        let withRows = section.categories.filter { $0.rows > 0 }
+        for line in withRows.flatMap(\.labelLikeLines) {
+            problems.append("the line `\(line)` looks like a sub-table label but does not state its count as `(N)` or `(N, …)` before a closing `:`")
+        }
+        for category in withRows where !category.labels.isEmpty {
             let underLabels = category.labels.reduce(0) { $0 + $1.rows }
             if underLabels != category.rows {
                 problems.append("\(category.rows - underLabels) tool row(s) of `\(category.heading)` come before its first sub-table label")
             }
         }
-        for label in section.categories.flatMap(\.labels) where label.stated != label.rows {
+        for label in withRows.flatMap(\.labels) where label.stated != label.rows {
             problems.append("the label `\(label.line)` states \(label.stated) with \(label.rows) tool row(s) under it")
         }
         if let total = statedTotal(in: section.heading, forms: forms) {
@@ -352,13 +399,16 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         let link = try! NSRegularExpression(pattern: "\\[([^\\]]*)\\]\\([^)]*\\)")
         // A table row is any line with a `|`: GFM does not need the leading one.
         for row in section where row.contains("|") {
-            let first = firstCell(of: row.trimmingCharacters(in: .whitespaces))
-            // The link's text first, then the marks around it: `**`, backticks.
+            // A quoted row is still a row: the `>` marks before it are set aside.
+            var body = row.trimmingCharacters(in: .whitespaces)
+            while body.hasPrefix(">") { body = String(body.dropFirst()).trimmingCharacters(in: .whitespaces) }
+            let first = firstCell(of: body)
+            // The link's text first, then the emphasis marks and backticks in it.
             let cell = link.stringByReplacingMatches(
                 in: first, range: NSRange(location: 0, length: (first as NSString).length), withTemplate: "$1")
-                .replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
+                .replacingOccurrences(of: "[*_~`]", with: "", options: .regularExpression)
                 .trimmingCharacters(in: .whitespaces)
-            if cell.range(of: "^v?[0-9]+\\.[0-9]", options: .regularExpression) != nil {
+            if cell.range(of: "^[vV]?[0-9]+\\.[0-9]", options: .regularExpression) != nil {
                 problems.append("the row `\(row)` of the section `\(heading)` begins with a version")
             }
         }
@@ -446,6 +496,92 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                 problems.contains("the heading `\(heading)` states no count in the form `(N tools`"),
                 "the check must report the heading `\(heading)`; it reported \(problems)")
         }
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Chinese heading written with full-width brackets
+    func testCountCheckReportsAChineseHeadingWrittenWithFullWidthBrackets() throws {
+        let markdown = ["## 可用工具（共 1 個）", "### 表格（1 個）", "| 工具 | 說明 |", "|------|------|",
+                        "| `insert_table` | 插入表格 |"].joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## 可用工具")
+        XCTAssertTrue(
+            Self.countProblems(of: section, forms: .chinese)
+                .contains("the heading `### 表格（1 個）` states no count in the form `(N 個`"))
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Heading written with a tab
+    func testCountCheckReadsAHeadingWrittenWithATab() throws {
+        let markdown = ["##\tAvailable Tools (1 Total)", "###\tForms (1 tools)", "| Tool | Description |", "|---|---|",
+                        "| `apply_form` | Tidy a form |", "##\tNext", "| Tool | Description |", "|---|---|",
+                        "| `classify_form` | Read a form |"].joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "##\tAvailable Tools")
+        XCTAssertEqual(Self.countProblems(of: section, forms: .english), [])
+        XCTAssertEqual(section.allTools, ["apply_form"], "the section ends at the next level-2 heading")
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Heading that states a count and has no tool row
+    func testCountCheckReportsAHeadingThatStatesACountAndHasNoToolRow() throws {
+        let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |", "|---|---|",
+                        "| `apply_form` | Tidy a form |", "### Legacy (5 tools)", "Moved elsewhere."]
+            .joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        XCTAssertTrue(
+            Self.countProblems(of: section, forms: .english).contains("### Legacy (5 tools) states 5 but has 0 tool row(s)"))
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Label-like line under a heading without tool rows
+    func testCountCheckLeavesProseUnderAHeadingWithoutToolRows() throws {
+        let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |", "|---|---|",
+                        "| `apply_form` | Tidy a form |", "### Notes", "Remember (2):", "**Also (3):**"]
+            .joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        XCTAssertEqual(Self.countProblems(of: section, forms: .english), [])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Label-like lines that are not labels
+    func testCountCheckReportsLabelLikeLinesThatAreNotLabels() throws {
+        for line in ["**Core (1):**", "Core（1）：", "Core (1.5):"] {
+            let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", line, "| Tool | Description |",
+                            "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
+            let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+            XCTAssertEqual(
+                Self.countProblems(of: section, forms: .english),
+                ["the line `\(line)` looks like a sub-table label but does not state its count as `(N)` or `(N, …)` before a closing `:`"])
+        }
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Row below the separator row that names no tool
+    func testCountCheckReportsARowThatNamesNoTool() throws {
+        let row = "| `list-images` | List images |"
+        let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |", "|---|---|",
+                        "| `apply_form` | Tidy a form |", row].joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        XCTAssertEqual(
+            Self.countProblems(of: section, forms: .english), ["the row `\(row)` names no tool in its first cell"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Table of one line
+    func testCountCheckReportsATableOfOneLine() throws {
+        for tail in [[String](), ["", "More text."]] {
+            let markdown = (["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |", "|---|---|",
+                             "| `apply_form` | Tidy a form |", "", "| Tool | Description |"] + tail)
+                .joined(separator: "\n")
+            let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+            XCTAssertEqual(
+                Self.countProblems(of: section, forms: .english),
+                ["the row `| Tool | Description |` is a table of one line: a table has a header row and a separator row"])
+        }
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Refused row inside a table
+    func testCountCheckKeepsATableTogetherAcrossARefusedRow() throws {
+        let refused = "| `classify_form` | Read a form"
+        let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |", "|---|---|",
+                        refused, "| `apply_form` | Tidy a form |"].joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        let problems = Self.countProblems(of: section, forms: .english)
+        XCTAssertEqual(problems.count, 1, "only the refused row is a problem; the check reported \(problems)")
+        XCTAssertTrue(problems.first?.contains("`\(refused)`") ?? false, "\(problems)")
+        XCTAssertEqual(section.allTools, ["apply_form"], "the row after the refused one is still a row of the table")
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Blank line between the separator row and a tool row
@@ -714,6 +850,17 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             ["2 lines read `## Version History`; a README has exactly one version history section"])
     }
 
+    // spec-example: che-word-mcp-tool-count-docs / Version rows in other emphasis forms and in a quote
+    func testVersionCheckReportsOtherEmphasisFormsAndQuotedRows() {
+        let rows = ["| __v4.0.0__ | a |", "| *v4.0.0* | b |", "| _v4.0.0_ | c |", "| V4.0.0 | d |",
+                    "| ~~v4.0.0~~ | e |", "> | v4.0.0 | f |"]
+        let markdown = (["## Version History", "", "See [CHANGELOG.md](CHANGELOG.md).", "", "| Version | Notes |",
+                         "|---|---|"] + rows).joined(separator: "\n")
+        XCTAssertEqual(
+            Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
+            rows.map { "the row `\($0)` of the section `## Version History` begins with a version" })
+    }
+
     // spec-example: che-word-mcp-tool-count-docs / Version row without a leading pipe
     func testVersionCheckReportsARowWithoutALeadingPipe() {
         let markdown = ["## Version History", "", "See [CHANGELOG.md](CHANGELOG.md).", "", "Version | Notes",
@@ -925,7 +1072,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         XCTAssertEqual(run.swiftCalls.count, 2, "swift must be called for the tests and then for the build: \(run.swiftCalls)\n\(run.output)")
         XCTAssertEqual(run.swiftCalls.first?.first, "test")
         XCTAssertEqual(run.swiftCalls.last?.first, "build")
-        XCTAssertNotEqual(run.status, 0, "the stand-in build fails, so the script stops there")
+        XCTAssertEqual(run.status, 7, "the script must end with the status the stand-in gives `swift build`:\n\(run.output)")
     }
 
     /// A `GIT_DIR` in the environment the fixture inherits must not reach its git calls: they
@@ -1014,7 +1161,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             "  } >> \"$STUB_TREE_LOG\" 2>/dev/null",
             "  exit \"$STUB_SWIFT_TEST_STATUS\"",
             "fi",
-            "exit 1",
+            "exit 7",
         ].joined(separator: "\n") + "\n"
         let standIns = ["xcrun": "#!/bin/bash\nexit 0\n", "gh": "#!/bin/bash\nexit 1\n", "swift": swiftStandIn]
         for (name, text) in standIns {
@@ -1024,7 +1171,10 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         }
         // No GIT_ variable reaches git: GIT_DIR, GIT_WORK_TREE or GIT_INDEX_FILE would point
         // it at another repository than the temporary one.
-        var environment = inherited.filter { !$0.key.hasPrefix("GIT_") }
+        // Nor does anything bash would run before the script or put in front of the stand-ins.
+        var environment = inherited.filter {
+            !$0.key.hasPrefix("GIT_") && !$0.key.hasPrefix("BASH_FUNC_") && $0.key != "BASH_ENV" && $0.key != "ENV"
+        }
         environment["PATH"] = stubs.path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
         environment["GIT_CONFIG_GLOBAL"] = "/dev/null"
         environment["GIT_CONFIG_NOSYSTEM"] = "1"
