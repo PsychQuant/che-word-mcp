@@ -1,0 +1,279 @@
+## MODIFIED Requirements
+
+### Requirement: README tool counts agree with the tables and the server
+
+A tool row is a table row of the tool section whose first cell names a tool as a backticked identifier. In each README, every level-3 heading inside the tool section that has at least one tool row under it is a category heading; it SHALL state a count of tools, and that count SHALL be the number of tool rows under it. `README.md` writes a category count as `(N tools` and `README_zh-TW.md` writes it as `(N 個`, where N is a decimal number; a category heading that states no count in that form, such as `(1 tool)`, `(6 Tools)` or `（6 個）`, does not satisfy this requirement. No tool row SHALL come before the first level-3 heading of the tool section. The heading of the tool section SHALL state the number of tools in `allTools`, written as `(N Total)` in `README.md` and as `（共 N 個）` in `README_zh-TW.md`, and the counts of the category headings SHALL add up to that number.
+
+Inside a category, a sub-table label is a line that is neither a table row nor a heading, ends with `:` or `：`, and contains `(` directly followed by a decimal number, such as `Core (6):`, `Advanced (5, **v3.11.0**):` or `基本 (6)：`. A sub-table label SHALL state the number of tool rows between it and the next sub-table label, the next level-3 heading or the end of the tool section, whichever comes first.
+
+#### Scenario: A category heading states a stale count
+
+- **WHEN** a category heading states a count different from the number of tool rows under it
+- **THEN** the documentation test fails and names the heading, the stated count and the row count
+
+##### Example: README.md headings agree with their tables
+
+- **GIVEN** `README.md` whose tool section heading is `## Available Tools (248 Total)` and `allTools` registers 248 tools
+- **WHEN** each category heading such as `### Document Management (6 tools)` is compared with the rows under it
+- **THEN** every stated count equals its row count and the total equals 248
+
+##### Example: README_zh-TW.md headings agree with their tables
+
+- **GIVEN** `README_zh-TW.md` whose tool section heading is `## 可用工具（共 248 個）` and `allTools` registers 248 tools
+- **WHEN** each category heading such as `### 文件管理 (6 個)` is compared with the rows under it
+- **THEN** every stated count equals its row count and the total equals 248
+
+#### Scenario: A category heading states its count in another form
+
+- **WHEN** a level-3 heading of the tool section has tool rows under it and states no count in the form `(N tools` (`README.md`) or `(N 個` (`README_zh-TW.md`)
+- **THEN** the documentation test fails and names the heading
+
+##### Example: Heading written with a singular noun
+
+- **GIVEN** a tool section whose lines are `## Available Tools (1 Total)`, `### Forms (1 tool)`, `| Tool | Description |`, `|---|---|` and ``| `apply_form` | Tidy a form |``, checked with the `README.md` forms
+- **WHEN** its counts are checked
+- **THEN** the check reports the heading `### Forms (1 tool)` as stating no count in the form `(N tools`
+
+#### Scenario: A sub-table label states a stale count
+
+- **WHEN** a sub-table label states a count different from the number of tool rows under it
+- **THEN** the documentation test fails and names the label, the stated count and the row count
+
+##### Example: Label that counts one row too many
+
+- **GIVEN** a tool section whose lines are `## Available Tools (1 Total)`, `### Tables (1 tools)`, `Core (2):`, `| Tool | Description |`, `|---|---|` and ``| `insert_table` | Insert a table |``, checked with the `README.md` forms
+- **WHEN** its counts are checked
+- **THEN** the check reports the label `Core (2):` as stating 2 with 1 tool row under it
+
+##### Example: Sub-table labels of both READMEs agree with their tables
+
+- **GIVEN** `README.md` and `README_zh-TW.md`
+- **WHEN** every sub-table label of each tool section is compared with the tool rows under it
+- **THEN** each file has at least one sub-table label, every label states its row count, and the counts of the category headings add up to the total the section heading states
+
+### Requirement: Version history is kept only in the changelog
+
+Each README SHALL have exactly one version history section: in `README.md` it starts at the line `## Version History` and in `README_zh-TW.md` at the line `## 版本歷史`, and it ends at the next level-2 heading or at the end of the file. That section SHALL link to `CHANGELOG.md` (it contains the text `(CHANGELOG.md)`) and SHALL NOT keep a version history table: no table row of the section has a first cell that begins with a version. A first cell begins with a version when, after surrounding `**` and backticks are removed and a Markdown link `[text](target)` is replaced by its text, it begins with an optional `v` followed by digits, a `.` and a digit. Table rows outside the version history section are not checked by this requirement.
+
+#### Scenario: A README keeps its own version table
+
+- **WHEN** the version history section of a README contains a table row whose first cell begins with a version, such as `| v4.0.0 |`, `| **v4.0.0** |`, `| 4.10.0 |`, `` | `v4.0.0` | `` or `| [v4.0.0](CHANGELOG.md) |`
+- **THEN** the documentation test fails
+
+##### Example: Version history points to CHANGELOG
+
+- **GIVEN** `README.md` and `README_zh-TW.md`
+- **WHEN** the version history section of each is searched for a table row whose first cell begins with a version and for a link to `CHANGELOG.md`
+- **THEN** each has exactly one version history section, neither section has such a row, and both sections link to `CHANGELOG.md`
+
+##### Example: Version written as a code span or a link
+
+- **GIVEN** a README whose lines are `## Version History`, a blank line, `| Version | Notes |`, `|---|---|`, `` | `v4.0.0` | first | `` and `| [v4.1.0](CHANGELOG.md) | second |`
+- **WHEN** its version history section is checked
+- **THEN** the check reports both rows as version history rows
+
+#### Scenario: A version-led table row outside the section
+
+- **WHEN** a table row whose first cell begins with a version stands outside the version history section
+- **THEN** this requirement does not report it
+
+##### Example: Compatibility table after the section
+
+- **GIVEN** a README whose lines are `## Version History`, a blank line, `See [CHANGELOG.md](CHANGELOG.md).`, a blank line, `## Compatibility`, a blank line, `| Version | macOS |`, `|---|---|` and `| 4.10.0 | 13+ |`
+- **WHEN** its version history section is checked
+- **THEN** the check reports no problem
+
+### Requirement: Manifest description names no version or tool count
+
+The `description` field of `mcpb/manifest.json` SHALL NOT contain a version number (such as `v3.17.8` or `4.10.0`) or a stated tool total, as the requirement "No stale tool total in instructions, skill or developer notes" defines it, because it is shown on the Claude Desktop extensions page and is not updated by the release checks.
+
+#### Scenario: The description names a release
+
+- **WHEN** the `description` of `mcpb/manifest.json` contains a version number or a stated tool total
+- **THEN** the documentation test fails
+
+##### Example: Manifest description names no version or count
+
+- **GIVEN** `mcpb/manifest.json`
+- **WHEN** its `description` is searched for a version number and for a stated tool total
+- **THEN** neither is found
+
+### Requirement: No stale tool total in instructions, skill or developer notes
+
+The server instructions returned at MCP `initialize` (`WordMCPServer.serverInstructions`), `skills/che-word-mcp/SKILL.md`, `CLAUDE.md` and the `description` of `server.json` SHALL NOT state a total number of tools other than the number of tools in `allTools`. A stated tool total is a decimal number that is not directly preceded by a digit or a `.`, followed by at most one whitespace character, then optionally `MCP` and one whitespace character, then optionally `個`, then either the word `tools` in any letter case that is not directly followed by an ASCII letter, or `工具`. So `148 tools`, `245 Tools`, `245 MCP tools`, `245 工具`, `245 個工具` and `245 MCP 工具` are stated tool totals, and `1 tool`, `Core (6):`, `v3.10.0` and `3 toolbars` are not.
+
+#### Scenario: The instructions state an old total
+
+- **WHEN** the server instructions contain `148 tools` and `allTools` registers 248 tools
+- **THEN** the documentation test fails and names the stale number
+
+##### Example: Server instructions state no stale tool total
+
+- **GIVEN** `WordMCPServer.serverInstructions` and the tools registered by `allTools`
+- **WHEN** every stated tool total in the instructions is collected
+- **THEN** each collected number equals the number of tools in `allTools`
+
+##### Example: Skill description and CLAUDE.md state no stale tool total
+
+- **GIVEN** `skills/che-word-mcp/SKILL.md`, `CLAUDE.md` and the tools registered by `allTools`
+- **WHEN** every stated tool total in those files is collected
+- **THEN** each collected number equals the number of tools in `allTools`
+
+##### Example: server.json description states no stale tool total
+
+- **GIVEN** the `description` of `server.json` and the tools registered by `allTools`
+- **WHEN** every stated tool total in it is collected
+- **THEN** each collected number equals the number of tools in `allTools`
+
+#### Scenario: An old total is written in another form
+
+- **WHEN** one of those texts contains `245 工具`, `245 Tools` or `245 MCP tools` and `allTools` registers 248 tools
+- **THEN** the documentation test fails and names the stale number
+
+##### Example: Forms that are stated tool totals
+
+| Text | Stated tool totals collected |
+|---|---|
+| `148 tools` | 148 |
+| `245 Tools` | 245 |
+| `245 MCP tools` | 245 |
+| `245 MCP Tools` | 245 |
+| `245 工具` | 245 |
+| `245 個工具` | 245 |
+| `245 MCP 工具` | 245 |
+| `245tools` | 245 |
+
+- **GIVEN** each text in the first column
+- **WHEN** its stated tool totals are collected
+- **THEN** the collected numbers are those in the second column
+
+##### Example: Forms that are not stated tool totals
+
+| Text |
+|---|
+| `1 tool` |
+| `Core (6):` |
+| `v3.10.0` |
+| `3 toolbars` |
+| `3.10 tools` |
+| `245  tools` (two spaces) |
+
+- **GIVEN** each text in the table
+- **WHEN** its stated tool totals are collected
+- **THEN** nothing is collected
+
+### Requirement: Direct Mode lists match the tools using source_path instead of doc_id
+
+A tool is a Direct Mode tool when it is registered by `allTools`, its input schema has a `source_path` property, and its input schema does not list `doc_id` as required, so that `source_path` names the document in place of `doc_id` without an open session; the tool's other required parameters still apply. The following tools are not Direct Mode tools, and this list of exceptions is closed: `classify_form` and `apply_form`, which the server instructions describe in their own file-to-file section, and `list_custom_xml_parts`, whose handler returns an empty list without reading the document until it is implemented. The section of the server instructions (`WordMCPServer.serverInstructions`) that begins with `## Direct Mode Tools` SHALL name, as backticked identifiers, every Direct Mode tool exactly once and no other tool. In `README.md`, exactly one line SHALL contain the text `tools support Direct Mode`, and that line SHALL read exactly `**N tools support Direct Mode:**`, where N is the number of Direct Mode tools written as a decimal number without a leading zero. The first non-blank lines after it SHALL be a Markdown table that ends at a blank line or at the end of the file: a header row whose two cells are `Category` and `Tools`, a separator row, and one row per category with each category named once, every row starting at the first column of its line and written between a leading and a trailing `|` with exactly two cells. No row of that table SHALL contain an escaped pipe (`\|`) or an HTML comment (`<!--`). The backticked identifiers in the `Tools` cells of the category rows SHALL name every Direct Mode tool exactly once and no other tool. The server instructions SHALL NOT state the number of Direct Mode tools as a number followed by `tools`, because the only tool total they may state is the number of tools in `allTools`.
+
+#### Scenario: A tool using source_path instead of doc_id is missing from a list
+
+- **WHEN** `allTools` registers `list_content_controls` with an optional `doc_id` and a `source_path` property, and the server instructions' Direct Mode section does not name it
+- **THEN** the documentation test fails and names `list_content_controls`
+
+##### Example: Server instructions list every Direct Mode tool
+
+- **GIVEN** `WordMCPServer.serverInstructions` and the tools registered by `allTools`
+- **WHEN** the backticked identifiers in the section from `## Direct Mode Tools` to the next level-2 heading are collected
+- **THEN** they equal the set of Direct Mode tools, each named once
+
+##### Example: README.md lists every Direct Mode tool
+
+- **GIVEN** `README.md` and the tools registered by `allTools`
+- **WHEN** the line `**N tools support Direct Mode:**` is found and the table under it is split into cells
+- **THEN** N equals the number of Direct Mode tools, the header cells are `Category` and `Tools`, every row has two cells, and the backticked identifiers in the `Tools` cells equal the set of Direct Mode tools, each named once
+
+#### Scenario: A stub is listed as a Direct Mode tool
+
+- **WHEN** either list names `list_custom_xml_parts`
+- **THEN** the documentation test fails and names `list_custom_xml_parts` as a tool that is not a Direct Mode tool
+
+#### Scenario: A row of the README table does not have two cells
+
+- **WHEN** a row of the table under the `**N tools support Direct Mode:**` line does not have exactly two cells
+- **THEN** the documentation test fails and names that row
+
+##### Example: Separator row with one cell
+
+- **GIVEN** a README whose lines are `**1 tools support Direct Mode:**`, a blank line, `| Category | Tools |`, `| --- |` and ``| Read content | `get_text` |``
+- **WHEN** its Direct Mode table is checked
+- **THEN** the check reports the row `| --- |` as not having two cells
+
+#### Scenario: The README table is not followed by a blank line
+
+- **WHEN** a non-blank line directly follows the last row of the table under the `**N tools support Direct Mode:**` line
+- **THEN** the documentation test fails and names that line
+
+##### Example: Text directly under the table
+
+- **GIVEN** a README whose lines are `**1 tools support Direct Mode:**`, a blank line, `| Category | Tools |`, `|---|---|`, ``| Read content | `get_text` |`` and `` `list_images` too ``
+- **WHEN** its Direct Mode table is checked
+- **THEN** the check reports the line `` `list_images` too `` as not ending the table with a blank line
+
+#### Scenario: A second line states a Direct Mode count
+
+- **WHEN** more than one line of `README.md` contains the text `tools support Direct Mode`
+- **THEN** the documentation test fails and reports how many such lines it found
+
+##### Example: Second count line under the table
+
+- **GIVEN** a README whose lines are `**1 tools support Direct Mode:**`, a blank line, `| Category | Tools |`, `|---|---|`, ``| Read content | `get_text` |``, a blank line and `**2 tools support Direct Mode:**`
+- **WHEN** its Direct Mode table is checked
+- **THEN** the check reports that 2 lines contain `tools support Direct Mode`
+
+##### Example: Count written with a leading zero
+
+- **GIVEN** a README whose lines are `**01 tools support Direct Mode:**`, a blank line, `| Category | Tools |`, `|---|---|` and ``| Read content | `get_text` |``
+- **WHEN** its Direct Mode table is checked
+- **THEN** the check reports the count line as not reading `**N tools support Direct Mode:**`, and states no count
+
+#### Scenario: A row of the README table is written in a form the check does not read
+
+- **WHEN** a row of the table under the count line is indented, contains `\|`, or contains `<!--`
+- **THEN** the documentation test fails and names that row and which of the three it is
+
+##### Example: Indented table
+
+- **GIVEN** a README whose lines are `**1 tools support Direct Mode:**`, a blank line, ` | Category | Tools |`, ` |---|---|` and `` | Read content | `get_text` | `` (each table line starting with one space)
+- **WHEN** its Direct Mode table is checked
+- **THEN** the check reports each of the three rows as indented, and no problem says that a line must be a blank line
+
+##### Example: Escaped pipe in a cell
+
+- **GIVEN** a README whose lines are `**1 tools support Direct Mode:**`, a blank line, `| Category | Tools |`, `|---|---|` and ``| Read \| write | `get_text` |``
+- **WHEN** its Direct Mode table is checked
+- **THEN** the check reports that row as containing an escaped pipe, and no problem says that the row does not have two cells
+
+##### Example: Tool named inside an HTML comment
+
+- **GIVEN** a README whose lines are `**1 tools support Direct Mode:**`, a blank line, `| Category | Tools |`, `|---|---|` and ``| Read content | `get_text` <!-- `list_images` --> |``
+- **WHEN** its Direct Mode table is checked
+- **THEN** the check reports that row as containing an HTML comment
+
+#### Scenario: A category is named twice in the README table
+
+- **WHEN** two category rows of the table under the count line have the same first cell
+- **THEN** the documentation test fails and names that category
+
+##### Example: Category named twice
+
+- **GIVEN** a README whose lines are `**2 tools support Direct Mode:**`, a blank line, `| Category | Tools |`, `|---|---|`, ``| Read content | `get_text` |`` and ``| Read content | `get_paragraphs` |``
+- **WHEN** its Direct Mode table is checked
+- **THEN** the check reports the category `Read content` as named more than once
+
+## ADDED Requirements
+
+### Requirement: Release pre-flight runs the documentation tests
+
+Before it builds, `scripts/release.sh` SHALL run `swift test` on its isolated build tree with a filter that names exactly these test classes, and this list is closed: `ScriptPipelineParityTests`, `Issue211VersionConsistencyTests`, `Issue306ToolCountDocsTests`, `Issue308DirectModeListTests` and `Issue312DocAccuracyTests`. The script SHALL keep the list in one assignment `PREFLIGHT_TESTS='A|B|…'` and pass `"$PREFLIGHT_TESTS"` to `--filter`; when the tests fail, the script SHALL stop with a non-zero exit status before it builds. Each class the list names SHALL exist as a test class under `Tests/CheWordMCPTests`.
+
+#### Scenario: A documentation test class is left out of the pre-flight
+
+- **WHEN** the `PREFLIGHT_TESTS` assignment of `scripts/release.sh` does not name `Issue306ToolCountDocsTests`
+- **THEN** the documentation test fails and names the missing class
+
+##### Example: Pre-flight filter of the release script
+
+- **GIVEN** `scripts/release.sh` and the Swift files under `Tests/CheWordMCPTests`
+- **WHEN** the one `PREFLIGHT_TESTS='…'` assignment is read and split at `|`, and the one line that starts with `swift test --package-path "$BUILD_TREE"` is read together with the line after it
+- **THEN** the names are exactly the five classes of the requirement, each is declared as `final class <name>: XCTestCase` in a file under `Tests/CheWordMCPTests`, the `swift test` line passes `--filter "$PREFLIGHT_TESTS"`, and the line after it contains `exit 3`

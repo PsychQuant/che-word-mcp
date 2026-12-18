@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **文件測試加嚴，發版前會跑**（#311）。沒有工具的行為改變。
+  - `scripts/release.sh` 的前置檢查除了 `ScriptPipelineParityTests`，也跑 `Issue211VersionConsistencyTests`、`Issue306ToolCountDocsTests`、`Issue308DirectModeListTests`、`Issue312DocAccuracyTests`；任何一個失敗就不發版。
+  - 過期工具總數的比對改成一條規則：`245 工具`、`245 Tools`、`245 MCP tools` 這些寫法現在都認得出來。
+  - README 工具段落：有工具列的分類標題一定要寫 `(N tools`／`(N 個`；子表標籤（例如 `Core (6):`）的數字要等於底下的工具列數；各分類的數字加起來要等於總數。
+  - 版本歷史的檢查只看版本歷史段落，認得粗體、行內程式碼與連結寫法的版本號；段落以外的表格不再被擋。
+  - Direct Mode 表格的檢查：恰有一行計數行、不接受補零的數字；縮排的列、儲存格裡的 `\|`、HTML 註解各自報出原因。
+
 - **說明文字與實際行為對齊**（#312）。沒有工具的行為改變。
   - server instructions 的 mode 表不再把 Direct Mode 說成唯讀，也不再說它的工具是「帶 `source_path` 的工具」：`export_markdown`、`export_script` 會寫輸出檔，帶 `source_path` 的工具也不全是 Direct Mode 工具。那一列改成指向下方的 Direct Mode Tools 清單。`README.md` 的小節標題與兩份 README 開頭的 Dual-Mode 功能列同步。
   - `replace_content_control_content` 的工具說明把檢查稱為「禁止清單」並列出四項（去掉前後空白後以 `<?xml` 開頭，或內容含 `<w:sdt`、`<w:body`、`<w:sectPr`）；原本寫「白名單」，但其他內容一律接受。檢查本身沒有變（PsychQuant/ooxml-swift#254）。

@@ -90,18 +90,27 @@ final class Issue308DirectModeListTests: XCTestCase {
     static func checkDirectModeTable(in readme: String) -> (stated: Int?, tools: [String], problems: [String]) {
         var problems: [String] = []
         let lines = readme.components(separatedBy: "\n")
-        guard let countLine = lines.firstIndex(where: { $0.hasPrefix("**") && $0.contains("tools support Direct Mode") }) else {
+        // Exactly one line may contain the text, wherever it stands on the line: a second one
+        // would state a count this check does not read (#311).
+        let countLines = lines.indices.filter { lines[$0].contains("tools support Direct Mode") }
+        guard let countLine = countLines.first else {
             return (nil, [], ["README.md has no `**N tools support Direct Mode:**` line"])
         }
-        // The whole line, so `**33.5 tools …**` or a stray word cannot pass as 33 (#308 round 2).
-        let countRegex = try! NSRegularExpression(pattern: "^\\*\\*([0-9]+) tools support Direct Mode:\\*\\*$")
+        if countLines.count > 1 {
+            problems.append("\(countLines.count) lines contain `tools support Direct Mode`; exactly one line states the count")
+        }
+        // The whole line, so `**33.5 tools …**` or a stray word cannot pass as 33 (#308 round 2),
+        // and no leading zero, so `033` cannot pass as 33 (#311).
+        let countRegex = try! NSRegularExpression(pattern: "^\\*\\*([1-9][0-9]*|0) tools support Direct Mode:\\*\\*$")
         let line = lines[countLine]
         let match = countRegex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line))
         let stated = match.flatMap { Range($0.range(at: 1), in: line) }.flatMap { Int(line[$0]) }
         if stated == nil { problems.append("the count line is `\(line)`, not `**N tools support Direct Mode:**`") }
         // The table directly under the count line: skip blank lines, then take the `|` rows.
         let rest = lines[(countLine + 1)...].drop { $0.trimmingCharacters(in: .whitespaces).isEmpty }
-        let table = Array(rest.prefix { $0.hasPrefix("|") })
+        // A row may be indented here so that it is reported as indented below, and not as text
+        // under a table that was never found (#311).
+        let table = Array(rest.prefix { $0.trimmingCharacters(in: .whitespaces).hasPrefix("|") })
         // The table ends at a blank line or the end of the file: GFM reads a non-blank line
         // directly under the last row as another row, which this check would not see (#308 round 3).
         if let after = rest.dropFirst(table.count).first,
@@ -115,6 +124,21 @@ final class Issue308DirectModeListTests: XCTestCase {
         var tools: [String] = []
         var categories: Set<String> = []
         for (n, row) in table.enumerated() {
+            // Three forms this check does not read; each is named for what it is (#311).
+            var unreadable = false
+            if !row.hasPrefix("|") {
+                problems.append("the row `\(row)` of the Direct Mode table is indented; a row starts at the first column of its line")
+                unreadable = true
+            }
+            if row.contains("\\|") {
+                problems.append("the row `\(row)` of the Direct Mode table contains an escaped pipe (`\\|`)")
+                unreadable = true
+            }
+            if row.contains("<!--") {
+                problems.append("the row `\(row)` of the Direct Mode table contains an HTML comment")
+                unreadable = true
+            }
+            if unreadable { continue }
             guard let cells = Self.cells(of: row), cells.count == 2 else {
                 problems.append("the row `\(row)` of the Direct Mode table does not have two cells")
                 continue
@@ -173,6 +197,68 @@ final class Issue308DirectModeListTests: XCTestCase {
         let problems = Self.checkDirectModeTable(in: readme).problems
         XCTAssertTrue(problems.contains { $0.contains("`list_images` too") && $0.contains("blank line") },
                       "the check must report the line under the table as not ending it with a blank line; it reported \(problems)")
+    }
+
+    private static let directModeHead = ["**1 tools support Direct Mode:**", "", "| Category | Tools |", "|---|---|"]
+
+    // spec-example: che-word-mcp-tool-count-docs / Second count line under the table
+    func testReadmeCheckReportsASecondCountLine() {
+        let readme = (Self.directModeHead + ["| Read content | `get_text` |", "", "**2 tools support Direct Mode:**"])
+            .joined(separator: "\n")
+        let problems = Self.checkDirectModeTable(in: readme).problems
+        XCTAssertTrue(problems.contains { $0.contains("2 lines contain `tools support Direct Mode`") },
+                      "the check must report that 2 lines contain the count text; it reported \(problems)")
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Count written with a leading zero
+    func testReadmeCheckRefusesACountWithALeadingZero() {
+        let readme = ["**01 tools support Direct Mode:**", "", "| Category | Tools |", "|---|---|",
+                      "| Read content | `get_text` |"].joined(separator: "\n")
+        let result = Self.checkDirectModeTable(in: readme)
+        XCTAssertNil(result.stated, "`01` is not the number 1 written as the requirement says")
+        XCTAssertTrue(result.problems.contains { $0.contains("`**01 tools support Direct Mode:**`") && $0.contains("not `**N tools support Direct Mode:**`") },
+                      "the check must report the count line; it reported \(result.problems)")
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Indented table
+    func testReadmeCheckReportsAnIndentedTable() {
+        let rows = [" | Category | Tools |", " |---|---|", " | Read content | `get_text` |"]
+        let readme = (["**1 tools support Direct Mode:**", ""] + rows).joined(separator: "\n")
+        let problems = Self.checkDirectModeTable(in: readme).problems
+        for row in rows {
+            XCTAssertTrue(problems.contains { $0.contains("`\(row)`") && $0.contains("indented") },
+                          "the check must report the row `\(row)` as indented; it reported \(problems)")
+        }
+        XCTAssertFalse(problems.contains { $0.contains("blank line") },
+                       "an indented table is not a missing blank line; it reported \(problems)")
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Escaped pipe in a cell
+    func testReadmeCheckReportsAnEscapedPipe() {
+        let row = "| Read \\| write | `get_text` |"
+        let readme = (Self.directModeHead + [row]).joined(separator: "\n")
+        let problems = Self.checkDirectModeTable(in: readme).problems
+        XCTAssertTrue(problems.contains { $0.contains("`\(row)`") && $0.contains("escaped pipe") },
+                      "the check must report the row as containing an escaped pipe; it reported \(problems)")
+        XCTAssertFalse(problems.contains { $0.contains("two cells") },
+                       "an escaped pipe is not a wrong number of cells; it reported \(problems)")
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Tool named inside an HTML comment
+    func testReadmeCheckReportsAnHtmlComment() {
+        let row = "| Read content | `get_text` <!-- `list_images` --> |"
+        let readme = (Self.directModeHead + [row]).joined(separator: "\n")
+        let problems = Self.checkDirectModeTable(in: readme).problems
+        XCTAssertTrue(problems.contains { $0.contains("`\(row)`") && $0.contains("HTML comment") },
+                      "the check must report the row as containing an HTML comment; it reported \(problems)")
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Category named twice
+    func testReadmeCheckReportsACategoryNamedTwice() {
+        let readme = ["**2 tools support Direct Mode:**", "", "| Category | Tools |", "|---|---|",
+                      "| Read content | `get_text` |", "| Read content | `get_paragraphs` |"].joined(separator: "\n")
+        let problems = Self.checkDirectModeTable(in: readme).problems
+        XCTAssertEqual(problems, ["the category `Read content` is named more than once in the Direct Mode table"])
     }
 
     // MARK: - Requirement: Server instructions state the track-changes default of open_document
