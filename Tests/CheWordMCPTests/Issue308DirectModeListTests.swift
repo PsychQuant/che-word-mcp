@@ -1,0 +1,195 @@
+import XCTest
+@testable import CheWordMCP
+
+/// che-word-mcp#308 — the Direct Mode lists in the server instructions and in `README.md`
+/// were written by hand and named 19 tools each (different ones), while 36 registered tools
+/// take `source_path` without requiring `doc_id` (33 of them are Direct Mode tools; the
+/// others are the closed list in `excludedTools`). These tests derive the Direct Mode set from the
+/// registered schemas and compare both lists with it, so a tool added later cannot be left
+/// out silently. They also pin the track-changes default the instructions state for
+/// `open_document`.
+///
+/// Spec: capability `che-word-mcp-tool-count-docs` (docs/spectra/specs).
+final class Issue308DirectModeListTests: XCTestCase {
+
+    /// Tools whose schema takes `source_path` without `doc_id` but which are not Direct Mode
+    /// reads (closed list, as in the requirement): the file-to-file tools, described in their
+    /// own section of the instructions, and `list_custom_xml_parts`, a stub that returns `[]`
+    /// without reading the document until it is implemented (#321).
+    private static let excludedTools: Set<String> = ["classify_form", "apply_form", "list_custom_xml_parts"]
+
+    private static var repoRoot: URL {
+        var url = URL(fileURLWithPath: #filePath)
+        while url.pathComponents.count > 1 {
+            url = url.deletingLastPathComponent()
+            if FileManager.default.fileExists(atPath: url.appendingPathComponent("Package.swift").path) {
+                return url
+            }
+        }
+        return URL(fileURLWithPath: #filePath)
+    }
+
+    /// Registered tools whose input schema has `source_path` and does not require `doc_id`,
+    /// minus the closed list of exceptions (`excludedTools`).
+    private func directModeTools() async -> Set<String> {
+        let tools = await WordMCPServer().toolsForTesting()
+        var names: Set<String> = []
+        for tool in tools {
+            let schema = tool.inputSchema.objectValue
+            let properties = schema?["properties"]?.objectValue ?? [:]
+            let required = schema?["required"]?.arrayValue?.compactMap(\.stringValue) ?? []
+            guard properties["source_path"] != nil, !required.contains("doc_id") else { continue }
+            names.insert(tool.name)
+        }
+        return names.subtracting(Self.excludedTools)
+    }
+
+    private static func backticked(in text: String) -> [String] {
+        // Every backticked span, whatever its spelling: a misspelt entry such as
+        // `list-images` must show up as an extra name, not be skipped (#308 round 2).
+        let regex = try! NSRegularExpression(pattern: "`([^`\\n]+)`")
+        let ns = text as NSString
+        return regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+            .map { ns.substring(with: $0.range(at: 1)) }
+    }
+
+    /// Lines from the first line starting with `prefix` up to (not including) the next
+    /// level-2 heading.
+    private static func section(of text: String, from prefix: String) throws -> String {
+        let lines = text.components(separatedBy: "\n")
+        let start = try XCTUnwrap(lines.firstIndex { $0.hasPrefix(prefix) }, "no line starts with \(prefix)")
+        let end = lines[(start + 1)...].firstIndex { $0.hasPrefix("## ") } ?? lines.endIndex
+        return lines[(start + 1)..<end].joined(separator: "\n")
+    }
+
+    private func assertListMatches(_ listed: [String], expected: Set<String>, where location: String,
+                                   file: StaticString = #filePath, line: UInt = #line) {
+        var seen: [String: Int] = [:]
+        for name in listed { seen[name, default: 0] += 1 }
+        let duplicates = seen.filter { $0.value > 1 }.keys.sorted()
+        let missing = expected.subtracting(seen.keys).sorted()
+        let extra = Set(seen.keys).subtracting(expected).sorted()
+        XCTAssertEqual(duplicates, [], "\(location) names these tools more than once", file: file, line: line)
+        XCTAssertEqual(missing, [], "\(location) is missing these Direct Mode tools", file: file, line: line)
+        XCTAssertEqual(extra, [], "\(location) names tools that are not Direct Mode tools", file: file, line: line)
+    }
+
+    // MARK: - Requirement: Direct Mode lists match the tools usable with source_path alone
+
+    // spec-example: che-word-mcp-tool-count-docs / Server instructions list every Direct Mode tool
+    func testServerInstructionsListEveryDirectModeTool() async throws {
+        let expected = await directModeTools()
+        let listSection = try Self.section(of: WordMCPServer.serverInstructions, from: "## Direct Mode Tools")
+        assertListMatches(Self.backticked(in: listSection), expected: expected,
+                          where: "the server instructions' Direct Mode Tools section")
+    }
+
+    /// What the README check finds in `readme`: the number stated on the
+    /// `**N tools support Direct Mode:**` line, the tools collected from the table under it,
+    /// and the problems found (an empty list means the format is right).
+    static func checkDirectModeTable(in readme: String) -> (stated: Int?, tools: [String], problems: [String]) {
+        var problems: [String] = []
+        let lines = readme.components(separatedBy: "\n")
+        guard let countLine = lines.firstIndex(where: { $0.hasPrefix("**") && $0.contains("tools support Direct Mode") }) else {
+            return (nil, [], ["README.md has no `**N tools support Direct Mode:**` line"])
+        }
+        // The whole line, so `**33.5 tools …**` or a stray word cannot pass as 33 (#308 round 2).
+        let countRegex = try! NSRegularExpression(pattern: "^\\*\\*([0-9]+) tools support Direct Mode:\\*\\*$")
+        let line = lines[countLine]
+        let match = countRegex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line))
+        let stated = match.flatMap { Range($0.range(at: 1), in: line) }.flatMap { Int(line[$0]) }
+        if stated == nil { problems.append("the count line is `\(line)`, not `**N tools support Direct Mode:**`") }
+        // The table directly under the count line: skip blank lines, then take the `|` rows.
+        let rest = lines[(countLine + 1)...].drop { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let table = Array(rest.prefix { $0.hasPrefix("|") })
+        // The table ends at a blank line or the end of the file: GFM reads a non-blank line
+        // directly under the last row as another row, which this check would not see (#308 round 3).
+        if let after = rest.dropFirst(table.count).first,
+           !after.trimmingCharacters(in: .whitespaces).isEmpty {
+            problems.append("the line `\(after)` directly under the Direct Mode table must be a blank line")
+        }
+        // It must render as the two-column table the requirement states: a header row
+        // `| Category | Tools |`, a separator row, then the category rows, every row with
+        // exactly two cells; tools come from the `Tools` cell only (#308 round 2).
+        if table.count < 3 { problems.append("the Direct Mode table needs a header, a separator and rows") }
+        var tools: [String] = []
+        var categories: Set<String> = []
+        for (n, row) in table.enumerated() {
+            guard let cells = Self.cells(of: row), cells.count == 2 else {
+                problems.append("the row `\(row)` of the Direct Mode table does not have two cells")
+                continue
+            }
+            switch n {
+            case 0:
+                if cells != ["Category", "Tools"] { problems.append("the header row is `\(row)`, not `| Category | Tools |`") }
+            case 1:
+                if !cells.allSatisfy({ $0.range(of: "^:?-+:?$", options: .regularExpression) != nil }) {
+                    problems.append("the second row `\(row)` of the Direct Mode table is not a Markdown separator row")
+                }
+            default:
+                if cells[0].isEmpty {
+                    problems.append("the row `\(row)` of the Direct Mode table has an empty category")
+                } else if !categories.insert(cells[0]).inserted {
+                    problems.append("the category `\(cells[0])` is named more than once in the Direct Mode table")
+                }
+                tools += Self.backticked(in: cells[1])
+            }
+        }
+        return (stated, tools, problems)
+    }
+
+    /// The cells of a Markdown table row `| a | b |`, trimmed; nil when the row does not start
+    /// and end with `|`.
+    private static func cells(of row: String) -> [String]? {
+        let trimmed = row.trimmingCharacters(in: .whitespaces)
+        guard trimmed.count >= 2, trimmed.hasPrefix("|"), trimmed.hasSuffix("|") else { return nil }
+        return trimmed.dropFirst().dropLast().split(separator: "|", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / README.md lists every Direct Mode tool
+    func testReadmeListsEveryDirectModeTool() async throws {
+        let expected = await directModeTools()
+        let readme = try String(contentsOf: Self.repoRoot.appendingPathComponent("README.md"), encoding: .utf8)
+        let result = Self.checkDirectModeTable(in: readme)
+        XCTAssertEqual(result.problems, [], "README.md's Direct Mode count line or table")
+        XCTAssertEqual(result.stated, expected.count, "README.md's count line must read `**\(expected.count) tools support Direct Mode:**`")
+        assertListMatches(result.tools, expected: expected, where: "README.md's Direct Mode table")
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Separator row with one cell
+    func testReadmeCheckReportsARowWithoutTwoCells() {
+        let readme = ["**1 tools support Direct Mode:**", "", "| Category | Tools |", "| --- |",
+                      "| Read content | `get_text` |"].joined(separator: "\n")
+        let problems = Self.checkDirectModeTable(in: readme).problems
+        XCTAssertTrue(problems.contains { $0.contains("`| --- |`") && $0.contains("two cells") },
+                      "the check must report the row `| --- |` as not having two cells; it reported \(problems)")
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Text directly under the table
+    func testReadmeCheckReportsTextDirectlyUnderTheTable() {
+        let readme = ["**1 tools support Direct Mode:**", "", "| Category | Tools |", "|---|---|",
+                      "| Read content | `get_text` |", "`list_images` too"].joined(separator: "\n")
+        let problems = Self.checkDirectModeTable(in: readme).problems
+        XCTAssertTrue(problems.contains { $0.contains("`list_images` too") && $0.contains("blank line") },
+                      "the check must report the line under the table as not ending it with a blank line; it reported \(problems)")
+    }
+
+    // MARK: - Requirement: Server instructions state the track-changes default of open_document
+
+    // spec-example: che-word-mcp-tool-count-docs / Server instructions state when open_document turns track changes on
+    func testServerInstructionsStateWhenOpenDocumentTurnsTrackChangesOn() throws {
+        let instructions = WordMCPServer.serverInstructions
+        XCTAssertFalse(instructions.contains("track changes enabled by default"),
+                       "the instructions still say open_document enables track changes by default")
+        let lines = instructions.components(separatedBy: "\n")
+            .filter { $0.contains("`open_document` → get doc_id") }
+        XCTAssertEqual(lines.count, 1, "exactly one Common Workflows line describes open_document")
+        let line = try XCTUnwrap(lines.first)
+        // The parameter's default is false, but a document whose settings
+        // already turn track changes on keeps them on: open_document never
+        // turns them off (verify round 1 of #308).
+        XCTAssertTrue(line.contains("track changes are turned on only if you pass `track_changes: true`"), line)
+        XCTAssertTrue(line.contains("a document that already has track changes on keeps them on"), line)
+    }
+}
