@@ -233,14 +233,16 @@ final class ContentControlToolsTests: XCTestCase {
         defer { Task { await discardDocument(server, id: docId) } }
 
         let id = await insertPlainTextControl(server, docId: docId, index: 1, tag: "x", content: "y")
+        XCTAssertGreaterThanOrEqual(id, 0, "the document has no content control to replace")
         let r = await server.invokeToolForTesting(name: "replace_content_control_content", arguments: [
             "doc_id": .string(docId),
             "id": .int(id),
             "content_xml": .string("  <?xml version=\"1.0\"?><w:p/>")
         ])
         let body = resultText(r)
-        XCTAssertTrue(body.contains("disallowed_element"), "expected disallowed_element, got: \(body)")
-        XCTAssertTrue(body.contains("<?xml"), "the error does not name the XML declaration: \(body)")
+        XCTAssertEqual(r.isError, true, "the rejection must be an error result, got: \(body)")
+        XCTAssertTrue(body.contains("\"error\": \"disallowed_element\""), "expected disallowed_element, got: \(body)")
+        XCTAssertTrue(body.contains("\"element\": \"<?xml\""), "the error does not name the XML declaration: \(body)")
     }
 
     // MARK: - Task 6.3: delete_content_control

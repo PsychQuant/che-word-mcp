@@ -1063,7 +1063,7 @@ actor WordMCPServer {
     ### Direct Mode (source_path)
     Pass `source_path` with the .docx file path. No need to call `open_document` first.
     Best for quick inspection: listing images, reading text, searching, checking properties.
-    The export tools among them (`export_markdown`, `export_script`) also write an output file.
+    Two of them also write to disk: `export_markdown` writes the Markdown file and a figures directory, and `export_script` writes the script file. The others only read.
 
     ```
     list_images: { "source_path": "/path/to/file.docx" }

@@ -175,7 +175,7 @@ RUN_FUZZ=1 swift test --filter FuzzExtremeParamsGateTests
 
 ### Direct Mode (`source_path`) — No session
 
-Pass a file path directly. No need to call `open_document` first. Best for quick inspection. The tools read the document from disk; the export tools among them (`export_markdown`, `export_script`) also write an output file.
+Pass a file path directly. No need to call `open_document` first. Best for quick inspection. The tools read the document from disk. Two of them also write to disk: `export_markdown` writes the Markdown file and a figures directory, and `export_script` writes the script file. The others only read.
 
 ```
 # Pass source_path in place of doc_id — one step (a tool's other required parameters still apply)
@@ -236,7 +236,7 @@ Use `che-word-mcp` for reading and writing Microsoft Word (.docx) files.
 **Read** (Direct Mode — one step):
 - `get_document_text` / `get_paragraphs` — read content
 - `list_images` / `search_text` — inspect elements
-- `export_markdown` — convert to Markdown (writes the output file)
+- `export_markdown` — convert to Markdown (writes the Markdown file and a figures directory)
 
 **Edit** (Session Mode — open→edit→save):
 1. `open_document` → get doc_id
@@ -461,7 +461,7 @@ Write tools (8):
 | `update_footer` | Update footer content |
 | `insert_page_number` | Insert page number field |
 | `insert_watermark` | Insert a diagonal text watermark into every header part (creates a default header when there is none) |
-| `insert_image_watermark` | Insert a centred picture watermark (png, jpg, jpeg, gif, bmp, tif, tiff; up to 10 MB) into every header part; a document made with `create_document` must be saved and then opened again with `open_document` first |
+| `insert_image_watermark` | Insert a centred picture watermark (png, jpg, jpeg, gif, bmp, tif, tiff; up to 10 MB) into every header part; a document made with `create_document` has to be saved with `save_document` and re-read first: call `reload_from_disk` on the same `doc_id`, or `close_document` and `open_document` again |
 | `remove_watermark` | Remove text and picture watermarks from every header part (succeeds when there is none) |
 
 Read + delete tools (8, **v3.3.0+**, closes #26 #27):

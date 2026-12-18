@@ -369,7 +369,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `update_footer` | 更新頁尾內容 |
 | `insert_page_number` | 插入頁碼欄位 |
 | `insert_watermark` | 插入斜向文字浮水印，寫進每個 header part（沒有 header 時自動建立） |
-| `insert_image_watermark` | 插入置中的圖片浮水印（png、jpg、jpeg、gif、bmp、tif、tiff，上限 10MB），寫進每個 header part；以 `create_document` 新建的文件要先存檔，再用 `open_document` 重新開啟 |
+| `insert_image_watermark` | 插入置中的圖片浮水印（png、jpg、jpeg、gif、bmp、tif、tiff，上限 10MB），寫進每個 header part；以 `create_document` 新建的文件要先用 `save_document` 存檔並重新讀入：對同一個 `doc_id` 呼叫 `reload_from_disk`，或 `close_document` 之後再 `open_document` |
 | `remove_watermark` | 移除每個 header part 的文字與圖片浮水印（沒有浮水印時也回成功） |
 
 讀取與刪除工具 (8，**v3.3.0+**，closes #26 #27)：
