@@ -2,11 +2,11 @@
 
 ### Requirement: README tool counts agree with the tables and the server
 
-Inside the tool section, the lines the check reads are written in one form, and each rule of this requirement says what is refused; a line that no rule names is prose and is not read. The rules for lines are these: a line that contains `|` SHALL start with `|` and, trailing spaces aside, end with a `|` that is not escaped (a `|` directly after a `\` is an escaped pipe: it belongs to its cell and does not end it); a line whose first character other than a space or tab is `#` SHALL start with that `#` (a heading is its `#` characters from the first column followed by a space or a tab, for the level-2 heading that ends the section as for a level-3 heading); no line SHALL contain `<!--`; and no line SHALL start, leading spaces or tabs aside, with three backticks or three tildes. The heading of the tool section SHALL NOT stand inside a fenced code block or an HTML comment that the lines before it leave open, the two being read as the requirement "Direct Mode lists match the tools using source_path instead of doc_id" reads them. A table is a run of consecutive lines that start with `|`: its first line is a header row, its second line SHALL be a separator row (every cell dashes, with an optional colon at either end) with as many cells as the header row, and its rows follow, and when the second line is not such a separator row no tool row is read from that table; a line that names a tool in its first cell SHALL NOT be the first line of a table. A table SHALL have at least two lines: a header row with no line of the table after it is refused. Below the separator row, every row of a table SHALL name a tool in its first cell, so that the rows a reader sees are the rows counted. A refused line that starts with `|` is still a line of its table.
+Inside the tool section, the lines the check reads are written in one form, and each rule of this requirement says what is refused; a line that no rule names is prose and is not read. The rules for lines are these: a line that contains `|` SHALL start with `|` and, trailing spaces aside, end with a `|` that is not escaped (a `|` directly after a `\` is an escaped pipe: it belongs to its cell and does not end it); a line whose first character other than a space or tab is `#` SHALL start with that `#` (a heading is its `#` characters from the first column followed by a space or a tab: this holds for the level-2 heading that starts the section, for the one that ends it and for a level-3 heading); no line SHALL contain `<!--`; and no line SHALL start, leading spaces or tabs aside, with three backticks or three tildes. The heading of the tool section SHALL NOT stand inside a fenced code block or an HTML comment that the lines before it leave open, the two being read as the requirement "Direct Mode lists match the tools using source_path instead of doc_id" reads them. A table is a run of consecutive lines that start with `|`: its first line is a header row, its second line SHALL be a separator row (every cell dashes, with an optional colon at either end) with as many cells as the header row, and its rows follow, and when the second line is not such a separator row no tool row is read from that table; a line that names a tool in its first cell SHALL NOT be the first line of a table. A table SHALL have at least two lines: a header row with no line of the table after it is refused. Below the separator row, every row of a table SHALL name a tool in its first cell, so that the rows a reader sees are the rows counted. A refused line that starts with `|` is still a line of its table, and when it is the first or second line of the table no tool row is read from that table. The line directly under the last line of a table SHALL be blank or a heading, because GFM reads any other line there as a row of the table.
 
-The first cell of a table row is the text between its leading `|` and the next `|` that is not escaped. A tool row is a row of a table of the tool section, below the header row and the separator row, whose first cell names a tool as a backticked identifier; the first cell of a tool row SHALL name exactly one tool, and a tool row counts once however many tools its first cell names. In each README, every level-3 heading inside the tool section that has at least one tool row under it is a category heading; it SHALL state a count of tools, and that count SHALL be the number of tool rows under it. A level-3 heading that has no tool row under it and states a count in the form of its README is a category heading too: its count SHALL be the number of tool rows under it, which is zero. A level-3 heading that has no tool row and states no such count is not a category heading, and the lines under it are prose. `README.md` writes a category count as `(N tools`, not directly followed by an ASCII letter, and `README_zh-TW.md` writes it as `(N 個`, where N is written in the digits `0` to `9`; a category heading that states no count in that form, such as `(1 tool)`, `(6 Tools)`, `(6 toolsets)` or `（6 個）`, does not satisfy this requirement. No tool row SHALL come before the first level-3 heading of the tool section. The heading of the tool section SHALL state the number of tools in `allTools`, written as `(N Total)` in `README.md` and as `（共 N 個）` in `README_zh-TW.md`, and the counts of the category headings SHALL add up to that number.
+The first cell of a table row is the text between its leading `|` and the next `|` that is not escaped. A tool row is a row of a table of the tool section, below the header row and the separator row, whose first cell names a tool as a backticked identifier; the first cell of a tool row SHALL name exactly one tool, and a tool row counts once however many tools its first cell names. In each README, every level-3 heading inside the tool section that has at least one tool row under it is a category heading; it SHALL state a count of tools, and that count SHALL be the number of tool rows under it. A level-3 heading that has no tool row under it and states a count in the form of its README is a category heading too: its count SHALL be the number of tool rows under it, which is zero. A level-3 heading that has no tool row and states no such count is not a category heading, and a label-like line under it is not read. `README.md` writes a category count as `(N tools`, not directly followed by an ASCII letter, and `README_zh-TW.md` writes it as `(N 個`, where N is written in the digits `0` to `9`; a category heading that states no count in that form, such as `(1 tool)`, `(6 Tools)`, `(6 toolsets)` or `（6 個）`, does not satisfy this requirement. No tool row SHALL come before the first level-3 heading of the tool section. The heading of the tool section SHALL state the number of tools in `allTools`, written as `(N Total)` in `README.md` and as `（共 N 個）` in `README_zh-TW.md`, and the counts of the category headings SHALL add up to that number.
 
-Under a category heading that has tool rows, a line that is neither a table row nor a heading is label-like when it ends with `:` or `：` once trailing `*` characters and spaces are set aside, and contains `(` or `（` directly followed by a digit, ASCII or full-width. A label-like line SHALL be a sub-table label: it ends with `:` or `：` and contains `(` directly followed by a number written in the digits `0` to `9` and then `)`, `,` or `，`, such as `Core (6):`, `Advanced (5, **v3.11.0**):` or `基本 (6)：`. A sub-table label SHALL state the number of tool rows between it and the next sub-table label, the next level-3 heading or the end of the tool section, whichever comes first. When a category has at least one sub-table label, no tool row of that category SHALL come before its first sub-table label.
+Under a category heading that has tool rows, a line that is neither a table row nor a heading is label-like when, trailing `*` characters and spaces set aside, it either ends with `:` or `：` and contains `(` or `（` directly followed by a digit, ASCII or full-width, or ends with such a bracket, a number, optionally a comma and further text, and the closing bracket (a label that lost its colon). A line that starts with `#` and is not a heading is such a line like any other. A label-like line SHALL be a sub-table label: it ends with `:` or `：` and contains `(` directly followed by a number written in the digits `0` to `9` and then `)`, `,` or `，`, such as `Core (6):`, `Advanced (5, **v3.11.0**):` or `基本 (6)：`. A sub-table label SHALL state the number of tool rows between it and the next sub-table label, the next level-3 heading or the end of the tool section, whichever comes first. When a category has at least one sub-table label, no tool row of that category SHALL come before its first sub-table label.
 
 #### Scenario: A category heading states a stale count
 
@@ -39,8 +39,8 @@ Under a category heading that has tool rows, a line that is neither a table row 
 
 ##### Example: Heading written with a tab
 
-- **GIVEN** a README whose lines are `## Available Tools (1 Total)`, `### Forms (1 tools)`, `| Tool | Description |`, `|---|---|`, ``| `apply_form` | Tidy a form |``, `## Next`, `| Tool | Description |`, `|---|---|` and ``| `classify_form` | Read a form |``, each heading written with a tab in place of the space after its `#` characters
-- **WHEN** the counts of its tool section are checked with the `README.md` forms
+- **GIVEN** a README whose lines are `## Available Tools (1 Total)`, `### Forms (1 tools)`, `| Tool | Description |`, `|---|---|`, ``| `apply_form` | Tidy a form |``, a blank line, `## Next`, `| Tool | Description |`, `|---|---|` and ``| `classify_form` | Read a form |``, each heading written with a tab in place of the space after its `#` characters
+- **WHEN** the counts of its tool section are checked with the `README.md` forms, the section being looked for as the checks of the two READMEs look for it
 - **THEN** the check reports no problem, and the only tool read from the section is `apply_form`
 
 #### Scenario: A category heading states its count in another form
@@ -91,12 +91,12 @@ Under a category heading that has tool rows, a line that is neither a table row 
 
 #### Scenario: A label-like line is not a sub-table label
 
-- **WHEN** a label-like line under a category heading that has tool rows does not state its count as `(N)` or `(N,` before its closing colon
+- **WHEN** a label-like line under a category heading that has tool rows is not a sub-table label: it does not state its count as `(N)`, `(N,` or `(N，` in ASCII brackets and digits, or does not end with `:` or `：`
 - **THEN** the documentation test fails and names that line
 
 ##### Example: Label-like lines that are not labels
 
-- **GIVEN** a tool section whose lines are `## Available Tools (1 Total)`, `### Forms (1 tools)`, one of the lines `**Core (1):**`, `Core（1）：` and `Core (1.5):` in turn, `| Tool | Description |`, `|---|---|` and ``| `apply_form` | Tidy a form |``, checked with the `README.md` forms
+- **GIVEN** a tool section whose lines are `## Available Tools (1 Total)`, `### Forms (1 tools)`, one of the lines `**Core (1):**`, `Core（1）：`, `Core (1.5):`, `Core (1)` and `Core (1, **new**)` in turn, `| Tool | Description |`, `|---|---|` and ``| `apply_form` | Tidy a form |``, checked with the `README.md` forms
 - **WHEN** its counts are checked
 - **THEN** in each case the check reports exactly one problem, which names that line as label-like and not a sub-table label
 
@@ -135,7 +135,7 @@ Under a category heading that has tool rows, a line that is neither a table row 
 
 ##### Example: Tool row before the first sub-table label
 
-- **GIVEN** a tool section whose lines are `## Available Tools (2 Total)`, `### Tables (2 tools)`, `| Tool | Description |`, `|---|---|`, ``| `insert_table` | Insert a table |``, `Core (1):`, `| Tool | Description |`, `|---|---|` and ``| `get_tables` | Read tables |``, checked with the `README.md` forms
+- **GIVEN** a tool section whose lines are `## Available Tools (2 Total)`, `### Tables (2 tools)`, `| Tool | Description |`, `|---|---|`, ``| `insert_table` | Insert a table |``, a blank line, `Core (1):`, `| Tool | Description |`, `|---|---|` and ``| `get_tables` | Read tables |``, checked with the `README.md` forms
 - **WHEN** its counts are checked
 - **THEN** the check reports exactly one problem: 1 tool row of `### Tables (2 tools)` comes before its first sub-table label
 
@@ -153,7 +153,7 @@ Under a category heading that has tool rows, a line that is neither a table row 
 #### Scenario: A line of the tool section is written in a form the section does not allow
 
 - **WHEN** a line of the tool section has a `|` without both a leading and a trailing `|`, is an indented heading, contains `<!--`, or starts a fenced code block
-- **THEN** the documentation test fails and names that line, and the line is read as nothing else
+- **THEN** the documentation test fails and names that line; the line is not read as a tool row, a heading or a label, and when it starts with `|` it still counts as a line of its table
 
 ##### Example: Lines the tool section does not allow
 
@@ -202,6 +202,24 @@ Under a category heading that has tool rows, a line that is neither a table row 
 - **WHEN** its counts are checked
 - **THEN** in both cases the check reports exactly one problem: the last `| Tool | Description |` is a table of one line
 
+##### Example: Label that starts with a hash mark
+
+- **GIVEN** a tool section whose lines are `## Available Tools (1 Total)`, `### Forms (1 tools)`, `#tag (2):`, `| Tool | Description |`, `|---|---|` and ``| `apply_form` | Tidy a form |``, checked with the `README.md` forms
+- **WHEN** its counts are checked
+- **THEN** the check reports exactly one problem: the label `#tag (2):` states 2 with 1 tool row under it
+
+##### Example: Refused second row of a table
+
+- **GIVEN** a tool section whose lines are `## Available Tools (1 Total)`, `### Forms (1 tools)`, `| Tool | Description |`, a separator row without its trailing pipe (`|---|---`) and ``| `apply_form` | Tidy a form |``, checked with the `README.md` forms
+- **WHEN** its counts are checked
+- **THEN** the check reports the row `|---|---`, and no tool is read from the section
+
+##### Example: Text directly under a tool table
+
+- **GIVEN** a tool section whose lines are `## Available Tools (1 Total)`, `### Forms (1 tools)`, `| Tool | Description |`, `|---|---|`, ``| `apply_form` | Tidy a form |`` and, with no blank line between, `More text.`, checked with the `README.md` forms
+- **WHEN** its counts are checked
+- **THEN** the check reports exactly one problem: `More text.` stands directly under a table
+
 ##### Example: Refused row inside a table
 
 - **GIVEN** a tool section whose lines are `## Available Tools (1 Total)`, `### Forms (1 tools)`, `| Tool | Description |`, `|---|---|`, a row without the trailing pipe (``| `classify_form` | Read a form``) and ``| `apply_form` | Tidy a form |``, checked with the `README.md` forms
@@ -232,7 +250,7 @@ Under a category heading that has tool rows, a line that is neither a table row 
 
 ### Requirement: Version history is kept only in the changelog
 
-Each README SHALL have exactly one version history section: in `README.md` it starts at the line that reads exactly `## Version History` and in `README_zh-TW.md` at the line that reads exactly `## 版本歷史`, written from the first column, and it ends at the next level-2 heading (a line that, after at most three leading spaces, starts with `## `) or at the end of the file; a heading written by underlining its text with dashes is not read as the end of the section. One line of that section SHALL start without a space or tab, contain no backtick and no `<!--`, and contain text of the form `[text](CHANGELOG.md)` that is not directly preceded by `!` or `\`; and no line of the section SHALL contain `<!--` or start, leading spaces or tabs aside, with three backticks, three tildes or `<` (an HTML block, inside which Markdown is not read; a line that contains `<!--` is reported for the comment opener only). These conditions keep the link out of a code span, an image, an escaped bracket, an indented or fenced code block and a comment written inside the section. The heading of the section SHALL NOT stand inside a fenced code block or an HTML comment that the lines before it leave open, the two being read as the requirement "Direct Mode lists match the tools using source_path instead of doc_id" reads them. The section SHALL NOT keep a version history table: no table row of the section has a first cell that begins with a version. A table row here is any line of the section that contains `|`; its first cell is the text, leading spaces aside, between its leading `|` if it has one and the next `|` that is not escaped (a `|` directly after a `\`). A first cell begins with a version when, after every Markdown link `[text](target)` in it is replaced by its text and every `*`, `_`, `~` and backtick in it is removed, it begins with an optional `v` or `V` followed by digits, a `.` and a digit. A row written inside a quote is a row: the `>` characters at the start of the line, and the spaces after them, are set aside before its first cell is read. Table rows outside the version history section are not checked by this requirement.
+Each README SHALL have exactly one version history section: in `README.md` it starts at the line that reads exactly `## Version History` and in `README_zh-TW.md` at the line that reads exactly `## 版本歷史`, written from the first column, and it ends at the next level-2 heading (a line that, after at most three leading spaces, starts with `##` followed by a space or a tab) or at the end of the file; a heading written by underlining its text with dashes is not read as the end of the section. One line of that section SHALL start without a space or tab, contain no backtick and no `<!--`, and contain text of the form `[text](CHANGELOG.md)` that is not directly preceded by `!` or `\`; and no line of the section SHALL contain `<!--` or start, leading spaces or tabs aside, with three backticks, three tildes or `<` (an HTML block, inside which Markdown is not read; a line that contains `<!--` is reported for the comment opener only). These conditions keep the link out of a code span, an image, an escaped bracket, an indented or fenced code block and a comment written inside the section. The heading of the section SHALL NOT stand inside a fenced code block or an HTML comment that the lines before it leave open, the two being read as the requirement "Direct Mode lists match the tools using source_path instead of doc_id" reads them. The section SHALL NOT keep a version history table: no table row of the section has a first cell that begins with a version. A table row here is any line of the section that contains `|`; its first cell is the text, leading spaces aside, between its leading `|` if it has one and the next `|` that is not escaped (a `|` directly after a `\`). A first cell begins with a version when, after every Markdown link `[text](target)` in it is replaced by its text and every `*`, `_`, `~` and backtick in it is removed, it begins with an optional `v` or `V` followed by digits, a `.` and a digit. A row written inside a quote is a row: the `>` characters at the start of the line, and the spaces after them, are set aside before its first cell is read. Table rows outside the version history section are not checked by this requirement.
 
 #### Scenario: A README keeps its own version table
 
@@ -277,6 +295,12 @@ Each README SHALL have exactly one version history section: in `README.md` it st
 ##### Example: Compatibility table after the section
 
 - **GIVEN** a README whose lines are `## Version History`, a blank line, `See [CHANGELOG.md](CHANGELOG.md).`, a blank line, `## Compatibility`, a blank line, `| Version | macOS |`, `|---|---|` and `| 4.10.0 | 13+ |`
+- **WHEN** its version history section is checked
+- **THEN** the check reports no problem
+
+##### Example: Compatibility table under a heading written with a tab
+
+- **GIVEN** a README whose lines are `## Version History`, a blank line, `See [CHANGELOG.md](CHANGELOG.md).`, a blank line, `## Compatibility` written with a tab after its `#` characters, a blank line, `| Version | macOS |`, `|---|---|` and `| 4.10.0 | 13+ |`
 - **WHEN** its version history section is checked
 - **THEN** the check reports no problem
 
