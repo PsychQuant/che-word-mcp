@@ -20,4 +20,4 @@ Each test carries the marker `spec-example: che-word-mcp-tool-count-docs / <Exam
 ## 4. Whole suite and pre-flight
 
 - [x] 4.1 `swift test --resolver-fingerprint-checking warn`: every test passes
-- [ ] 4.2 The pre-flight line of `scripts/release.sh` run by hand on a detached worktree of the commit that holds the final checks: the five classes run with 0 failures
+- [x] 4.2 The pre-flight line of `scripts/release.sh` run by hand on a detached worktree of the commit that holds the final checks: the five classes run with 0 failures
