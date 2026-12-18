@@ -241,8 +241,11 @@ final class ContentControlToolsTests: XCTestCase {
         ])
         let body = resultText(r)
         XCTAssertEqual(r.isError, true, "the rejection must be an error result, got: \(body)")
-        XCTAssertTrue(body.contains("\"error\": \"disallowed_element\""), "expected disallowed_element, got: \(body)")
-        XCTAssertTrue(body.contains("\"element\": \"<?xml\""), "the error does not name the XML declaration: \(body)")
+        let json = try XCTUnwrap(
+            try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
+            "the error result is not a JSON object: \(body)")
+        XCTAssertEqual(json["error"] as? String, "disallowed_element", "expected disallowed_element, got: \(body)")
+        XCTAssertEqual(json["element"] as? String, "<?xml", "the error does not name the XML declaration: \(body)")
     }
 
     // MARK: - Task 6.3: delete_content_control

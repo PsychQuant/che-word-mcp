@@ -175,7 +175,7 @@ RUN_FUZZ=1 swift test --filter FuzzExtremeParamsGateTests
 
 ### Direct Mode (`source_path`) — No session
 
-Pass a file path directly. No need to call `open_document` first. Best for quick inspection. The tools read the document from disk. Two of them also write to disk: `export_markdown` writes the Markdown file and a figures directory, and `export_script` writes the script file. The others only read.
+Pass a file path directly. No need to call `open_document` first. Best for quick inspection. The tools read the document from disk. Two of the Direct Mode tools also write to disk: `export_markdown` writes the Markdown file and extracts the document's images into a figures directory (`figures/` next to the Markdown file unless `figures_directory` is given), and `export_script` writes the script file. The other Direct Mode tools only read.
 
 ```
 # Pass source_path in place of doc_id — one step (a tool's other required parameters still apply)
@@ -236,7 +236,7 @@ Use `che-word-mcp` for reading and writing Microsoft Word (.docx) files.
 **Read** (Direct Mode — one step):
 - `get_document_text` / `get_paragraphs` — read content
 - `list_images` / `search_text` — inspect elements
-- `export_markdown` — convert to Markdown (writes the Markdown file and a figures directory)
+- `export_markdown` — convert to Markdown (writes the Markdown file and extracts images into a figures directory)
 
 **Edit** (Session Mode — open→edit→save):
 1. `open_document` → get doc_id
