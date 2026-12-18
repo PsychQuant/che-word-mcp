@@ -5,7 +5,7 @@ Seven statements in the READMEs, the server instructions, a tool description and
 ## What Changes
 
 - Server instructions: the Direct Mode row of the mode table no longer says "read-only" or "Tools that take `source_path`"; it points to the `Direct Mode Tools` section. The Direct Mode subsection says that `export_markdown` and `export_script` write an output file.
-- `README.md`: the Direct Mode heading and its paragraph say the same.
+- `README.md`: the Direct Mode heading and its paragraph say the same; the Dual-Mode feature line of both READMEs no longer says read-only.
 - `README.md` and `README_zh-TW.md`: the rows of `insert_image_watermark` (save, then open again with `open_document`), `set_columns` (`equal_width` is not written either), `apply_form` (an existing `output_path` is refused without `overwrite: true`) and `replace_content_control_content` (deny list).
 - Tool description of `replace_content_control_content`: "白名單" becomes "禁止清單", with the four checks.
 - `CLAUDE.md`: item 3 of the version checklist lists everything `Issue306ToolCountDocsTests` checks and states the manifest rule correctly.
@@ -26,7 +26,7 @@ Seven statements in the READMEs, the server instructions, a tool description and
 
 ### Modified Capabilities
 
-- `che-word-mcp-tool-count-docs`: one requirement moved to a new title (removed and added again with the same text), one requirement added on how Direct Mode is described.
+- `che-word-mcp-tool-count-docs`: one requirement renamed (with its first Scenario), one requirement added on how Direct Mode is described.
 - `che-word-mcp-insertion-tools`: the requirement of `replace_content_control_content` states the deny checks that exist and how the tool description names them.
 
 ## Impact

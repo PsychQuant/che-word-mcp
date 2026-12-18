@@ -1099,7 +1099,7 @@ actor WordMCPServer {
 
     ## Common Workflows
 
-    **Read-only inspection** (Direct Mode):
+    **Inspection** (Direct Mode):
     1. `get_document_text` or `get_paragraphs` → read content
     2. `list_images` → check embedded images
     3. `search_text` → find specific content
@@ -4391,7 +4391,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "replace_content_control_content",
-                description: "替換 SDT 的完整 sdtContent XML。檢查是禁止清單：content_xml 開頭是 XML 宣告，或內容含 <w:sdt、<w:body、<w:sectPr 時拒絕；不做其他檢查（不驗證是否為合法 XML，也不限制其他元素）",
+                description: "替換 SDT 的完整 sdtContent XML。檢查是禁止清單：content_xml 去掉前後空白後以 <?xml 開頭，或內容含 <w:sdt、<w:body、<w:sectPr 時拒絕；不做其他檢查（不驗證是否為合法 XML，也不限制其他元素）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([

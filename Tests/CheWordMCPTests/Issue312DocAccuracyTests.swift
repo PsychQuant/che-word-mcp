@@ -47,20 +47,26 @@ final class Issue312DocAccuracyTests: XCTestCase {
         let joined = row.joined(separator: " | ")
         XCTAssertTrue((row.last ?? "").contains("Direct Mode Tools"),
                       "the last cell must name the Direct Mode Tools section: \(joined)")
-        XCTAssertFalse(joined.contains("Tools that take"),
+        XCTAssertFalse(joined.lowercased().contains("tools that take"),
                        "the row describes Direct Mode tools as those that take a parameter: \(joined)")
         XCTAssertFalse(joined.lowercased().contains("read-only"),
                        "the row calls Direct Mode read-only: \(joined)")
     }
 
-    // spec-example: che-word-mcp-tool-count-docs / Direct Mode heading of README.md
-    func testDirectModeHeadingOfReadme() throws {
-        let readme = try String(contentsOf: Self.repoRoot.appendingPathComponent("README.md"), encoding: .utf8)
-        let headings = readme.components(separatedBy: "\n").filter { $0.hasPrefix("### Direct Mode") }
-        XCTAssertEqual(headings.count, 1, "README.md must have exactly one `### Direct Mode` heading, found \(headings)")
-        let heading = try XCTUnwrap(headings.first)
-        XCTAssertFalse(heading.lowercased().contains("read-only"),
-                       "the heading calls Direct Mode read-only: \(heading)")
+    // spec-example: che-word-mcp-tool-count-docs / Lines that name Direct Mode
+    func testLinesThatNameDirectMode() throws {
+        var texts = [("the server instructions", WordMCPServer.serverInstructions)]
+        for file in ["README.md", "README_zh-TW.md"] {
+            texts.append((file, try String(contentsOf: Self.repoRoot.appendingPathComponent(file), encoding: .utf8)))
+        }
+        for (file, text) in texts {
+            let lines = text.components(separatedBy: "\n").filter { $0.contains("Direct Mode") }
+            XCTAssertFalse(lines.isEmpty, "\(file) has no line that names Direct Mode")
+            for line in lines {
+                XCTAssertFalse(line.lowercased().contains("read-only") || line.contains("唯讀"),
+                               "\(file) calls Direct Mode read-only: \(line)")
+            }
+        }
     }
 
     // MARK: - Requirement: replace_content_control_content replaces rich-text SDT content

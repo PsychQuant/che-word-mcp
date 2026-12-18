@@ -20,16 +20,21 @@ When `content_xml` is rejected, the tool SHALL return an error `disallowed_eleme
 - **WHEN** the tool is invoked with `content_xml` that contains `<w:sdt>`
 - **THEN** the tool returns error code `disallowed_element` naming `w:sdt`
 
+#### Scenario: Replace rejects an XML declaration
+
+- **WHEN** the tool is invoked with `content_xml` that, with leading and trailing whitespace removed, begins with `<?xml`
+- **THEN** the tool returns error code `disallowed_element` naming `<?xml`
+
 ##### Example: XML declaration after leading whitespace
 
 - **GIVEN** a document with one content control
 - **WHEN** the tool is invoked with the id of that control and `content_xml` equal to two spaces followed by `<?xml version="1.0"?><w:p/>`
 - **THEN** the result is an error whose text contains `disallowed_element` and `<?xml`
 
-#### Scenario: The tool description calls the check a whitelist
+#### Scenario: The tool description calls the check a deny list
 
-- **WHEN** the description of `replace_content_control_content` in `allTools` contains `白名單`
-- **THEN** the documentation test fails
+- **WHEN** the description of `replace_content_control_content` in `allTools` is read
+- **THEN** it names the checks `禁止清單` and uses none of the words for an allow list
 
 ##### Example: Description of replace_content_control_content
 

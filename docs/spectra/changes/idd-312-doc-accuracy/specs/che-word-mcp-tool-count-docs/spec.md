@@ -1,12 +1,9 @@
-## REMOVED Requirements
+## RENAMED Requirements
 
-### Requirement: Direct Mode lists match the tools usable with source_path alone
+- FROM: `### Requirement: Direct Mode lists match the tools usable with source_path alone`
+  TO: `### Requirement: Direct Mode lists match the tools using source_path instead of doc_id`
 
-**Reason**: The title, and the title of its first Scenario, read as if the tools could be called with `source_path` as their only argument. The requirement is kept unchanged under a new title.
-
-**Migration**: See the requirement "Direct Mode lists match the tools using source_path instead of doc_id" below. Its text, Scenarios and Examples are the same; only the two titles changed.
-
-## ADDED Requirements
+## MODIFIED Requirements
 
 ### Requirement: Direct Mode lists match the tools using source_path instead of doc_id
 
@@ -56,9 +53,11 @@ A tool is a Direct Mode tool when it is registered by `allTools`, its input sche
 - **WHEN** its Direct Mode table is checked
 - **THEN** the check reports the line `` `list_images` too `` as not ending the table with a blank line
 
+## ADDED Requirements
+
 ### Requirement: Direct Mode is not described as read-only
 
-`export_markdown` and `export_script` are Direct Mode tools and write output files, and some tools that take `source_path` are not Direct Mode tools. In the server instructions (`WordMCPServer.serverInstructions`), the mode table is the first Markdown table after the heading `## Two Modes of Operation`. The row of that table whose first cell is `**Direct Mode**` SHALL name the section `Direct Mode Tools` in its last cell, SHALL NOT contain the text `Tools that take`, and SHALL NOT contain the text `read-only` in any letter case. The heading of `README.md` that begins with `### Direct Mode` SHALL NOT contain the text `read-only` in any letter case.
+`export_markdown` and `export_script` are Direct Mode tools and write output files, and some tools that take `source_path` are not Direct Mode tools. In the server instructions (`WordMCPServer.serverInstructions`), the mode table is the first Markdown table after the heading `## Two Modes of Operation`. The row of that table whose first cell is `**Direct Mode**` SHALL name the section `Direct Mode Tools` in its last cell, and SHALL contain neither the text `Tools that take` nor the text `read-only`, in any letter case. In the server instructions, `README.md` and `README_zh-TW.md`, a line that contains `Direct Mode` SHALL contain neither `read-only`, in any letter case, nor `唯讀`.
 
 #### Scenario: The mode table calls Direct Mode read-only
 
@@ -69,10 +68,15 @@ A tool is a Direct Mode tool when it is registered by `allTools`, its input sche
 
 - **GIVEN** `WordMCPServer.serverInstructions`
 - **WHEN** the row whose first cell is `**Direct Mode**` is read from the first table after `## Two Modes of Operation`
-- **THEN** its last cell contains `Direct Mode Tools`, and the row contains neither `Tools that take` nor `read-only` in any letter case
+- **THEN** its last cell contains `Direct Mode Tools`, and the row, compared in lower case, contains neither `tools that take` nor `read-only`
 
-##### Example: Direct Mode heading of README.md
+#### Scenario: A line calls Direct Mode read-only
 
-- **GIVEN** `README.md`
-- **WHEN** the one heading that begins with `### Direct Mode` is read
-- **THEN** it does not contain `read-only` in any letter case
+- **WHEN** a line of the server instructions, `README.md` or `README_zh-TW.md` contains `Direct Mode` and also `read-only` or `唯讀`
+- **THEN** the documentation test fails and quotes that line
+
+##### Example: Lines that name Direct Mode
+
+- **GIVEN** `WordMCPServer.serverInstructions`, `README.md` and `README_zh-TW.md`
+- **WHEN** every line that contains `Direct Mode` is read
+- **THEN** each of the three texts has at least one such line, and none of them contains `read-only`, compared in lower case, or `唯讀`

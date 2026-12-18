@@ -29,7 +29,7 @@ A Swift-native MCP (Model Context Protocol) server for Microsoft Word document (
 - **Styles + Numbering + Sections foundation (v3.10.0+, [#46](https://github.com/PsychQuant/che-word-mcp/issues/46) [#47](https://github.com/PsychQuant/che-word-mcp/issues/47) [#48](https://github.com/PsychQuant/che-word-mcp/issues/48))**: 19 new tools + 6 extended args — `get_style_inheritance_chain`, `link_styles`, `set_latent_styles`, `add_style_name_alias`, full Numbering CRUD lifecycle (definitions / overrides / list continuity / GC), section vertical alignment / page-number format / break-type / title-page distinction / per-section header references.
 - **Content Controls (SDT) read/write (v3.9.0+, [#44](https://github.com/PsychQuant/che-word-mcp/issues/44))**: 7 new tools covering 12-type discrimination (richText / plainText / picture / date / dropDownList / comboBox / checkBox / bibliography / citation / group / repeatingSection / repeatingSectionItem). Nested SDT trees, deterministic max+1 SDT id allocator, `keep_content` unwrap on delete, XML replacement behind a deny list.
 - **Save Durability Stack (v3.5.3+)**: atomic-rename save ([#36](https://github.com/PsychQuant/che-word-mcp/issues/36)), actor-based concurrency safety ([#39](https://github.com/PsychQuant/che-word-mcp/issues/39)), `keep_bak` opt-in rollback ([#38](https://github.com/PsychQuant/che-word-mcp/issues/38)), `autosave_every` Design B pre-mutation snapshot with explicit `recover_from_autosave` ([#37](https://github.com/PsychQuant/che-word-mcp/issues/37), [#40](https://github.com/PsychQuant/che-word-mcp/issues/40) v3.7.0). Default `autosave_every: 1` (every mutation snapshots prior state). Pass `autosave_every: 0` to opt out.
-- **Dual-Mode Access**: Direct Mode (read-only, one step via `source_path`) and Session Mode (full lifecycle via `doc_id`)
+- **Dual-Mode Access**: Direct Mode (no session: pass `source_path` in place of `doc_id`) and Session Mode (full lifecycle via `doc_id`)
 - **True Byte-preservation Round-trip Fidelity (v3.5.0+)**: `save_document` overlay mode uses `WordDocument.modifiedParts` dirty tracking — untouched typed parts (`document.xml`, `styles.xml`, `fontTable.xml`, `header*.xml`, `footer*.xml`, `comments.xml`, `footnotes.xml`, `endnotes.xml`) and unknown parts (`theme/`, `webSettings.xml`, `people.xml`, `commentsExtended/Extensible/Ids`, `glossary/`, `customXml/`) byte-for-byte preserved. document no-op `save_document` round-trip retains 13 fontTable entries + 6 distinct headers + 4 footers + three-segment PAGE field + `<w15:presenceInfo>` identity.
 - **Theme + Header/Footer CRUD + Watermark read/write (v3.3.0+, write-side [#208](https://github.com/PsychQuant/che-word-mcp/issues/208))**: `word/theme/theme1.xml` editing, header/footer enumeration + deletion, watermark VML detection (`list_watermarks` / `get_watermark` — recognises both the `PowerPlusWaterMarkObject` text fingerprint and Word's own `WordPictureWatermark` image fingerprint, [#209](https://github.com/PsychQuant/che-word-mcp/issues/209)) and real writes (`insert_watermark` / `insert_image_watermark` / `remove_watermark` — VML `<w:pict>` shapes into every header part; image watermarks need a document opened from an existing `.docx`). document Chinese font fix path: `update_theme_fonts({ minor: { ea: "DFKai-SB" } })`.
 - **Comment Threads + People + Notes Update + Web Settings (v3.4.0+)**: 13 tools for collaborative comment metadata, `people.xml` author records (dual identity: GUID + legacy author), in-place endnote/footnote editing (preserves IDs), `webSettings.xml` configuration.
@@ -178,7 +178,7 @@ RUN_FUZZ=1 swift test --filter FuzzExtremeParamsGateTests
 Pass a file path directly. No need to call `open_document` first. Best for quick inspection. The tools read the document from disk; the export tools among them (`export_markdown`, `export_script`) also write an output file.
 
 ```
-# Just pass source_path — one step
+# Pass source_path in place of doc_id — one step (a tool's other required parameters still apply)
 list_images: { "source_path": "/path/to/file.docx" }
 search_text: { "source_path": "/path/to/file.docx", "query": "keyword" }
 get_document_info: { "source_path": "/path/to/file.docx" }
@@ -233,10 +233,10 @@ The agent will automatically use Direct Mode (no need to open/close).
 
 Use `che-word-mcp` for reading and writing Microsoft Word (.docx) files.
 
-**Read-only** (Direct Mode — one step):
+**Read** (Direct Mode — one step):
 - `get_document_text` / `get_paragraphs` — read content
 - `list_images` / `search_text` — inspect elements
-- `export_markdown` — convert to Markdown
+- `export_markdown` — convert to Markdown (writes the output file)
 
 **Edit** (Session Mode — open→edit→save):
 1. `open_document` → get doc_id
@@ -689,7 +689,7 @@ Modify tools (4):
 | Tool | Description |
 |------|-------------|
 | `update_content_control_text` | Replace text content of plainText / richText / date / bibliography / citation SDTs. Preserves `<w:sdtPr>` byte-identical. Returns `unsupported_type` for picture / dropdown / combo / checkbox / group / repeatingSection. |
-| `replace_content_control_content` | Replace full `<w:sdtContent>` XML. The check is a deny list: input that starts with an XML declaration, or contains `<w:sdt`, `<w:body` or `<w:sectPr`, is rejected; nothing else is checked |
+| `replace_content_control_content` | Replace full `<w:sdtContent>` XML. The check is a deny list: input that starts with `<?xml` once surrounding whitespace is removed, or that contains `<w:sdt`, `<w:body` or `<w:sectPr`, is rejected; nothing else is checked |
 | `delete_content_control` | Remove SDT, optionally unwrapping children (`keep_content: true` default) |
 | `update_repeating_section_item` | Replace text of single item by index (`out_of_bounds` for invalid index) |
 
