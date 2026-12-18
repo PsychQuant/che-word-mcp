@@ -14,12 +14,12 @@ Every test below carries the marker `spec-example: che-word-mcp-tool-count-docs 
 - [x] 2.1 `Issue306ToolCountDocsTests.statedTotals` implements the stated-tool-total rule of the requirement and is used for the server instructions, the skill, `CLAUDE.md`, `server.json` and the manifest; the existing tests on those texts still pass
 - [x] 2.2 The tool-section check refuses a line written in a form the section does not allow, counts tool rows (a row counts once), and reports a category heading without the documented count form, a tool row before the first level-3 heading or before the first sub-table label of its category, a first cell that names more than one tool, a sub-table label whose number differs from its rows, a section heading without the documented total form, and category counts that do not add up to the total
 - [x] 2.3 The version-history check reads only the version history section, requires exactly one, requires the link in the form the requirement states, refuses a comment opener or a fenced code block inside the section, and recognises a version in bold, in a code span, in a link, and in a row without a leading pipe
-- [x] 2.4 `checkDirectModeTable` reports more than one line with `tools support Direct Mode` and nothing else, refuses a leading zero, reports a comment or a backtick fence left open before the count line, and names an indented row, an escaped pipe and an HTML comment
+- [x] 2.4 `checkDirectModeTable` reports more than one line with `tools support Direct Mode` and nothing else, refuses a leading zero, reports a fenced code block or an HTML comment left open before the count line, and names an indented row, an escaped pipe and an HTML comment
 
 ## 3. Release pre-flight
 
-- [x] 3.1 `scripts/release.sh` keeps the pre-flight classes in `PREFLIGHT_TESTS='…'` and passes `"$PREFLIGHT_TESTS"` to `--filter`; test 1.6 passes
-- [ ] 3.2 Run the pre-flight line by hand against a detached worktree of the last commit before the archive commit (`git worktree add --detach`, then `swift test --package-path <tree> --filter "$PREFLIGHT_TESTS"` with the value the script assigns), see the five classes run with 0 failures, and remove the worktree
+- [x] 3.1 `scripts/release.sh` keeps the pre-flight classes in `PREFLIGHT_TESTS='…'` and passes `"$PREFLIGHT_TESTS"` to `--filter`; test 1.6 passes, and so do the two tests that run a copy of the script with stand-ins ("Failing pre-flight stops the release before the build", "Passing pre-flight is followed by the build")
+- [ ] 3.2 Run the pre-flight line by hand against a detached worktree of the commit that holds the final checks and script (the commits after it change only this checklist and archive the change): `git worktree add --detach`, then `swift test --package-path <tree> --filter "$PREFLIGHT_TESTS"` with the value the script assigns; see the five classes run with 0 failures, and remove the worktree
 
 ## 4. Notes for maintainers
 

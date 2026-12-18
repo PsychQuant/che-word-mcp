@@ -178,8 +178,9 @@ final class Issue308DirectModeListTests: XCTestCase {
     /// A fenced code block opens at a line that, after at most three spaces, starts with three
     /// or more backticks (and has no other backtick) or three or more tildes; it closes at a
     /// line that, after at most three spaces, has at least as many of the same character and
-    /// nothing else but spaces or tabs. Outside such a block an HTML comment opens at `<!--`
-    /// that is not inside a code span, and closes at the next `-->`.
+    /// nothing else but spaces or tabs. Outside such a block a line is read from left to
+    /// right: a code span runs from a run of backticks to the next run of the same length, and
+    /// an HTML comment runs from a `<!--` outside a code span to the next `-->`.
     static func openConstruct(after lines: ArraySlice<String>) -> OpenConstruct? {
         var fence: (character: Character, length: Int)?
         var inComment = false
@@ -206,18 +207,52 @@ final class Issue308DirectModeListTests: XCTestCase {
                     continue
                 }
             }
-            // A code span: two runs of the same number of backticks with no backtick between.
-            var text = rest.replacingOccurrences(of: "(`+)[^`]*\\1", with: "", options: .regularExpression)
-            while let open = text.range(of: "<!--") {
-                guard let close = text.range(of: "-->", range: open.upperBound..<text.endIndex) else {
-                    inComment = true
-                    break
-                }
-                text = String(text[close.upperBound...])
-            }
+            inComment = leavesCommentOpen(rest)
         }
         if fence != nil { return .fence }
         return inComment ? .comment : nil
+    }
+
+    /// Whether `text`, read from left to right outside a comment, ends inside an HTML comment.
+    private static func leavesCommentOpen(_ text: String) -> Bool {
+        let characters = Array(text)
+        func runLength(at index: Int) -> Int {
+            var length = 0
+            while index + length < characters.count, characters[index + length] == "`" { length += 1 }
+            return length
+        }
+        var index = 0
+        while index < characters.count {
+            if characters[index] == "`" {
+                // A code span closes at the next run of exactly as many backticks; without
+                // one, these backticks are plain text.
+                let length = runLength(at: index)
+                var next = index + length
+                var close: Int?
+                while next < characters.count, close == nil {
+                    if characters[next] == "`" {
+                        let other = runLength(at: next)
+                        if other == length { close = next + other }
+                        next += other
+                    } else {
+                        next += 1
+                    }
+                }
+                index = close ?? (index + length)
+            } else if index + 3 < characters.count, String(characters[index...(index + 3)]) == "<!--" {
+                var next = index + 4
+                var close: Int?
+                while next + 2 < characters.count, close == nil {
+                    if String(characters[next...(next + 2)]) == "-->" { close = next + 3 }
+                    next += 1
+                }
+                guard let end = close else { return true }
+                index = end
+            } else {
+                index += 1
+            }
+        }
+        return false
     }
 
     /// The cells of a Markdown table row `| a | b |`, trimmed; nil when the row does not start
@@ -312,6 +347,27 @@ final class Issue308DirectModeListTests: XCTestCase {
         let readme = (["A comment starts with `<!--` in HTML.", ""] + Self.directModeHead
                       + ["| Read content | `get_text` |"]).joined(separator: "\n")
         XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems, [])
+    }
+
+    /// A comment that closes at the very end of its line is closed; one that stops short is open.
+    func testOpenConstructReadsACommentThatEndsItsLine() {
+        XCTAssertNil(Self.openConstruct(after: ["<!-- note -->"][...]))
+        XCTAssertEqual(Self.openConstruct(after: ["<!-- note --"][...]), .comment)
+        XCTAssertNil(Self.openConstruct(after: ["<!--", "note", "-->"][...]))
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Comment closed next to backticks
+    func testReadmeCheckClosesACommentAtItsCloserEvenNextToBackticks() {
+        let readme = (["<!-- a `-->` b", ""] + Self.directModeHead + ["| Read content | `get_text` |"])
+            .joined(separator: "\n")
+        XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems, [])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Backtick runs of different lengths
+    func testReadmeCheckDoesNotPairBacktickRunsOfDifferentLengths() {
+        let readme = (["x `` <!-- ` z", ""] + Self.directModeHead + ["| Read content | `get_text` |"])
+            .joined(separator: "\n")
+        XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems, ["the count line stands inside an HTML comment"])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Count written with a leading zero
