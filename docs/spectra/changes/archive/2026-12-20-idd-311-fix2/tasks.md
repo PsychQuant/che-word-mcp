@@ -16,5 +16,5 @@ Each test carries the marker `spec-example: che-word-mcp-tool-count-docs / <Exam
 ## 3. Evidence
 
 - [x] 3.1 Each rule of group 2 taken out of the check in turn makes a marked test fail
-- [ ] 3.2 `swift test --resolver-fingerprint-checking warn`: every test passes
-- [ ] 3.3 The pre-flight line of `scripts/release.sh` run by hand on a detached worktree of the commit that holds the final checks: the five classes run with 0 failures
+- [x] 3.2 `swift test --resolver-fingerprint-checking warn`: every test passes
+- [x] 3.3 The pre-flight line of `scripts/release.sh` run by hand on a detached worktree of the commit that holds the final checks: the five classes run with 0 failures
