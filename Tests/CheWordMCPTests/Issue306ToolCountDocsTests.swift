@@ -199,6 +199,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                 // line there is refused too, so that this check need not know what ends a table.
                 if tableLine >= 2, !isAnyHeading, !line.trimmingCharacters(in: spaceAndTab).isEmpty {
                     irregular.append("the line `\(line)` stands directly under a table: a table is followed by a blank line or a heading")
+                    endTable()
+                    continue  // refused: not read as a label either
                 }
                 endTable()
                 if isHeading(line, level: 3) {
@@ -402,7 +404,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         if irregularity(of: section.heading) != nil {
             // The heading is refused as a whole: the total in it is compared with nothing.
         } else if let total = statedTotal(in: section.heading, forms: forms) {
-            if sum != total {
+            // `Int.max` stands for every number it cannot hold, so two of them do not agree.
+            if sum != total || total == Int.max {
                 problems.append("the category counts add up to \(shown(sum)), the section heading \(section.heading) states \(shown(total))")
             }
             if let registered, total != registered {
@@ -693,6 +696,31 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             ["the section heading ## Available Tools (1 Total) states 1, the server registers 2"])
     }
 
+    // spec-example: che-word-mcp-tool-count-docs / Label directly under a tool table
+    func testCountCheckDoesNotReadALineUnderATableAsALabel() throws {
+        let label = "Core (1):"
+        let markdown = ["## Available Tools (2 Total)", "### Forms (2 tools)", "| Tool | Description |", "|---|---|",
+                        "| `apply_form` | Tidy a form |", label, "", "| Tool | Description |", "|---|---|",
+                        "| `classify_form` | Read a form |"].joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        XCTAssertEqual(
+            Self.countProblems(of: section, forms: .english, registered: 2),
+            ["the line `\(label)` stands directly under a table: a table is followed by a blank line or a heading"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Total and counts too large to hold
+    func testCountCheckDoesNotTakeTwoNumbersTooLargeToHoldForEqual() throws {
+        let heading = "## Available Tools (9223372036854775809 Total)"
+        let category = "### Forms (9223372036854775808 tools)"
+        let markdown = [heading, category, "| Tool | Description |", "|---|---|", "| `apply_form` | Tidy a form |"]
+            .joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        XCTAssertEqual(
+            Self.countProblems(of: section, forms: .english, registered: nil),
+            ["\(category) states a number no count reaches but has 1 tool row(s)",
+             "the category counts add up to a number no count reaches, the section heading \(heading) states a number no count reaches"])
+    }
+
     // spec-example: che-word-mcp-tool-count-docs / Label with a number too large to hold
     func testCountCheckReportsALabelWithANumberTooLargeToHold() throws {
         let label = "Core (99999999999999999999):"
@@ -908,16 +936,19 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     // spec-example: che-word-mcp-tool-count-docs / Lines the tool section does not allow
     func testCountCheckRefusesLinesTheToolSectionDoesNotAllow() throws {
         let fence = String(repeating: "`", count: 3)
-        for line in ["`classify_form` | Read a form", "| `classify_form` | Read a form",
-                     "| `classify_form` | Read a form \\|",
-                     "  | `classify_form` | Read a form |", " ### More",
-                     "<!-- note -->", fence, "~~~"] {
+        let pipe = "contains `|` but is not written between a leading and a trailing `|`"
+        for (line, name, reason) in [
+            ("`classify_form` | Read a form", "line", pipe), ("| `classify_form` | Read a form", "line", pipe),
+            ("| `classify_form` | Read a form \\|", "line", pipe),
+            ("  | `classify_form` | Read a form |", "line", pipe), (" ### More", "heading", "is indented"),
+            ("<!-- note -->", "line", "contains an HTML comment opener"),
+            (fence, "line", "starts a fenced code block"), ("~~~", "line", "starts a fenced code block"),
+        ] {
             let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |",
                             "|---|---|", "| `apply_form` | Tidy a form |", line].joined(separator: "\n")
             let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-            let problems = Self.countProblems(of: section, forms: .english, registered: nil)
-            XCTAssertEqual(problems.count, 1, "the line `\(line)` must be the one problem; the check reported \(problems)")
-            XCTAssertTrue(problems.first?.contains("`\(line)`") ?? false, "the problem must name the line `\(line)`: \(problems)")
+            XCTAssertEqual(
+                Self.countProblems(of: section, forms: .english, registered: nil), ["the \(name) `\(line)` \(reason)"])
             XCTAssertEqual(section.allTools, ["apply_form"], "a refused line is not read as a tool row")
         }
     }

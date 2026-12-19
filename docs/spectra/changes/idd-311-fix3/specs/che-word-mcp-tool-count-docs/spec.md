@@ -267,6 +267,18 @@ Under a category heading that has tool rows, a line that is neither a table row 
 - **WHEN** its counts are checked
 - **THEN** the check reports exactly one problem: the section heading states 1 and the server registers 2
 
+##### Example: Total and counts too large to hold
+
+- **GIVEN** a tool section whose lines are `## Available Tools (9223372036854775809 Total)`, `### Forms (9223372036854775808 tools)`, `| Tool | Description |`, `|---|---|` and ``| `apply_form` | Tidy a form |``, checked with the `README.md` forms
+- **WHEN** its counts are checked
+- **THEN** the check reports exactly two problems: the category heading does not state its one tool row, and the counts do not add up to the total
+
+##### Example: Label directly under a tool table
+
+- **GIVEN** a tool section whose lines are `## Available Tools (2 Total)`, `### Forms (2 tools)`, `| Tool | Description |`, `|---|---|`, ``| `apply_form` | Tidy a form |``, with no blank line between `Core (1):`, then a blank line, `| Tool | Description |`, `|---|---|` and ``| `classify_form` | Read a form |``, checked with the `README.md` forms against a server that registers two tools
+- **WHEN** its counts are checked
+- **THEN** the check reports exactly one problem: `Core (1):` stands directly under a table; it is not read as a label
+
 ##### Example: Label with a number too large to hold
 
 - **GIVEN** a tool section whose lines are `## Available Tools (1 Total)`, `### Forms (1 tools)`, `Core (99999999999999999999):`, `| Tool | Description |`, `|---|---|` and ``| `apply_form` | Tidy a form |``, checked with the `README.md` forms
