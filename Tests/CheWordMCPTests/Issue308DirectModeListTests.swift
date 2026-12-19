@@ -1,6 +1,9 @@
 import XCTest
 @testable import CheWordMCP
 
+/// The blanks GFM knows inside a line: a line of other spaces (U+00A0) is not a blank line.
+private let spaceAndTab = CharacterSet(charactersIn: " \t")
+
 /// che-word-mcp#308 — the Direct Mode lists in the server instructions and in `README.md`
 /// were written by hand and named 19 tools each (different ones), while 36 registered tools
 /// take `source_path` without requiring `doc_id` (33 of them are Direct Mode tools; the
@@ -127,7 +130,7 @@ final class Issue308DirectModeListTests: XCTestCase {
         // The table directly under the count line: skip blank lines, then take the rows. A row
         // may be indented by up to three spaces, as GFM allows; four or more make the line
         // code, which is not a row (#311).
-        let rest = lines[(countLine + 1)...].drop { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let rest = lines[(countLine + 1)...].drop { $0.trimmingCharacters(in: spaceAndTab).isEmpty }
         let table = Array(rest.prefix { line in
             let indent = line.prefix { $0 == " " }.count
             return indent <= 3 && line.dropFirst(indent).hasPrefix("|")
@@ -135,7 +138,7 @@ final class Issue308DirectModeListTests: XCTestCase {
         // The table ends at a blank line or the end of the file: GFM reads a non-blank line
         // directly under the last row as another row, which this check would not see (#308 round 3).
         if !table.isEmpty, let after = rest.dropFirst(table.count).first,
-           !after.trimmingCharacters(in: .whitespaces).isEmpty {
+           !after.trimmingCharacters(in: spaceAndTab).isEmpty {
             problems.append("the line `\(after)` directly under the Direct Mode table must be a blank line")
         }
         // It must render as the two-column table the requirement states: a header row
@@ -259,7 +262,7 @@ final class Issue308DirectModeListTests: XCTestCase {
     /// The cells of a Markdown table row `| a | b |`, trimmed; nil when the row does not start
     /// and end with `|`.
     private static func cells(of row: String) -> [String]? {
-        let trimmed = row.trimmingCharacters(in: .whitespaces)
+        let trimmed = row.trimmingCharacters(in: spaceAndTab)
         guard trimmed.count >= 2, trimmed.hasPrefix("|"), trimmed.hasSuffix("|"), !trimmed.hasSuffix("\\|") else {
             return nil
         }
@@ -269,7 +272,7 @@ final class Issue308DirectModeListTests: XCTestCase {
         var escaped = false
         for character in trimmed.dropFirst() {
             if character == "|", !escaped {
-                cells.append(cell.trimmingCharacters(in: .whitespaces))
+                cells.append(cell.trimmingCharacters(in: spaceAndTab))
                 cell = ""
             } else {
                 cell.append(character)
@@ -296,6 +299,14 @@ final class Issue308DirectModeListTests: XCTestCase {
         let problems = Self.checkDirectModeTable(in: readme).problems
         XCTAssertTrue(problems.contains { $0.contains("`| --- |`") && $0.contains("two cells") },
                       "the check must report the row `| --- |` as not having two cells; it reported \(problems)")
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / No-break space directly under the table
+    func testReadmeCheckReportsANoBreakSpaceDirectlyUnderTheTable() {
+        let readme = (Self.directModeHead + ["| Read content | `get_text` |", "\u{00A0}", "More text."])
+            .joined(separator: "\n")
+        XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems,
+                       ["the line `\u{00A0}` directly under the Direct Mode table must be a blank line"])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Text directly under the table

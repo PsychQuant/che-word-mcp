@@ -6,9 +6,11 @@ The second verify round of issue #311 found one place where the documentation ch
 
 - A heading may have any number of spaces or tabs after its `#` characters, for the heading that starts the tool section too.
 - A version row is recognised after `[`, emphasis marks, backticks and backslashes are removed, so brackets in or after the link text no longer matter.
+- The link to `CHANGELOG.md` has one form, `[CHANGELOG.md](CHANGELOG.md)` in a line that begins with a letter, so that no other text can pass for it.
+- A blank line is an empty line or one of spaces and tabs, as GFM has it; the heading of the tool section follows the rules for its lines.
 - A count line ends at its last character; a line separator after it is reported.
 - A label that lost its colon is recognised with a decimal number and with brackets of its own.
-- A refused header row gives one problem, not a second one about its separator row.
+- A refused header row gives one problem, not a second one about its separator row; no row is read from a table whose header row names a tool.
 - A stated tool total may name `個` before `MCP`.
 - The rule for the line directly under a table keeps its effect and states its reason correctly.
 
