@@ -333,9 +333,10 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         return Int(ns.substring(with: match.range(at: 1))) ?? Int.max
     }
 
-    /// A stated number for a message; one too large to hold can be read in the line the message quotes.
+    /// A stated number for a message. `Int.max` also stands for every larger number, so it is not
+    /// printed: the number as written is in the line the message quotes.
     private static func shown(_ number: Int) -> String {
-        number == Int.max ? "a number too large to hold" : String(number)
+        number == Int.max ? "a number no count reaches" : String(number)
     }
 
     /// The total a section heading states in the form of `forms`, or nil.
@@ -359,8 +360,9 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     /// What is wrong with the form and the counts of a tool section; an empty list means every
     /// line is in an allowed form, every category heading and sub-table label states its row
     /// count, the counts add up to the total, and the total is `registered`, the number of tools
-    /// the server registers, where it is given.
-    static func countProblems(of section: ToolSection, forms: CountForms, registered: Int? = nil) -> [String] {
+    /// the server registers. Nil stands for a section checked without a server; every caller has to
+    /// say which, so that the check of a README cannot leave the number out.
+    static func countProblems(of section: ToolSection, forms: CountForms, registered: Int?) -> [String] {
         var problems = section.irregularLines
         if section.leadingRows > 0 {
             problems.append("\(section.leadingRows) tool row(s) come before the first level-3 heading of the tool section")
@@ -541,7 +543,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         let markdown = ["## Available Tools (1 Total)", "### Forms (1 tool)", "| Tool | Description |",
                         "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-        let problems = Self.countProblems(of: section, forms: .english)
+        let problems = Self.countProblems(of: section, forms: .english, registered: nil)
         XCTAssertTrue(
             problems.contains { $0.contains("`### Forms (1 tool)`") && $0.contains("no count in the form `(N tools`") },
             "the check must report the heading as stating no count in the form `(N tools`; it reported \(problems)")
@@ -553,7 +555,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             let markdown = ["## Available Tools (1 Total)", heading, "| Tool | Description |",
                             "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
             let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-            let problems = Self.countProblems(of: section, forms: .english)
+            let problems = Self.countProblems(of: section, forms: .english, registered: nil)
             XCTAssertTrue(
                 problems.contains("the heading `\(heading)` states no count in the form `(N tools`"),
                 "the check must report the heading `\(heading)`; it reported \(problems)")
@@ -566,7 +568,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                         "| `insert_table` | 插入表格 |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## 可用工具")
         XCTAssertTrue(
-            Self.countProblems(of: section, forms: .chinese)
+            Self.countProblems(of: section, forms: .chinese, registered: nil)
                 .contains("the heading `### 表格（1 個）` states no count in the form `(N 個`"))
     }
 
@@ -577,7 +579,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                         "| `classify_form` | Read a form |"].joined(separator: "\n")
         // The same argument the checks of the two READMEs pass.
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-        XCTAssertEqual(Self.countProblems(of: section, forms: .english), [])
+        XCTAssertEqual(Self.countProblems(of: section, forms: .english, registered: nil), [])
         XCTAssertEqual(section.allTools, ["apply_form"], "the section ends at the next level-2 heading")
     }
 
@@ -587,7 +589,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             let markdown = ["##\(gap)Available Tools (1 Total)", "###\(gap)Forms (1 tools)", "| Tool | Description |",
                             "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
             let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-            XCTAssertEqual(Self.countProblems(of: section, forms: .english), [])
+            XCTAssertEqual(Self.countProblems(of: section, forms: .english, registered: nil), [])
             XCTAssertEqual(section.allTools, ["apply_form"])
         }
     }
@@ -599,7 +601,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             .joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
         XCTAssertTrue(
-            Self.countProblems(of: section, forms: .english).contains("### Legacy (5 tools) states 5 but has 0 tool row(s)"))
+            Self.countProblems(of: section, forms: .english, registered: nil).contains("### Legacy (5 tools) states 5 but has 0 tool row(s)"))
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Label-like line under a heading without tool rows
@@ -608,7 +610,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                         "| `apply_form` | Tidy a form |", "### Notes", "Remember (2):", "**Also (3):**"]
             .joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-        XCTAssertEqual(Self.countProblems(of: section, forms: .english), [])
+        XCTAssertEqual(Self.countProblems(of: section, forms: .english, registered: nil), [])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Label-like lines that are not labels
@@ -619,7 +621,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                             "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
             let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
             XCTAssertEqual(
-                Self.countProblems(of: section, forms: .english),
+                Self.countProblems(of: section, forms: .english, registered: nil),
                 ["the line `\(line)` looks like a sub-table label but is not written as one: `(N)`, `(N, …)` or `(N，…)` and a closing `:` or `：`"])
         }
     }
@@ -631,7 +633,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                         "| `apply_form` | Tidy a form |", row].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
         XCTAssertEqual(
-            Self.countProblems(of: section, forms: .english), ["the row `\(row)` names no tool in its first cell"])
+            Self.countProblems(of: section, forms: .english, registered: nil), ["the row `\(row)` names no tool in its first cell"])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Table of one line
@@ -642,7 +644,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                 .joined(separator: "\n")
             let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
             XCTAssertEqual(
-                Self.countProblems(of: section, forms: .english),
+                Self.countProblems(of: section, forms: .english, registered: nil),
                 ["the row `| Tool | Description |` is a table of one line: a table has a header row and a separator row"])
         }
     }
@@ -653,7 +655,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |", "|---|---|",
                         refused, "| `apply_form` | Tidy a form |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-        let problems = Self.countProblems(of: section, forms: .english)
+        let problems = Self.countProblems(of: section, forms: .english, registered: nil)
         XCTAssertEqual(problems.count, 1, "only the refused row is a problem; the check reported \(problems)")
         XCTAssertTrue(problems.first?.contains("`\(refused)`") ?? false, "\(problems)")
         XCTAssertEqual(section.allTools, ["apply_form"], "the row after the refused one is still a row of the table")
@@ -665,7 +667,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |", refused,
                         "| `apply_form` | Tidy a form |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-        let problems = Self.countProblems(of: section, forms: .english)
+        let problems = Self.countProblems(of: section, forms: .english, registered: nil)
         XCTAssertTrue(problems.contains { $0.contains("`\(refused)`") }, "the refused row must be reported: \(problems)")
         XCTAssertEqual(section.allTools, [], "a table whose second row is refused has no rows to read")
     }
@@ -698,8 +700,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                         "| `apply_form` | Tidy a form |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
         XCTAssertEqual(
-            Self.countProblems(of: section, forms: .english),
-            ["the label `\(label)` states a number too large to hold with 1 tool row(s) under it"])
+            Self.countProblems(of: section, forms: .english, registered: nil),
+            ["the label `\(label)` states a number no count reaches with 1 tool row(s) under it"])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Header row that names a tool
@@ -709,7 +711,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                         "| `get_text` | Read text |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
         XCTAssertEqual(
-            Self.countProblems(of: section, forms: .english),
+            Self.countProblems(of: section, forms: .english, registered: nil),
             ["the row `\(header)` names a tool and is the first row of its table: a tool row stands under a header row and a separator row"])
         XCTAssertEqual(section.allTools, [])
     }
@@ -722,7 +724,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                             + [refused, "|---|---|", "| `apply_form` | Tidy a form |"]).joined(separator: "\n")
             let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
             XCTAssertEqual(
-                Self.countProblems(of: section, forms: .english),
+                Self.countProblems(of: section, forms: .english, registered: nil),
                 ["the line `\(refused)` contains `|` but is not written between a leading and a trailing `|`"])
             XCTAssertEqual(section.allTools, [])
         }
@@ -735,7 +737,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                             "| `apply_form` | Tidy a form |", line].joined(separator: "\n")
             let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
             XCTAssertEqual(
-                Self.countProblems(of: section, forms: .english),
+                Self.countProblems(of: section, forms: .english, registered: nil),
                 ["the line `\(line)` stands directly under a table: a table is followed by a blank line or a heading"])
         }
     }
@@ -746,7 +748,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |",
                         "|---|---|", "", row].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-        let problems = Self.countProblems(of: section, forms: .english)
+        let problems = Self.countProblems(of: section, forms: .english, registered: nil)
         XCTAssertTrue(
             problems.contains { $0.contains("`\(row)`") && $0.contains("first row of its table") },
             "the check must report the row as the first row of its table; it reported \(problems)")
@@ -759,7 +761,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |",
                         second, "| `classify_form` | Read a form |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-        let problems = Self.countProblems(of: section, forms: .english)
+        let problems = Self.countProblems(of: section, forms: .english, registered: nil)
         XCTAssertTrue(
             problems.contains("the row `\(second)` is the second row of its table and is not a separator row with as many cells as its header row"),
             "the check must report the second row; it reported \(problems)")
@@ -771,7 +773,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |",
                         "|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-        let problems = Self.countProblems(of: section, forms: .english)
+        let problems = Self.countProblems(of: section, forms: .english, registered: nil)
         XCTAssertTrue(
             problems.contains("the row `|---|` is the second row of its table and is not a separator row with as many cells as its header row"),
             "the check must report the separator row; it reported \(problems)")
@@ -784,7 +786,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                         "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
         XCTAssertEqual(
-            Self.countProblems(of: section, forms: .english),
+            Self.countProblems(of: section, forms: .english, registered: nil),
             ["### Forms (2 tools) states 2 but has 1 tool row(s)"])
     }
 
@@ -794,7 +796,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                         "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
         XCTAssertEqual(
-            Self.countProblems(of: section, forms: .english),
+            Self.countProblems(of: section, forms: .english, registered: nil),
             ["the tool section stands inside a fenced code block opened above its heading"])
     }
 
@@ -804,7 +806,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                         "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
         XCTAssertEqual(
-            Self.countProblems(of: section, forms: .english),
+            Self.countProblems(of: section, forms: .english, registered: nil),
             ["the tool section stands inside an HTML comment opened above its heading"])
     }
 
@@ -813,7 +815,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         let markdown = ["## Available Tools (1 Total)", "### Tables (1 tools)", "Core (2):", "| Tool | Description |",
                         "|---|---|", "| `insert_table` | Insert a table |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-        let problems = Self.countProblems(of: section, forms: .english)
+        let problems = Self.countProblems(of: section, forms: .english, registered: nil)
         XCTAssertEqual(
             problems, ["the label `Core (2):` states 2 with 1 tool row(s) under it"],
             "the check must report the label, and only the label")
@@ -825,7 +827,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                         "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
         XCTAssertEqual(
-            Self.countProblems(of: section, forms: .english),
+            Self.countProblems(of: section, forms: .english, registered: nil),
             ["the category counts add up to 1, the section heading ## Available Tools (3 Total) states 3"])
     }
 
@@ -834,7 +836,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         let markdown = ["## Available Tools (1 Total)", "| Tool | Description |", "|---|---|",
                         "| `apply_form` | Tidy a form |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-        let problems = Self.countProblems(of: section, forms: .english)
+        let problems = Self.countProblems(of: section, forms: .english, registered: nil)
         XCTAssertTrue(
             problems.contains("1 tool row(s) come before the first level-3 heading of the tool section"),
             "the check must report the tool row before the first category heading; it reported \(problems)")
@@ -847,7 +849,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                         "| `get_tables` | Read tables |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
         XCTAssertEqual(
-            Self.countProblems(of: section, forms: .english),
+            Self.countProblems(of: section, forms: .english, registered: nil),
             ["1 tool row(s) of `### Tables (2 tools)` come before its first sub-table label"])
     }
 
@@ -858,7 +860,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                         "|---|---|", row].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
         XCTAssertEqual(
-            Self.countProblems(of: section, forms: .english),
+            Self.countProblems(of: section, forms: .english, registered: nil),
             ["the row `\(row)` names more than one tool in its first cell"])
     }
 
@@ -869,7 +871,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                         row, "| `get_text` | Read text (plain\\|formatted) |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
         XCTAssertEqual(
-            Self.countProblems(of: section, forms: .english),
+            Self.countProblems(of: section, forms: .english, registered: nil),
             ["the row `\(row)` names more than one tool in its first cell"])
     }
 
@@ -879,7 +881,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                         "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
         XCTAssertEqual(
-            Self.countProblems(of: section, forms: .english),
+            Self.countProblems(of: section, forms: .english, registered: nil),
             ["the section heading `## Available Tools (1 widgets)` states no total in the form `(N Total)`"])
     }
 
@@ -889,7 +891,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                         "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
         XCTAssertEqual(
-            Self.countProblems(of: section, forms: .english),
+            Self.countProblems(of: section, forms: .english, registered: nil),
             ["the label `#tag (2):` states 2 with 1 tool row(s) under it"])
     }
 
@@ -899,7 +901,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                         "|------|------|", "| `insert_table` | 插入表格 |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## 可用工具")
         XCTAssertEqual(
-            Self.countProblems(of: section, forms: .chinese),
+            Self.countProblems(of: section, forms: .chinese, registered: nil),
             ["the label `基本 (2)：` states 2 with 1 tool row(s) under it"])
     }
 
@@ -913,7 +915,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |",
                             "|---|---|", "| `apply_form` | Tidy a form |", line].joined(separator: "\n")
             let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-            let problems = Self.countProblems(of: section, forms: .english)
+            let problems = Self.countProblems(of: section, forms: .english, registered: nil)
             XCTAssertEqual(problems.count, 1, "the line `\(line)` must be the one problem; the check reported \(problems)")
             XCTAssertTrue(problems.first?.contains("`\(line)`") ?? false, "the problem must name the line `\(line)`: \(problems)")
             XCTAssertEqual(section.allTools, ["apply_form"], "a refused line is not read as a tool row")
@@ -927,7 +929,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             ("README_zh-TW.md", "## 可用工具", CountForms.chinese),
         ] {
             let section = try toolSection(of: read(file), sectionPrefix: prefix)
-            XCTAssertEqual(Self.countProblems(of: section, forms: forms), [], "\(file): the counts of the tool section")
+            XCTAssertEqual(Self.countProblems(of: section, forms: forms, registered: nil), [], "\(file): the counts of the tool section")
         }
     }
 
@@ -1168,6 +1170,16 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             ["the line `\(line)` of the section `## Version History` starts with `<`"])
     }
 
+    // spec-example: che-word-mcp-tool-count-docs / Fence line that holds a comment opener
+    func testVersionCheckReportsAFenceLineThatHoldsACommentOpener() {
+        let line = "~~~ <!-- note -->"
+        let markdown = ["## Version History", "", "See [CHANGELOG.md](CHANGELOG.md).", "", line].joined(separator: "\n")
+        XCTAssertEqual(
+            Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
+            ["the line `\(line)` of the section `## Version History` contains an HTML comment opener",
+             "the line `\(line)` of the section `## Version History` is a fence of a code block"])
+    }
+
     // spec-example: che-word-mcp-tool-count-docs / Heading with four leading spaces does not end the section
     func testVersionCheckDoesNotStopAtAHeadingWithFourLeadingSpaces() {
         let markdown = ["## Version History", "", "See [CHANGELOG.md](CHANGELOG.md).", "", "    ## Compatibility", "",
@@ -1188,7 +1200,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |", "|---|---|",
                         "| `apply_form` | Tidy a form |", ""].joined(separator: "\r\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-        XCTAssertEqual(Self.countProblems(of: section, forms: .english), [])
+        XCTAssertEqual(Self.countProblems(of: section, forms: .english, registered: nil), [])
         XCTAssertEqual(section.allTools, ["apply_form"])
     }
 

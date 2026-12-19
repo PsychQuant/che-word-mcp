@@ -2,11 +2,11 @@
 
 Each test carries the marker `spec-example: che-word-mcp-tool-count-docs / <Example title>`. The tests were written together with the rules; the mutation run of task 3.1 is the evidence that they can fail.
 
-- [ ] 1.1 `Issue306ToolCountDocsTests`: tests for "Total that differs from the registered tools", "Label with a number too large to hold", "CHANGELOG link with text directly above or below it", "CHANGELOG link after a comment that stays open", "CHANGELOG link with a comment after it", "Indented line that starts with a less-than sign" and "Heading with four leading spaces does not end the section"; "Total inside a comment in the section heading" also gives the number of registered tools, and "Text that is not the link" covers a full-width comma
+- [ ] 1.1 `Issue306ToolCountDocsTests`: tests for "Total that differs from the registered tools", "Label with a number too large to hold", "CHANGELOG link with text directly above or below it", "CHANGELOG link after a comment that stays open", "CHANGELOG link with a comment after it", "Indented line that starts with a less-than sign", "Fence line that holds a comment opener" and "Heading with four leading spaces does not end the section"; "Total inside a comment in the section heading" also gives the number of registered tools, and "Text that is not the link" covers a full-width comma
 
 ## 2. Checks and notes
 
-- [ ] 2.1 The comparison with the registered tools moves into the count check, behind the rule that refuses the heading
+- [ ] 2.1 The comparison with the registered tools moves into the count check, behind the rule that refuses the heading; every caller has to give the number or say there is none
 - [ ] 2.2 The link check drops the condition on comments in its own line; the messages for a `<` line and for a number too large to hold say what was read
 - [ ] 2.3 `CLAUDE.md` item 3 and `CHANGELOG.md` describe the rules as they now are
 
