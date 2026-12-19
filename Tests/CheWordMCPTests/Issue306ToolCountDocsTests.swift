@@ -333,6 +333,11 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         return Int(ns.substring(with: match.range(at: 1))) ?? Int.max
     }
 
+    /// A stated number for a message; one too large to hold can be read in the line the message quotes.
+    private static func shown(_ number: Int) -> String {
+        number == Int.max ? "a number too large to hold" : String(number)
+    }
+
     /// The total a section heading states in the form of `forms`, or nil.
     static func statedTotal(in heading: String, forms: CountForms) -> Int? {
         firstNumber(matching: forms.totalPattern, in: heading)
@@ -353,8 +358,9 @@ final class Issue306ToolCountDocsTests: XCTestCase {
 
     /// What is wrong with the form and the counts of a tool section; an empty list means every
     /// line is in an allowed form, every category heading and sub-table label states its row
-    /// count, and the counts add up to the total.
-    static func countProblems(of section: ToolSection, forms: CountForms) -> [String] {
+    /// count, the counts add up to the total, and the total is `registered`, the number of tools
+    /// the server registers, where it is given.
+    static func countProblems(of section: ToolSection, forms: CountForms, registered: Int? = nil) -> [String] {
         var problems = section.irregularLines
         if section.leadingRows > 0 {
             problems.append("\(section.leadingRows) tool row(s) come before the first level-3 heading of the tool section")
@@ -371,7 +377,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                 let added = sum.addingReportingOverflow(stated)
                 sum = added.overflow ? Int.max : added.partialValue
                 if stated != category.rows {
-                    problems.append("\(category.heading) states \(stated) but has \(category.rows) tool row(s)")
+                    problems.append("\(category.heading) states \(shown(stated)) but has \(category.rows) tool row(s)")
                 }
             } else {
                 problems.append("the heading `\(category.heading)` states no count in the form `\(forms.categoryForm)`")
@@ -389,13 +395,16 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             }
         }
         for label in withRows.flatMap(\.labels) where label.stated != label.rows {
-            problems.append("the label `\(label.line)` states \(label.stated) with \(label.rows) tool row(s) under it")
+            problems.append("the label `\(label.line)` states \(shown(label.stated)) with \(label.rows) tool row(s) under it")
         }
         if irregularity(of: section.heading) != nil {
-            // The heading is refused as a whole: the total in it is not compared.
+            // The heading is refused as a whole: the total in it is compared with nothing.
         } else if let total = statedTotal(in: section.heading, forms: forms) {
             if sum != total {
-                problems.append("the category counts add up to \(sum), the section heading \(section.heading) states \(total)")
+                problems.append("the category counts add up to \(shown(sum)), the section heading \(section.heading) states \(shown(total))")
+            }
+            if let registered, total != registered {
+                problems.append("the section heading \(section.heading) states \(shown(total)), the server registers \(registered)")
             }
         } else {
             problems.append("the section heading `\(section.heading)` states no total in the form `\(forms.totalForm)`")
@@ -430,13 +439,13 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             if body.hasPrefix("```") || body.hasPrefix("~~~") {
                 problems.append("the line `\(line)` of the section `\(heading)` is a fence of a code block")
             }
-            // Markdown inside an HTML block is not read as Markdown: a link there is no link.
+            // Such a line can open an HTML block, and Markdown inside one is not read as Markdown.
             if body.hasPrefix("<"), !line.contains("<!--") {
-                problems.append("the line `\(line)` of the section `\(heading)` starts with `<`: an HTML block")
+                problems.append("the line `\(line)` of the section `\(heading)` starts with `<`")
             }
         }
         // The link in the one form the requirement allows: the line begins with a letter, and only
-        // letters, spaces, commas and periods stand before the link. Such a line is ordinary
+        // letters, spaces, ASCII commas and periods stand before the link. Such a line is ordinary
         // text: not a quote, a list item, code, an image or the title of another link. It is a
         // paragraph of its own, so that nothing opened on the line before it can enclose it.
         func isBlank(_ index: Int) -> Bool {
@@ -444,7 +453,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         }
         let linked = section.indices.contains { index in
             let line = section[index]
-            return isBlank(index - 1) && isBlank(index + 1) && !line.contains("<!--")
+            return isBlank(index - 1) && isBlank(index + 1)
                 && Issue308DirectModeListTests.openConstruct(after: section[..<index]) == nil
                 && line.range(of: "^\\p{L}[\\p{L} ,.]*\\[CHANGELOG\\.md\\]\\(CHANGELOG\\.md\\)", options: .regularExpression) != nil
         }
@@ -491,9 +500,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         _ section: ToolSection, forms: CountForms, registered: [String], file: String
     ) {
         XCTAssertEqual(
-            Self.statedTotal(in: section.heading, forms: forms), registered.count,
-            "\(file): the section heading \(section.heading) does not state \(registered.count)")
-        XCTAssertEqual(Self.countProblems(of: section, forms: forms), [], "\(file): the counts of the tool section")
+            Self.countProblems(of: section, forms: forms, registered: registered.count), [],
+            "\(file): the counts of the tool section")
     }
 
     // MARK: - Requirement: README tool tables list every registered tool once
@@ -669,7 +677,29 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                         "| `apply_form` | Tidy a form |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
         XCTAssertEqual(
-            Self.countProblems(of: section, forms: .english), ["the line `\(heading)` contains an HTML comment opener"])
+            Self.countProblems(of: section, forms: .english, registered: 1),
+            ["the line `\(heading)` contains an HTML comment opener"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Total that differs from the registered tools
+    func testCountCheckReportsATotalThatDiffersFromTheRegisteredTools() throws {
+        let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |", "|---|---|",
+                        "| `apply_form` | Tidy a form |"].joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        XCTAssertEqual(
+            Self.countProblems(of: section, forms: .english, registered: 2),
+            ["the section heading ## Available Tools (1 Total) states 1, the server registers 2"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Label with a number too large to hold
+    func testCountCheckReportsALabelWithANumberTooLargeToHold() throws {
+        let label = "Core (99999999999999999999):"
+        let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", label, "| Tool | Description |", "|---|---|",
+                        "| `apply_form` | Tidy a form |"].joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        XCTAssertEqual(
+            Self.countProblems(of: section, forms: .english),
+            ["the label `\(label)` states a number too large to hold with 1 tool row(s) under it"])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Header row that names a tool
@@ -1073,7 +1103,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         for line in ["`[CHANGELOG.md](CHANGELOG.md)`", "![CHANGELOG.md](CHANGELOG.md)",
                      "    [CHANGELOG.md](CHANGELOG.md)", "See \\[CHANGELOG.md](CHANGELOG.md).",
                      ">     [CHANGELOG.md](CHANGELOG.md)", "> [CHANGELOG.md](CHANGELOG.md)",
-                     "See [Notes](notes.md \"[CHANGELOG.md](CHANGELOG.md)\")", "See [the changelog](CHANGELOG.md)."] {
+                     "See [Notes](notes.md \"[CHANGELOG.md](CHANGELOG.md)\")", "See [the changelog](CHANGELOG.md).",
+                     "完整紀錄，請見 [CHANGELOG.md](CHANGELOG.md)"] {
             let markdown = ["## Version History", "", line].joined(separator: "\n")
             XCTAssertEqual(
                 Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
@@ -1099,6 +1130,53 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             ["the section `## Version History` does not link to CHANGELOG.md"])
     }
 
+    // spec-example: che-word-mcp-tool-count-docs / CHANGELOG link with text directly above or below it
+    func testVersionCheckReportsALinkWithTextDirectlyAboveOrBelow() {
+        let link = "See [CHANGELOG.md](CHANGELOG.md)."
+        for lines in [["Some text.", link, ""], [link, "Some text."]] {
+            XCTAssertEqual(
+                Self.versionHistoryProblems(
+                    in: (["## Version History", ""] + lines).joined(separator: "\n"), heading: "## Version History"),
+                ["the section `## Version History` does not link to CHANGELOG.md"], "\(lines)")
+        }
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / CHANGELOG link after a comment that stays open
+    func testVersionCheckReportsALinkAfterACommentThatStaysOpen() {
+        let markdown = ["## Version History", "", "Notes <!-- to do", "", "See [CHANGELOG.md](CHANGELOG.md).", "", "-->"]
+            .joined(separator: "\n")
+        XCTAssertEqual(
+            Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
+            ["the line `Notes <!-- to do` of the section `## Version History` contains an HTML comment opener",
+             "the section `## Version History` does not link to CHANGELOG.md"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / CHANGELOG link with a comment after it
+    func testVersionCheckTakesALinkWithACommentAfterIt() {
+        let link = "See [CHANGELOG.md](CHANGELOG.md). <!-- checked -->"
+        XCTAssertEqual(
+            Self.versionHistoryProblems(in: "## Version History\n" + link, heading: "## Version History"),
+            ["the line `\(link)` of the section `## Version History` contains an HTML comment opener"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Indented line that starts with a less-than sign
+    func testVersionCheckReportsAnIndentedLineThatStartsWithLessThan() {
+        let line = "  < 5 is a comparison."
+        let markdown = ["## Version History", "", "See [CHANGELOG.md](CHANGELOG.md).", "", line].joined(separator: "\n")
+        XCTAssertEqual(
+            Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
+            ["the line `\(line)` of the section `## Version History` starts with `<`"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Heading with four leading spaces does not end the section
+    func testVersionCheckDoesNotStopAtAHeadingWithFourLeadingSpaces() {
+        let markdown = ["## Version History", "", "See [CHANGELOG.md](CHANGELOG.md).", "", "    ## Compatibility", "",
+                        "| v4.0.0 | first |"].joined(separator: "\n")
+        XCTAssertEqual(
+            Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
+            ["the row `| v4.0.0 | first |` of the section `## Version History` begins with a version"])
+    }
+
     // spec-example: che-word-mcp-tool-count-docs / Version history section with CRLF line ends
     func testVersionCheckReadsCRLFLineEnds() {
         let markdown = ["## Version History", "", "See [CHANGELOG.md](CHANGELOG.md).", ""].joined(separator: "\r\n")
@@ -1120,7 +1198,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             .joined(separator: "\n")
         XCTAssertEqual(
             Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
-            ["<div>", "</div>"].map { "the line `\($0)` of the section `## Version History` starts with `<`: an HTML block" }
+            ["<div>", "</div>"].map { "the line `\($0)` of the section `## Version History` starts with `<`" }
                 + ["the section `## Version History` does not link to CHANGELOG.md"])
     }
 
