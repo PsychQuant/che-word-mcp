@@ -2,7 +2,7 @@
 
 Each test carries the marker `spec-example: che-word-mcp-tool-count-docs / <Example title>`. The tests were written together with the rules; the mutation run of task 3.1 is the evidence that they can fail.
 
-- [ ] 1.1 `Issue306ToolCountDocsTests`: tests for "Total that differs from the registered tools", "Total and counts too large to hold", "Label directly under a tool table", "Label with a number too large to hold", "CHANGELOG link with text directly above or below it", "CHANGELOG link after a comment that stays open", "CHANGELOG link with a comment after it", "Indented line that starts with a less-than sign", "Fence line that holds a comment opener" and "Heading with four leading spaces does not end the section"; "Total inside a comment in the section heading" also gives the number of registered tools, and "Text that is not the link" covers a full-width comma; "Lines the tool section does not allow" compares the reason given for each line
+- [ ] 1.1 `Issue306ToolCountDocsTests`: tests for "Total that differs from the registered tools", "Total and counts too large to hold", "Label directly under a tool table", "Label directly under a table of one line", "Label with a number too large to hold", "CHANGELOG link with text directly above or below it", "CHANGELOG link after a comment that stays open", "CHANGELOG link with a comment after it", "Indented line that starts with a less-than sign", "Fence line that holds a comment opener" and "Heading with four leading spaces does not end the section"; "Total inside a comment in the section heading" also gives the number of registered tools, and "Text that is not the link" covers a full-width comma; "Lines the tool section does not allow" compares the reason given for each line
 
 ## 2. Checks and notes
 

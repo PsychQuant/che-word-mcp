@@ -197,7 +197,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                 let isAnyHeading = line.range(of: "^#{1,6}[ \t]", options: .regularExpression) != nil
                 // GFM reads a line of text directly under a table as another row of it. Any other
                 // line there is refused too, so that this check need not know what ends a table.
-                if tableLine >= 2, !isAnyHeading, !line.trimmingCharacters(in: spaceAndTab).isEmpty {
+                if tableLine >= 1, !isAnyHeading, !line.trimmingCharacters(in: spaceAndTab).isEmpty {
                     irregular.append("the line `\(line)` stands directly under a table: a table is followed by a blank line or a heading")
                     endTable()
                     continue  // refused: not read as a label either
@@ -245,12 +245,12 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     }
 
     /// Why the tool section does not allow `line`, or nil. The closed list of the requirement:
-    /// an HTML comment opener, a line that starts a fenced code block, an indented heading,
+    /// an HTML comment opener, a line that starts with three backticks or tildes, an indented heading,
     /// and a line with a `|` that is not written between a leading and a trailing `|`.
     private static func irregularity(of line: String) -> String? {
         let body = line.drop { $0 == " " || $0 == "\t" }
         if line.contains("<!--") { return "the line `\(line)` contains an HTML comment opener" }
-        if body.hasPrefix("```") || body.hasPrefix("~~~") { return "the line `\(line)` starts a fenced code block" }
+        if body.hasPrefix("```") || body.hasPrefix("~~~") { return "the line `\(line)` starts with three backticks or tildes" }
         if body.hasPrefix("#"), body.count != line.count { return "the heading `\(line)` is indented" }
         let ending = line.trimmingCharacters(in: spaceAndTab)
         if line.contains("|"), !line.hasPrefix("|") || !ending.hasSuffix("|") || ending.hasSuffix("\\|") {
@@ -404,7 +404,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         if irregularity(of: section.heading) != nil {
             // The heading is refused as a whole: the total in it is compared with nothing.
         } else if let total = statedTotal(in: section.heading, forms: forms) {
-            // `Int.max` stands for every number it cannot hold, so two of them do not agree.
+            // `Int.max` also stands for every larger number: it agrees with no count.
             if sum != total || total == Int.max {
                 problems.append("the category counts add up to \(shown(sum)), the section heading \(section.heading) states \(shown(total))")
             }
@@ -442,7 +442,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                 problems.append("the line `\(line)` of the section `\(heading)` contains an HTML comment opener")
             }
             if body.hasPrefix("```") || body.hasPrefix("~~~") {
-                problems.append("the line `\(line)` of the section `\(heading)` is a fence of a code block")
+                problems.append("the line `\(line)` of the section `\(heading)` starts with three backticks or tildes")
             }
             // Such a line can open an HTML block, and Markdown inside one is not read as Markdown.
             if body.hasPrefix("<"), !line.contains("<!--") {
@@ -708,6 +708,18 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             ["the line `\(label)` stands directly under a table: a table is followed by a blank line or a heading"])
     }
 
+    // spec-example: che-word-mcp-tool-count-docs / Label directly under a table of one line
+    func testCountCheckDoesNotReadALineUnderATableOfOneLineAsALabel() throws {
+        let label = "Core (1):"
+        let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| A | B |", label, "",
+                        "| Tool | Description |", "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        XCTAssertEqual(
+            Self.countProblems(of: section, forms: .english, registered: 1),
+            ["the line `\(label)` stands directly under a table: a table is followed by a blank line or a heading",
+             "the row `| A | B |` is a table of one line: a table has a header row and a separator row"])
+    }
+
     // spec-example: che-word-mcp-tool-count-docs / Total and counts too large to hold
     func testCountCheckDoesNotTakeTwoNumbersTooLargeToHoldForEqual() throws {
         let heading = "## Available Tools (9223372036854775809 Total)"
@@ -942,7 +954,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             ("| `classify_form` | Read a form \\|", "line", pipe),
             ("  | `classify_form` | Read a form |", "line", pipe), (" ### More", "heading", "is indented"),
             ("<!-- note -->", "line", "contains an HTML comment opener"),
-            (fence, "line", "starts a fenced code block"), ("~~~", "line", "starts a fenced code block"),
+            (fence, "line", "starts with three backticks or tildes"), ("~~~", "line", "starts with three backticks or tildes"),
         ] {
             let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |",
                             "|---|---|", "| `apply_form` | Tidy a form |", line].joined(separator: "\n")
@@ -1090,7 +1102,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             for gap in [[String](), [""]] {
                 let markdown = (["## Version History", "", fence] + gap + ["See [CHANGELOG.md](CHANGELOG.md)."] + gap + [fence])
                     .joined(separator: "\n")
-                let problem = "the line `\(fence)` of the section `## Version History` is a fence of a code block"
+                let problem = "the line `\(fence)` of the section `## Version History` starts with three backticks or tildes"
                 XCTAssertEqual(
                     Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
                     [problem, problem, "the section `## Version History` does not link to CHANGELOG.md"])
@@ -1208,7 +1220,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         XCTAssertEqual(
             Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
             ["the line `\(line)` of the section `## Version History` contains an HTML comment opener",
-             "the line `\(line)` of the section `## Version History` is a fence of a code block"])
+             "the line `\(line)` of the section `## Version History` starts with three backticks or tildes"])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Heading with four leading spaces does not end the section
