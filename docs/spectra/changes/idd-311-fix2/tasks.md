@@ -2,8 +2,8 @@
 
 Each test carries the marker `spec-example: che-word-mcp-tool-count-docs / <Example title>`. The tests were written together with the rules; the mutation run of task 3.1 is the evidence that they can fail.
 
-- [x] 1.1 `Issue306ToolCountDocsTests`: tests for "Heading written with several spaces or tabs", "Refused header row of a table", "Header row that names a tool", "Total inside a comment in the section heading", "Tool section inside a fenced code block opened above it", "Version rows with brackets or backslashes", "Fenced code block inside the version history section" and "Version history section inside a fenced code block opened above it"; "Label-like lines that are not labels", "Text directly under a tool table", "Text that is not the link" and "Forms that are stated tool totals" cover the new forms
-- [x] 1.2 `Issue308DirectModeListTests`: tests for "Count line followed by a line separator character" and "No-break space directly under the table"
+- [x] 1.1 `Issue306ToolCountDocsTests`: tests for "Heading written with several spaces or tabs", "Refused header row of a table", "Header row that names a tool", "Total inside a comment in the section heading", "Tool section inside a fenced code block opened above it", "Version rows with brackets or backslashes", "Fenced code block inside the version history section" and "Version history section inside a fenced code block opened above it"; "Label-like lines that are not labels", "Text directly under a tool table", "Text that is not the link", "CHANGELOG link inside a code span of three lines", "Version history section with CRLF line ends", "Tool section with CRLF line ends" and "Forms that are stated tool totals" cover the new forms
+- [x] 1.2 `Issue308DirectModeListTests`: tests for "Count line followed by a line separator character" "No-break space directly under the table" and "Direct Mode table with CRLF line ends"
 - [x] 1.3 The test of the release fixture also inherits a `BASH_ENV`, which must not be read
 
 ## 2. Checks and notes

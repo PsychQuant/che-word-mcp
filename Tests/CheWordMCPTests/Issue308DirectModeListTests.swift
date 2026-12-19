@@ -92,7 +92,7 @@ final class Issue308DirectModeListTests: XCTestCase {
     /// and the problems found (an empty list means the format is right).
     static func checkDirectModeTable(in readme: String) -> (stated: Int?, tools: [String], problems: [String]) {
         var problems: [String] = []
-        let lines = readme.components(separatedBy: "\n")
+        let lines = Self.lines(of: readme)
         // A count line begins with `**<digits> tools support Direct Mode:**`; that it holds
         // nothing else is checked below, so that a line with a character after it is named.
         // Other lines may use the same words: prose, or a bold remark (#311).
@@ -135,8 +135,9 @@ final class Issue308DirectModeListTests: XCTestCase {
             let indent = line.prefix { $0 == " " }.count
             return indent <= 3 && line.dropFirst(indent).hasPrefix("|")
         })
-        // The table ends at a blank line or the end of the file: GFM reads a non-blank line
-        // directly under the last row as another row, which this check would not see (#308 round 3).
+        // The table ends at a blank line or the end of the file: GFM reads a line of text directly
+        // under the last row as another row, which this check would not see (#308 round 3). Every
+        // other line there is refused too, so that this check need not know what ends a table.
         if !table.isEmpty, let after = rest.dropFirst(table.count).first,
            !after.trimmingCharacters(in: spaceAndTab).isEmpty {
             problems.append("the line `\(after)` directly under the Direct Mode table must be a blank line")
@@ -174,6 +175,11 @@ final class Issue308DirectModeListTests: XCTestCase {
             }
         }
         return (stated, tools, problems)
+    }
+
+    /// The lines of a Markdown document whose line ends are LF or CRLF.
+    static func lines(of markdown: String) -> [String] {
+        markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
     }
 
     enum OpenConstruct: Equatable { case fence, comment }
@@ -299,6 +305,14 @@ final class Issue308DirectModeListTests: XCTestCase {
         let problems = Self.checkDirectModeTable(in: readme).problems
         XCTAssertTrue(problems.contains { $0.contains("`| --- |`") && $0.contains("two cells") },
                       "the check must report the row `| --- |` as not having two cells; it reported \(problems)")
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Direct Mode table with CRLF line ends
+    func testReadmeCheckReadsCRLFLineEnds() {
+        let readme = (Self.directModeHead + ["| Read content | `get_text` |", ""]).joined(separator: "\r\n")
+        let result = Self.checkDirectModeTable(in: readme)
+        XCTAssertEqual(result.problems, [])
+        XCTAssertEqual(result.tools, ["get_text"])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / No-break space directly under the table

@@ -106,7 +106,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     /// section does not allow is recorded as a problem and read as nothing else: refused, not
     /// skipped.
     static func toolSection(of markdown: String, sectionPrefix: String) -> ToolSection? {
-        let lines = markdown.components(separatedBy: "\n")
+        let lines = Issue308DirectModeListTests.lines(of: markdown)
         // `sectionPrefix` is written `## Title`; any spaces and tabs may follow the marks.
         func text(_ heading: String) -> Substring { heading.dropFirst(2).drop { $0 == " " || $0 == "\t" } }
         let title = text(sectionPrefix)
@@ -147,7 +147,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                     tableLine += 1
                     if tableLine == 1 {
                         headerRow = line
-                        headerCells = nil
+                        headerCells = nil  // the separator row is not compared with a refused header row
                     }
                     if tableLine <= 2 { tableHasRows = false }
                 } else {
@@ -406,7 +406,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     /// to `CHANGELOG.md` in the form the requirement states, no line opens a comment or a
     /// fenced code block, and none of its table rows has a first cell that begins with a version.
     static func versionHistoryProblems(in markdown: String, heading: String) -> [String] {
-        let lines = markdown.components(separatedBy: "\n")
+        let lines = Issue308DirectModeListTests.lines(of: markdown)
         // The heading as written, from the first column: an indented copy is not the heading.
         let starts = lines.indices.filter { lines[$0] == heading }
         guard starts.count == 1, let start = starts.first else {
@@ -435,9 +435,14 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         }
         // The link in the one form the requirement allows: the line begins with a letter, and only
         // letters, spaces, commas and periods stand before the link. Such a line is ordinary
-        // text: not a quote, a list item, code, an image or the title of another link.
-        let linked = section.contains { line in
-            !line.contains("<!--")
+        // text: not a quote, a list item, code, an image or the title of another link. It is a
+        // paragraph of its own, so that nothing opened on the line before it can enclose it.
+        func isBlank(_ index: Int) -> Bool {
+            !section.indices.contains(index) || section[index].trimmingCharacters(in: spaceAndTab).isEmpty
+        }
+        let linked = section.indices.contains { index in
+            let line = section[index]
+            return isBlank(index - 1) && isBlank(index + 1) && !line.contains("<!--")
                 && line.range(of: "^\\p{L}[\\p{L} ,.]*\\[CHANGELOG\\.md\\]\\(CHANGELOG\\.md\\)", options: .regularExpression) != nil
         }
         if !linked {
@@ -1020,7 +1025,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                 .joined(separator: "\n")
             let problem = "the line `\(fence)` of the section `## Version History` is a fence of a code block"
             XCTAssertEqual(
-                Self.versionHistoryProblems(in: markdown, heading: "## Version History"), [problem, problem])
+                Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
+                [problem, problem, "the section `## Version History` does not link to CHANGELOG.md"])
         }
     }
 
@@ -1072,11 +1078,35 @@ final class Issue306ToolCountDocsTests: XCTestCase {
 
     // spec-example: che-word-mcp-tool-count-docs / Version history section inside a comment opened above it
     func testVersionCheckReportsASectionInsideACommentOpenedAboveIt() {
-        let markdown = ["<!--", "## Version History", "", "See [CHANGELOG.md](CHANGELOG.md).", "-->"]
+        let markdown = ["<!--", "## Version History", "", "See [CHANGELOG.md](CHANGELOG.md).", "", "-->"]
             .joined(separator: "\n")
         XCTAssertEqual(
             Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
             ["the section `## Version History` stands inside an HTML comment opened above its heading"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / CHANGELOG link inside a code span of three lines
+    func testVersionCheckReportsALinkInsideACodeSpanOfThreeLines() {
+        let markdown = ["## Version History", "", "Example: `", "See [CHANGELOG.md](CHANGELOG.md).", "end`"]
+            .joined(separator: "\n")
+        XCTAssertEqual(
+            Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
+            ["the section `## Version History` does not link to CHANGELOG.md"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Version history section with CRLF line ends
+    func testVersionCheckReadsCRLFLineEnds() {
+        let markdown = ["## Version History", "", "See [CHANGELOG.md](CHANGELOG.md).", ""].joined(separator: "\r\n")
+        XCTAssertEqual(Self.versionHistoryProblems(in: markdown, heading: "## Version History"), [])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Tool section with CRLF line ends
+    func testCountCheckReadsCRLFLineEnds() throws {
+        let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |", "|---|---|",
+                        "| `apply_form` | Tidy a form |", ""].joined(separator: "\r\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        XCTAssertEqual(Self.countProblems(of: section, forms: .english), [])
+        XCTAssertEqual(section.allTools, ["apply_form"])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / CHANGELOG link inside an HTML block
@@ -1085,7 +1115,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             .joined(separator: "\n")
         XCTAssertEqual(
             Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
-            ["<div>", "</div>"].map { "the line `\($0)` of the section `## Version History` starts with `<`: an HTML block" })
+            ["<div>", "</div>"].map { "the line `\($0)` of the section `## Version History` starts with `<`: an HTML block" }
+                + ["the section `## Version History` does not link to CHANGELOG.md"])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Indented copy of the heading
