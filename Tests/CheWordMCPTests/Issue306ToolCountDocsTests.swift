@@ -391,7 +391,9 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         for label in withRows.flatMap(\.labels) where label.stated != label.rows {
             problems.append("the label `\(label.line)` states \(label.stated) with \(label.rows) tool row(s) under it")
         }
-        if let total = statedTotal(in: section.heading, forms: forms) {
+        if irregularity(of: section.heading) != nil {
+            // The heading is refused as a whole: the total in it is not compared.
+        } else if let total = statedTotal(in: section.heading, forms: forms) {
             if sum != total {
                 problems.append("the category counts add up to \(sum), the section heading \(section.heading) states \(total)")
             }
@@ -443,6 +445,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         let linked = section.indices.contains { index in
             let line = section[index]
             return isBlank(index - 1) && isBlank(index + 1) && !line.contains("<!--")
+                && Issue308DirectModeListTests.openConstruct(after: section[..<index]) == nil
                 && line.range(of: "^\\p{L}[\\p{L} ,.]*\\[CHANGELOG\\.md\\]\\(CHANGELOG\\.md\\)", options: .regularExpression) != nil
         }
         if !linked {
@@ -661,7 +664,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
 
     // spec-example: che-word-mcp-tool-count-docs / Total inside a comment in the section heading
     func testCountCheckReportsATotalInsideAComment() throws {
-        let heading = "## Available Tools <!-- (1 Total) -->"
+        let heading = "## Available Tools <!-- (2 Total) -->"
         let markdown = [heading, "### Forms (1 tools)", "| Tool | Description |", "|---|---|",
                         "| `apply_form` | Tidy a form |"].joined(separator: "\n")
         let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
@@ -911,7 +914,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             XCTAssertFalse(featureTotals.isEmpty, "\(file) has no `N \(phrase)` line to check")
             XCTAssertEqual(featureTotals.filter { $0 != count }, [], "\(file) states `N \(phrase)` other than \(count)")
 
-            let rows = text.components(separatedBy: "\n").filter {
+            let rows = Issue308DirectModeListTests.lines(of: text).filter {
                 $0.hasPrefix("|") && $0.split(separator: "|").first?.trimmingCharacters(in: spaceAndTab) == rowLabel
             }
             XCTAssertEqual(rows.count, 1, "\(file) should have exactly one `\(rowLabel)` comparison row")
@@ -1021,12 +1024,14 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     // spec-example: che-word-mcp-tool-count-docs / Fenced code block inside the version history section
     func testVersionCheckReportsAFencedCodeBlockInsideTheSection() {
         for fence in [String(repeating: "`", count: 3), "~~~"] {
-            let markdown = ["## Version History", "", fence, "See [CHANGELOG.md](CHANGELOG.md).", fence]
-                .joined(separator: "\n")
-            let problem = "the line `\(fence)` of the section `## Version History` is a fence of a code block"
-            XCTAssertEqual(
-                Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
-                [problem, problem, "the section `## Version History` does not link to CHANGELOG.md"])
+            for gap in [[String](), [""]] {
+                let markdown = (["## Version History", "", fence] + gap + ["See [CHANGELOG.md](CHANGELOG.md)."] + gap + [fence])
+                    .joined(separator: "\n")
+                let problem = "the line `\(fence)` of the section `## Version History` is a fence of a code block"
+                XCTAssertEqual(
+                    Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
+                    [problem, problem, "the section `## Version History` does not link to CHANGELOG.md"])
+            }
         }
     }
 
