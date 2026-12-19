@@ -104,11 +104,12 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     /// skipped.
     static func toolSection(of markdown: String, sectionPrefix: String) -> ToolSection? {
         let lines = markdown.components(separatedBy: "\n")
-        // `sectionPrefix` is written `## Title`; the heading may have a tab after its marks.
-        let title = sectionPrefix.hasPrefix("## ") ? String(sectionPrefix.dropFirst(3)) : sectionPrefix
-        guard let start = lines.firstIndex(where: {
-            $0.hasPrefix("## " + title) || $0.hasPrefix("##\t" + title)
-        }) else { return nil }
+        // `sectionPrefix` is written `## Title`; any spaces and tabs may follow the marks.
+        func text(_ heading: String) -> Substring { heading.dropFirst(2).drop { $0 == " " || $0 == "\t" } }
+        let title = text(sectionPrefix)
+        guard let start = lines.firstIndex(where: { isHeading($0, level: 2) && text($0).hasPrefix(title) }) else {
+            return nil
+        }
         let end = lines[(start + 1)...].firstIndex { isHeading($0, level: 2) } ?? lines.endIndex
 
         var leading: [String] = []
@@ -122,7 +123,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         case nil: break
         }
         var tableLine = 0  // the position of the line in its table; 0 outside a table
-        var headerCells = 0  // the number of cells of the header row of that table
+        var headerCells: Int?  // the number of cells of the header row of that table; nil when it was refused
         var headerRow = ""  // the header row of that table
         var tableHasRows = true  // false when the second row of that table is not a separator row
         // A table that ends after its header row has no separator row.
@@ -139,7 +140,10 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                 // first or second line it leaves the table without rows to read.
                 if line.hasPrefix("|") {
                     tableLine += 1
-                    if tableLine == 1 { headerRow = line }
+                    if tableLine == 1 {
+                        headerRow = line
+                        headerCells = nil
+                    }
                     if tableLine <= 2 { tableHasRows = false }
                 } else {
                     endTable()
@@ -153,7 +157,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                     headerRow = line
                     tableHasRows = true
                 }
-                if tableLine == 2, !isSeparatorRow(line) || cells(of: line).count != headerCells {
+                let cellCount = cells(of: line).count
+                if tableLine == 2, !isSeparatorRow(line) || cellCount != (headerCells ?? cellCount) {
                     tableHasRows = false
                     irregular.append("the row `\(line)` is the second row of its table and is not a separator row with as many cells as its header row")
                 }
@@ -184,9 +189,10 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                 }
             } else {
                 let isAnyHeading = line.range(of: "^#{1,6}[ \t]", options: .regularExpression) != nil
-                // GFM reads a non-blank line directly under a table row as another row of it.
+                // GFM reads a line of text directly under a table as another row of it. Any other
+                // line there is refused too, so that this check need not know what ends a table.
                 if tableLine >= 2, !isAnyHeading, !line.trimmingCharacters(in: .whitespaces).isEmpty {
-                    irregular.append("the line `\(line)` stands directly under a table, where it reads as a row of it: leave a blank line")
+                    irregular.append("the line `\(line)` stands directly under a table: a table is followed by a blank line or a heading")
                 }
                 endTable()
                 if isHeading(line, level: 3) {
@@ -227,7 +233,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     /// A separator row: every cell is dashes, with an optional colon at either end.
     private static func isSeparatorRow(_ line: String) -> Bool {
         let cells = cells(of: line)
-        return !cells.isEmpty && cells.allSatisfy { $0.range(of: "^:?-+:?$", options: .regularExpression) != nil }
+        return !cells.isEmpty && cells.allSatisfy { $0.range(of: "^:?-+:?\\z", options: .regularExpression) != nil }
     }
 
     /// Why the tool section does not allow `line`, or nil. The closed list of the requirement:
@@ -293,8 +299,24 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         if end.hasSuffix(":") || end.hasSuffix("：") {
             return line.range(of: "[(（][0-9０-９]", options: .regularExpression) != nil
         }
-        // A label that lost its colon: the line ends with `(N)` or `(N, …)`.
-        return String(end).range(of: "[(（][0-9０-９]+([,，][^()（）]*)?[)）]$", options: .regularExpression) != nil
+        // A label that lost its colon: the line ends with the bracket that closes a `(N` or
+        // `(N, …`, where N may be a decimal number and the rest may hold brackets of its own.
+        // An ASCII bracket is closed by an ASCII one, a full-width bracket by a full-width one.
+        let characters = Array(end)
+        for open in characters.indices where characters[open] == "(" || characters[open] == "（" {
+            let opener = characters[open]
+            let closer: Character = opener == "(" ? ")" : "）"
+            var depth = 0
+            let close = characters[open...].firstIndex { character in
+                if character == opener { depth += 1 }
+                if character == closer { depth -= 1 }
+                return depth == 0
+            }
+            guard let close, close == characters.count - 1 else { continue }
+            let inside = String(characters[(open + 1)..<close])
+            if inside.range(of: "^[0-9０-９]+([.][0-9０-９]+)*([,，]|\\z)", options: .regularExpression) != nil { return true }
+        }
+        return false
     }
 
     private static func firstNumber(matching pattern: String, in line: String) -> Int? {
@@ -312,12 +334,12 @@ final class Issue306ToolCountDocsTests: XCTestCase {
 
     /// The stated tool totals of `text`, as the requirement "No stale tool total in
     /// instructions, skill or developer notes" defines them: a number in the digits 0 to 9 not
-    /// directly preceded by such a digit or a `.`, at most one whitespace character, optionally `MCP` and one
-    /// whitespace character, optionally `個`, then `tools` in any letter case not directly
-    /// followed by an ASCII letter, or `工具`.
+    /// directly preceded by such a digit or a `.`, at most one whitespace character, then at
+    /// most two of the words `MCP` and `個`, each with at most one whitespace character after
+    /// it, then `tools` in any letter case not directly followed by an ASCII letter, or `工具`.
     static func statedTotals(in text: String) -> [Int] {
         let regex = try! NSRegularExpression(
-            pattern: "(?<![0-9.])([0-9]+)\\s?(?:MCP\\s)?(?:個)?(?:(?i:tools)(?![A-Za-z])|工具)")
+            pattern: "(?<![0-9.])([0-9]+)\\s?(?:(?:MCP|個)\\s?){0,2}(?:(?i:tools)(?![A-Za-z])|工具)")
         let ns = text as NSString
         return regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
             .map { Int(ns.substring(with: $0.range(at: 1))) ?? Int.max }
@@ -398,7 +420,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
                 problems.append("the line `\(line)` of the section `\(heading)` contains an HTML comment opener")
             }
             if body.hasPrefix("```") || body.hasPrefix("~~~") {
-                problems.append("the line `\(line)` of the section `\(heading)` starts a fenced code block")
+                problems.append("the line `\(line)` of the section `\(heading)` is a fence of a code block")
             }
             // Markdown inside an HTML block is not read as Markdown: a link there is no link.
             if body.hasPrefix("<"), !line.contains("<!--") {
@@ -406,26 +428,25 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             }
         }
         // The link, on a line where it is not in a code span, an indented code block or an
-        // image, and its `[` is not escaped: no leading space or tab, no backtick, and no `!`
-        // or `\` directly before it.
+        // image, and its `[` is not escaped: no leading space, no tab, no backtick, no `!` or `\`
+        // directly before it, and no four spaces in a row, which make code of it in a quote or a
+        // list item too.
         let linked = section.contains { line in
-            !line.hasPrefix(" ") && !line.hasPrefix("\t") && !line.contains("`") && !line.contains("<!--")
+            !line.hasPrefix(" ") && !line.contains("\t") && !line.contains("    ") && !line.contains("`") && !line.contains("<!--")
                 && line.range(of: "(?<![!\\\\])\\[[^\\]]+\\]\\(CHANGELOG\\.md\\)", options: .regularExpression) != nil
         }
         if !linked {
             problems.append("the section `\(heading)` does not link to CHANGELOG.md")
         }
-        let link = try! NSRegularExpression(pattern: "\\[([^\\]]*)\\]\\([^)]*\\)")
         // A table row is any line with a `|`: GFM does not need the leading one.
         for row in section where row.contains("|") {
             // A quoted row is still a row: the `>` marks before it are set aside.
             var body = row.trimmingCharacters(in: .whitespaces)
             while body.hasPrefix(">") { body = String(body.dropFirst()).trimmingCharacters(in: .whitespaces) }
             let first = firstCell(of: body)
-            // The link's text first, then the emphasis marks and backticks in it.
-            let cell = link.stringByReplacingMatches(
-                in: first, range: NSRange(location: 0, length: (first as NSString).length), withTemplate: "$1")
-                .replacingOccurrences(of: "[*_~`]", with: "", options: .regularExpression)
+            // The characters Markdown can put in front of or inside a version are removed: the
+            // `[` of a link, emphasis marks, backticks and backslashes.
+            let cell = first.replacingOccurrences(of: "[\\[*_~`\\\\]", with: "", options: .regularExpression)
                 .trimmingCharacters(in: .whitespaces)
             if cell.range(of: "^[vV]?[0-9]+\\.[0-9]", options: .regularExpression) != nil {
                 problems.append("the row `\(row)` of the section `\(heading)` begins with a version")
@@ -539,6 +560,17 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         XCTAssertEqual(section.allTools, ["apply_form"], "the section ends at the next level-2 heading")
     }
 
+    // spec-example: che-word-mcp-tool-count-docs / Heading written with several spaces or tabs
+    func testCountCheckReadsHeadingsWrittenWithSeveralSpacesOrTabs() throws {
+        for gap in ["  ", " \t", "\t "] {
+            let markdown = ["##\(gap)Available Tools (1 Total)", "###\(gap)Forms (1 tools)", "| Tool | Description |",
+                            "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
+            let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+            XCTAssertEqual(Self.countProblems(of: section, forms: .english), [])
+            XCTAssertEqual(section.allTools, ["apply_form"])
+        }
+    }
+
     // spec-example: che-word-mcp-tool-count-docs / Heading that states a count and has no tool row
     func testCountCheckReportsAHeadingThatStatesACountAndHasNoToolRow() throws {
         let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |", "|---|---|",
@@ -560,7 +592,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
 
     // spec-example: che-word-mcp-tool-count-docs / Label-like lines that are not labels
     func testCountCheckReportsLabelLikeLinesThatAreNotLabels() throws {
-        for line in ["**Core (1):**", "Core（1）：", "Core (1.5):", "Core (1)", "Core (1, **new**)"] {
+        for line in ["**Core (1):**", "Core（1）：", "Core (1.5):", "Core (1)", "Core (1, **new**)", "Core (1.5)",
+                     "Core (1, [#45](https://example.invalid/45))", "Core (1, 例如）文字)"] {
             let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", line, "| Tool | Description |",
                             "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
             let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
@@ -616,14 +649,30 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         XCTAssertEqual(section.allTools, [], "a table whose second row is refused has no rows to read")
     }
 
+    // spec-example: che-word-mcp-tool-count-docs / Refused header row of a table
+    func testCountCheckReportsOnlyTheRefusedHeaderRow() throws {
+        let refused = "| Tool | Description"
+        for before in [[String](), ["| A | B | C |", "|---|---|---|", ""]] {
+            let markdown = (["## Available Tools (0 Total)", "### Forms"] + before
+                            + [refused, "|---|---|", "| `apply_form` | Tidy a form |"]).joined(separator: "\n")
+            let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+            XCTAssertEqual(
+                Self.countProblems(of: section, forms: .english),
+                ["the line `\(refused)` contains `|` but is not written between a leading and a trailing `|`"])
+            XCTAssertEqual(section.allTools, [])
+        }
+    }
+
     // spec-example: che-word-mcp-tool-count-docs / Text directly under a tool table
     func testCountCheckReportsTextDirectlyUnderAToolTable() throws {
-        let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |", "|---|---|",
-                        "| `apply_form` | Tidy a form |", "More text."].joined(separator: "\n")
-        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-        XCTAssertEqual(
-            Self.countProblems(of: section, forms: .english),
-            ["the line `More text.` stands directly under a table, where it reads as a row of it: leave a blank line"])
+        for line in ["More text.", "- a list item"] {
+            let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |", "|---|---|",
+                            "| `apply_form` | Tidy a form |", line].joined(separator: "\n")
+            let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+            XCTAssertEqual(
+                Self.countProblems(of: section, forms: .english),
+                ["the line `\(line)` stands directly under a table: a table is followed by a blank line or a heading"])
+        }
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Blank line between the separator row and a tool row
@@ -672,6 +721,16 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         XCTAssertEqual(
             Self.countProblems(of: section, forms: .english),
             ["### Forms (2 tools) states 2 but has 1 tool row(s)"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Tool section inside a fenced code block opened above it
+    func testCountCheckReportsAToolSectionInsideAFencedCodeBlock() throws {
+        let markdown = ["~~~", "## Available Tools (1 Total)", "### Forms (1 tools)", "| Tool | Description |",
+                        "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
+        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+        XCTAssertEqual(
+            Self.countProblems(of: section, forms: .english),
+            ["the tool section stands inside a fenced code block opened above its heading"])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Tool section inside a comment opened above it
@@ -917,6 +976,35 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             rows.map { "the row `\($0)` of the section `## Version History` begins with a version" })
     }
 
+    // spec-example: che-word-mcp-tool-count-docs / Version rows with brackets or backslashes
+    func testVersionCheckReportsVersionsWithBracketsOrBackslashes() {
+        let rows = ["| [v4.0.0 [stable]](release.md) | a |", "| [v4.0.0][release] | b |", "| v4\\.0\\.0 | c |"]
+        let markdown = (["## Version History", "", "See [CHANGELOG.md](CHANGELOG.md).", "", "| Version | Notes |",
+                         "|---|---|"] + rows).joined(separator: "\n")
+        XCTAssertEqual(
+            Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
+            rows.map { "the row `\($0)` of the section `## Version History` begins with a version" })
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Fenced code block inside the version history section
+    func testVersionCheckReportsAFencedCodeBlockInsideTheSection() {
+        for fence in [String(repeating: "`", count: 3), "~~~"] {
+            let markdown = ["## Version History", "", fence, "See [CHANGELOG.md](CHANGELOG.md).", fence]
+                .joined(separator: "\n")
+            let problem = "the line `\(fence)` of the section `## Version History` is a fence of a code block"
+            XCTAssertEqual(
+                Self.versionHistoryProblems(in: markdown, heading: "## Version History"), [problem, problem])
+        }
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Version history section inside a fenced code block opened above it
+    func testVersionCheckReportsASectionInsideAFencedCodeBlock() {
+        let markdown = ["~~~", "## Version History", "", "See [CHANGELOG.md](CHANGELOG.md)."].joined(separator: "\n")
+        XCTAssertEqual(
+            Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
+            ["the section `## Version History` stands inside a fenced code block opened above its heading"])
+    }
+
     // spec-example: che-word-mcp-tool-count-docs / Version row without a leading pipe
     func testVersionCheckReportsARowWithoutALeadingPipe() {
         let markdown = ["## Version History", "", "See [CHANGELOG.md](CHANGELOG.md).", "", "Version | Notes",
@@ -945,7 +1033,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     // spec-example: che-word-mcp-tool-count-docs / Text that is not the link
     func testVersionCheckDoesNotTakeOtherTextForTheLink() {
         for line in ["`[CHANGELOG.md](CHANGELOG.md)`", "![CHANGELOG.md](CHANGELOG.md)",
-                     "    [CHANGELOG.md](CHANGELOG.md)", "See \\[CHANGELOG.md](CHANGELOG.md)."] {
+                     "    [CHANGELOG.md](CHANGELOG.md)", "See \\[CHANGELOG.md](CHANGELOG.md).",
+                     ">     [CHANGELOG.md](CHANGELOG.md)", "-     [CHANGELOG.md](CHANGELOG.md)"] {
             let markdown = ["## Version History", "", line].joined(separator: "\n")
             XCTAssertEqual(
                 Self.versionHistoryProblems(in: markdown, heading: "## Version History"),
@@ -1030,6 +1119,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         for (text, expected) in [
             ("148 tools", 148), ("245 Tools", 245), ("245 MCP tools", 245), ("245 MCP Tools", 245),
             ("245 工具", 245), ("245 個工具", 245), ("245 MCP 工具", 245), ("245tools", 245),
+            ("245 個 MCP 工具", 245), ("245 個MCP工具", 245),
         ] {
             XCTAssertEqual(Self.statedTotals(in: text), [expected], "`\(text)` states the tool total \(expected)")
         }
@@ -1086,7 +1176,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             "the pre-flight command must read exactly this, continued on the next line")
         let next = command + 1 < lines.count ? lines[command + 1] : ""
         XCTAssertNotNil(
-            next.range(of: "^ +\\|\\| \\{ echo \"[^\"]*\" >&2; exit 3; \\}$", options: .regularExpression),
+            next.range(of: "^ +\\|\\| \\{ echo \"[^\"]*\" >&2; exit 3; \\}\\z", options: .regularExpression),
             "the line after the pre-flight must be `|| { echo \"…\" >&2; exit 3; }`: \(next)")
         let assigned = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("PREFLIGHT_TESTS=") })
         let firstBuild = try XCTUnwrap(
@@ -1131,18 +1221,24 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         XCTAssertEqual(run.status, 7, "the script must end with the status the stand-in gives `swift build`:\n\(run.output)")
     }
 
-    /// A `GIT_DIR` in the environment the fixture inherits must not reach its git calls: they
-    /// work on the temporary repository only. The variable is put in the dictionary handed to
+    /// Neither a `GIT_DIR` nor a `BASH_ENV` in the environment the fixture inherits may reach its
+    /// child processes: they work on the temporary repository only. The variable is put in the dictionary handed to
     /// the fixture, not in the environment of the test process.
-    func testReleaseFixtureKeepsInheritedGitVariablesOut() throws {
+    func testReleaseFixtureKeepsInheritedVariablesOut() throws {
         let decoy = FileManager.default.temporaryDirectory
             .appendingPathComponent("che-word-mcp-decoy-\(UUID().uuidString).git")
         defer { try? FileManager.default.removeItem(at: decoy) }
         var inherited = ProcessInfo.processInfo.environment
         inherited["GIT_DIR"] = decoy.path
+        let startup = FileManager.default.temporaryDirectory
+            .appendingPathComponent("che-word-mcp-bash-env-\(UUID().uuidString).sh")
+        defer { try? FileManager.default.removeItem(at: startup) }
+        try "echo BASH_ENV_WAS_READ\n".write(to: startup, atomically: true, encoding: .utf8)
+        inherited["BASH_ENV"] = startup.path
         let run = try runReleaseScript(swiftTestStatus: 1, inherited: inherited)
         XCTAssertEqual(run.status, 3, run.output)
         XCTAssertFalse(FileManager.default.fileExists(atPath: decoy.path), "git must not have been pointed at \(decoy.path)")
+        XCTAssertFalse(run.output.contains("BASH_ENV_WAS_READ"), run.output)
     }
 
     private struct FixtureFailure: Error, CustomStringConvertible {

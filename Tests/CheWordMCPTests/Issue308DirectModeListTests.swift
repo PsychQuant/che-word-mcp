@@ -90,17 +90,18 @@ final class Issue308DirectModeListTests: XCTestCase {
     static func checkDirectModeTable(in readme: String) -> (stated: Int?, tools: [String], problems: [String]) {
         var problems: [String] = []
         let lines = readme.components(separatedBy: "\n")
-        // A count line is a whole line of the form `**<digits> tools support Direct Mode:**`.
+        // A count line begins with `**<digits> tools support Direct Mode:**`; that it holds
+        // nothing else is checked below, so that a line with a character after it is named.
         // Other lines may use the same words: prose, or a bold remark (#311).
         let phraseLines = lines.indices.filter { lines[$0].contains("tools support Direct Mode") }
         let countLines = phraseLines.filter {
-            lines[$0].range(of: "^\\*\\*[0-9]+ tools support Direct Mode:\\*\\*$", options: .regularExpression) != nil
+            lines[$0].range(of: "^\\*\\*[0-9]+ tools support Direct Mode:\\*\\*", options: .regularExpression) != nil
         }
         // With more than one count line the check cannot tell which states the count, so it
         // reports that and nothing else: a table looked for under the wrong line would only
         // add problems that are not there (#311).
         if countLines.count > 1 {
-            return (nil, [], ["\(countLines.count) lines read `**N tools support Direct Mode:**`; exactly one line states the count"])
+            return (nil, [], ["\(countLines.count) lines begin with `**N tools support Direct Mode:**`; exactly one line states the count"])
         }
         guard let countLine = countLines.first else {
             // No count line: name the bold line that comes closest, if there is one, so that
@@ -118,7 +119,7 @@ final class Issue308DirectModeListTests: XCTestCase {
         case nil: break
         }
         // No leading zero, so `033` cannot pass as 33 (#311).
-        let countRegex = try! NSRegularExpression(pattern: "^\\*\\*([1-9][0-9]*|0) tools support Direct Mode:\\*\\*$")
+        let countRegex = try! NSRegularExpression(pattern: "^\\*\\*([1-9][0-9]*|0) tools support Direct Mode:\\*\\*\\z")
         let line = lines[countLine]
         let match = countRegex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line))
         let stated = match.flatMap { Range($0.range(at: 1), in: line) }.flatMap { Int(line[$0]) }
@@ -157,7 +158,7 @@ final class Issue308DirectModeListTests: XCTestCase {
             case 0:
                 if cells != ["Category", "Tools"] { problems.append("the header row is `\(row)`, not `| Category | Tools |`") }
             case 1:
-                if !cells.allSatisfy({ $0.range(of: "^:?-+:?$", options: .regularExpression) != nil }) {
+                if !cells.allSatisfy({ $0.range(of: "^:?-+:?\\z", options: .regularExpression) != nil }) {
                     problems.append("the second row `\(row)` of the Direct Mode table is not a Markdown separator row")
                 }
             default:
@@ -313,7 +314,7 @@ final class Issue308DirectModeListTests: XCTestCase {
         let readme = (Self.directModeHead + ["| Read content | `get_text` |", "", "**2 tools support Direct Mode:**"])
             .joined(separator: "\n")
         XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems,
-                       ["2 lines read `**N tools support Direct Mode:**`; exactly one line states the count"])
+                       ["2 lines begin with `**N tools support Direct Mode:**`; exactly one line states the count"])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Other lines that use the words of the count line
@@ -386,6 +387,20 @@ final class Issue308DirectModeListTests: XCTestCase {
         let readme = (["x `` <!-- ` z", ""] + Self.directModeHead + ["| Read content | `get_text` |"])
             .joined(separator: "\n")
         XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems, ["the count line stands inside an HTML comment"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Count line followed by a line separator character
+    func testReadmeCheckReportsACountLineWithALineSeparatorCharacter() {
+        let line = "**1 tools support Direct Mode:**\u{2028}"
+        let readme = ([line] + Self.directModeHead.dropFirst() + ["| Read content | `get_text` |"]).joined(separator: "\n")
+        let result = Self.checkDirectModeTable(in: readme)
+        XCTAssertNil(result.stated)
+        XCTAssertEqual(result.problems, ["the count line is `\(line)`, not `**N tools support Direct Mode:**`"])
+        // Next to a count line written correctly, such a line is a second count line.
+        let both = (Self.directModeHead + ["| Read content | `get_text` |", "", "**2 tools support Direct Mode:**\u{2028}"])
+            .joined(separator: "\n")
+        XCTAssertEqual(Self.checkDirectModeTable(in: both).problems,
+                       ["2 lines begin with `**N tools support Direct Mode:**`; exactly one line states the count"])
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Count written with a leading zero
