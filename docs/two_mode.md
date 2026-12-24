@@ -15,7 +15,7 @@ export_markdown(source_path="/path/to/file.docx", path="/path/to/output.md")
 
 - **單次呼叫**：parse → 處理 → 回傳/寫檔
 - **無狀態**：不佔用伺服器記憶體，處理完即釋放
-- **唯讀**：不修改原始文件
+- **不編輯文件**：只從磁碟讀取文件來回傳內容，逐步編輯要用 Memory Mode。`export_markdown` 與 `export_script` 另外會寫出輸出檔
 
 ### Tools 與 Fidelity Tier
 
