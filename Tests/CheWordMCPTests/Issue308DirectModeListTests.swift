@@ -108,8 +108,14 @@ final class Issue308DirectModeListTests: XCTestCase {
         }
         guard let countLine = countLines.first else {
             // No count line: name the bold line that comes closest, if there is one, so that
-            // `**33.5 tools …**` is reported as written (#308 round 2).
-            if let near = phraseLines.first(where: { lines[$0].hasPrefix("**") }) {
+            // `**33.5 tools …**` is reported as written (#308 round 2). The line directly above
+            // the table comes first if it names Direct Mode: a remark elsewhere may use the words of
+            // the count line when the count line itself is misspelt (#339).
+            let aboveTable = lines.indices.filter { lines[$0].hasPrefix("**") && lines[$0].contains("Direct Mode") }.first { index in
+                let next = lines[(index + 1)...].first { !$0.trimmingCharacters(in: spaceAndTab).isEmpty }
+                return next.flatMap { Self.cells(of: $0) } == ["Category", "Tools"]
+            }
+            if let near = aboveTable ?? phraseLines.first(where: { lines[$0].hasPrefix("**") }) {
                 return (nil, [], ["the count line is `\(lines[near])`, not `**N tools support Direct Mode:**`"])
             }
             return (nil, [], ["README.md has no `**N tools support Direct Mode:**` line"])
@@ -426,6 +432,18 @@ final class Issue308DirectModeListTests: XCTestCase {
             .joined(separator: "\n")
         XCTAssertEqual(Self.checkDirectModeTable(in: both).problems,
                        ["2 lines begin with `**N tools support Direct Mode:**`; exactly one line states the count"])
+    }
+
+    /// The message names the misspelt line above the table, not a remark that uses the words of
+    /// the count line (#339).
+    func testReadmeCheckNamesTheLineAboveTheTableWhenTheCountLineIsMisspelt() {
+        let remark = "**Some tools support Direct Mode and take a path.**"
+        for line in ["**1 tool supports Direct Mode:**", "**l tools support Direct Mode:**"] {
+            let readme = ([remark, "", line] + Self.directModeHead.dropFirst() + ["| Read content | `get_text` |"])
+                .joined(separator: "\n")
+            XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems,
+                           ["the count line is `\(line)`, not `**N tools support Direct Mode:**`"])
+        }
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Count written with a leading zero
