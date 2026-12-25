@@ -1065,6 +1065,8 @@ actor WordMCPServer {
     Best for quick inspection: listing images, reading text, searching, checking properties.
     Two of the Direct Mode tools also write to disk: `export_markdown` writes the Markdown file and extracts the document's images into a figures directory (`figures/` next to the Markdown file unless `figures_directory` is given), and `export_script` writes the script file. The other Direct Mode tools only read.
 
+    `export_markdown` and `export_script` overwrite an existing file at the output path without asking; they have no `overwrite` parameter, unlike `execute_script` and `apply_form`. An output path that is the `source_path` document itself is refused and nothing is written.
+
     ```
     list_images: { "source_path": "/path/to/file.docx" }
     search_text: { "source_path": "/path/to/file.docx", "query": "keyword" }
