@@ -5538,7 +5538,7 @@ actor WordMCPServer {
                             // 3.0 but not in Gemini's `Schema` field list —
                             // moved out of the schema and into prose here
                             // instead of declared as a keyword.
-                            "description": .string("作者別名對應表（raw author -> canonical name），任意鍵對應字串值。例：{\"kllay's PC\": \"Lay\"}")
+                            "description": .string("作者別名對應表（raw author -> canonical name），任意鍵對應字串值。例：{\"reviewer-pc\": \"Reviewer\"}")
                         ]),
                         "detect_old_pattern": .object(["type": .string("boolean"), "description": .string("是否偵測 'Old: <quoted>\\n<new>' 非正式回覆 pattern（預設 false）")]),
                         "format": .object([

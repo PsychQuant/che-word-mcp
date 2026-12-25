@@ -1424,7 +1424,7 @@ Pre-fix caption like 「圖 4-1：xxx」 became 「圖 4-：xxx1」 after `wrap_
 
 Pre-fix body loop only processed top-level `.paragraph` BodyChild — silently skipped `.table` and `.contentControl(_, children:)`. SEQ fields anchored inside table cells or block-level SDTs were never updated, returning `update_all_fields completed: 0 SEQ fields found` for document docs (where caption paragraphs commonly live inside the table they describe). Same gap that #68 (v0.20.6) closed for `findBodyChildContainingText`.
 
-**MCP impact**: `update_all_fields` now finds and updates SEQ fields inside body-level table cells / block-level SDT children — automates the "Adam opens Word → Ctrl+A → F9" workflow step for document pipelines. Heading-count semantics: only top-level direct `.paragraph` body children count toward chapter-reset (container-nested headings do NOT trigger SEQ resets — conservative choice documented and pinned by test).
+**MCP impact**: `update_all_fields` now finds and updates SEQ fields inside body-level table cells / block-level SDT children — automates the "User opens Word → Ctrl+A → F9" workflow step for document pipelines. Heading-count semantics: only top-level direct `.paragraph` body children count toward chapter-reset (container-nested headings do NOT trigger SEQ resets — conservative choice documented and pinned by test).
 
 **Known incompleteness** (filed as follow-ups):
 - **PsychQuant/ooxml-swift#25** — header / footer / footnote / endnote SEQ scans still walk flat `.paragraphs` view (drops `.table` / `.contentControl` siblings). SEQ inside header/footer table cells, footer SDT children, footnote/endnote tables still silently skipped.
@@ -3857,7 +3857,7 @@ Four MCP tools rewritten on new ooxml-swift 0.8.0 primitives. Closes [#6](https:
 ### Added (manuscript-review-markdown-export change in PsychQuant/macdoc)
 
 - **New tools** — `export_revision_summary_markdown`, `compare_documents_markdown`, `export_comment_threads_markdown` (per-doc summary, multi-doc cumulative timeline, comment threading with author alias normalization). Closes [PsychQuant/che-word-mcp#2](https://github.com/PsychQuant/che-word-mcp/issues/2) [#3](https://github.com/PsychQuant/che-word-mcp/issues/3) [#4](https://github.com/PsychQuant/che-word-mcp/issues/4).
-- **`AuthorAliasMap` helper** — shared canonicalization map used by the new comment-threading and timeline tools (e.g., `kllay's PC` → `Lay`).
+- **`AuthorAliasMap` helper** — shared canonicalization map used by the new comment-threading and timeline tools (e.g., `reviewer-pc` → `Reviewer`).
 - **ooxml-swift `WordDocument.getCommentsFull()`** — additive API returning the complete `Comment` struct including `parentId` for reply threading. Existing `getComments()` tuple API unchanged.
 
 ### Changed (BREAKING)

@@ -4,14 +4,14 @@ import XCTest
 final class AuthorAliasMapTests: XCTestCase {
 
     func testCanonicalizeMapped() {
-        let map = AuthorAliasMap(["kllay's PC": "Lay", "Lay": "Lay"])
-        XCTAssertEqual(map.canonicalize("kllay's PC"), "Lay")
-        XCTAssertEqual(map.canonicalize("Lay"), "Lay")
+        let map = AuthorAliasMap(["reviewer-pc": "Reviewer", "Reviewer": "Reviewer"])
+        XCTAssertEqual(map.canonicalize("reviewer-pc"), "Reviewer")
+        XCTAssertEqual(map.canonicalize("Reviewer"), "Reviewer")
     }
 
     func testCanonicalizeUnmapped() {
-        let map = AuthorAliasMap(["kllay's PC": "Lay"])
-        XCTAssertEqual(map.canonicalize("Tatsuma"), "Tatsuma",
+        let map = AuthorAliasMap(["reviewer-pc": "Reviewer"])
+        XCTAssertEqual(map.canonicalize("Other Author"), "Other Author",
                        "Unmapped raw author must pass through unchanged")
     }
 
