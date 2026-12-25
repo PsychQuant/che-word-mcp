@@ -69,6 +69,48 @@ final class Issue312DocAccuracyTests: XCTestCase {
         }
     }
 
+    // MARK: - #337: the remaining statements about Direct Mode and image watermarks
+
+    /// The heading of the tool list said "source_path supported", which is also true of tools
+    /// that are not Direct Mode tools.
+    func testHeadingOfTheDirectModeListDoesNotSaySourcePathSupported() {
+        let headings = WordMCPServer.serverInstructions.components(separatedBy: "\n")
+            .filter { $0.hasPrefix("## Direct Mode Tools") }
+        XCTAssertEqual(headings, ["## Direct Mode Tools (source_path in place of doc_id)"])
+    }
+
+    /// `export_markdown` creates the figures directory before it looks for images, and writes
+    /// each image without checking for an existing file.
+    func testFiguresDirectorySentenceNamesItsSideEffects() throws {
+        let readme = try String(contentsOf: Self.repoRoot.appendingPathComponent("README.md"), encoding: .utf8)
+        for (file, text) in [("the server instructions", WordMCPServer.serverInstructions), ("README.md", readme)] {
+            let line = text.components(separatedBy: "\n")
+                .first { $0.contains("`export_markdown` writes the Markdown file and extracts") } ?? ""
+            for statement in ["created even when the document has no images", "is overwritten"] {
+                XCTAssertTrue(line.contains(statement), "\(file) does not say `\(statement)`: \(line)")
+            }
+        }
+    }
+
+    func testTwoModeGuideDoesNotCallDirectModeReadOnly() throws {
+        let text = try String(contentsOf: Self.repoRoot.appendingPathComponent("docs/two_mode.md"), encoding: .utf8)
+        XCTAssertFalse(text.contains("唯讀"), "Direct Mode has tools that write files")
+        let line = text.components(separatedBy: "\n").first { $0.hasPrefix("- **不編輯文件**") }
+        for name in ["export_markdown", "export_script"] {
+            XCTAssertTrue(line?.contains("`\(name)`") == true, "the guide does not say that \(name) writes a file")
+        }
+    }
+
+    /// While the `doc_id` is open, `open_document` refuses it, so "save, then open_document" is
+    /// not a way out for a document made with `create_document`.
+    func testDescriptionOfInsertImageWatermarkNamesAWayThatWorks() async throws {
+        let tools = await WordMCPServer().toolsForTesting()
+        let description = try XCTUnwrap(tools.first { $0.name == "insert_image_watermark" }?.description)
+        for name in ["save_document", "reload_from_disk", "close_document"] {
+            XCTAssertTrue(description.contains(name), "the description does not name \(name): \(description)")
+        }
+    }
+
     // MARK: - Requirement: replace_content_control_content replaces rich-text SDT content
 
     // spec-example: che-word-mcp-insertion-tools / Description of replace_content_control_content

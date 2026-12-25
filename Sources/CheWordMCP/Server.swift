@@ -1063,7 +1063,7 @@ actor WordMCPServer {
     ### Direct Mode (source_path)
     Pass `source_path` with the .docx file path. No need to call `open_document` first.
     Best for quick inspection: listing images, reading text, searching, checking properties.
-    Two of the Direct Mode tools also write to disk: `export_markdown` writes the Markdown file and extracts the document's images into a figures directory (`figures/` next to the Markdown file unless `figures_directory` is given), and `export_script` writes the script file. The other Direct Mode tools only read.
+    Two of the Direct Mode tools also write to disk: `export_markdown` writes the Markdown file and extracts the document's images into a figures directory (`figures/` next to the Markdown file unless `figures_directory` is given; the directory is created even when the document has no images, and an existing file with the same name as an extracted image is overwritten), and `export_script` writes the script file. The other Direct Mode tools only read.
 
     ```
     list_images: { "source_path": "/path/to/file.docx" }
@@ -1090,7 +1090,7 @@ actor WordMCPServer {
     apply_form: { "source_path": "/path/to/form.docx", "output_path": "/path/to/tidy.docx", "fields": ["1A2B3C4D"] }
     ```
 
-    ## Direct Mode Tools (source_path supported)
+    ## Direct Mode Tools (source_path in place of doc_id)
 
     **Read content**: `get_text`, `get_document_text`, `get_paragraphs`, `get_document_info`, `get_cell_paragraphs`, `search_text`, `search_text_batch`, `find_inline_math_gaps`, `estimate_paragraph_for_page`
     **List elements**: `list_images`, `list_styles`, `get_tables`, `list_comments`, `find_unresolved_comments`, `list_hyperlinks`, `list_bookmarks`, `list_footnotes`, `list_endnotes`, `get_revisions`, `list_content_controls`, `get_content_control`, `list_numbering_definitions`, `get_style_inheritance_chain`
@@ -5917,7 +5917,7 @@ actor WordMCPServer {
             // 11.2 insert_image_watermark - 圖片浮水印
             Tool(
                 name: "insert_image_watermark",
-                description: "插入圖片浮水印（置中於頁面背景）。#208：把圖片寫進 word/media/、把 relationship 寫進每個 header 自己的 _rels、把 VML <v:shape id=\"WordPictureWatermark…\"> 寫進每個 header part。image_path 僅接受 png/jpg/jpeg/gif/bmp/tif/tiff（副檔名＋魔數雙重檢查）、上限 10MB。需要文件已存過（有來源 archive）；create_document 建立後從未存檔的文件沒有可寫入的 package archive，會回 refusal——請改用 insert_watermark（文字浮水印無此限制）或先存檔再 open_document。",
+                description: "插入圖片浮水印（置中於頁面背景）。#208：把圖片寫進 word/media/、把 relationship 寫進每個 header 自己的 _rels、把 VML <v:shape id=\"WordPictureWatermark…\"> 寫進每個 header part。image_path 僅接受 png/jpg/jpeg/gif/bmp/tif/tiff（副檔名＋魔數雙重檢查）、上限 10MB。需要文件已存過（有來源 archive）；create_document 建立後從未存檔的文件沒有可寫入的 package archive，會回 refusal——請改用 insert_watermark（文字浮水印無此限制），或先 save_document，再對同一個 doc_id 呼叫 reload_from_disk（或 close_document 之後再 open_document）。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
