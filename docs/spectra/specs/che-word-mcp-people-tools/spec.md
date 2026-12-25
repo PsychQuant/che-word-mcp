@@ -12,7 +12,7 @@ The `che-word-mcp` server SHALL provide a `list_people(doc_id: String)` MCP tool
 
 #### Scenario: List people from document with three authors
 
-- **WHEN** `list_people(doc_id: "x")` is called and `people.xml` declares three `<w15:person>` entries with author values `"Adam Kuo"`, `"Reviewer A"`, `"Reviewer B"`
+- **WHEN** `list_people(doc_id: "x")` is called and `people.xml` declares three `<w15:person>` entries with author values `"Alex Example"`, `"Reviewer A"`, `"Reviewer B"`
 - **THEN** the result has length 3 and includes descriptors with `display_name` matching each author value
 
 #### Scenario: List people on document without people.xml returns empty array
@@ -726,17 +726,17 @@ The `che-word-mcp` server SHALL provide an `add_person(doc_id: String, display_n
 
 #### Scenario: Add person to document without people.xml creates the part
 
-- **WHEN** `add_person(doc_id: "x", display_name: "Adam Kuo", email: "adam@example.com")` is called and `people.xml` does not exist
+- **WHEN** `add_person(doc_id: "x", display_name: "Alex Example", email: "alex@example.com")` is called and `people.xml` does not exist
 - **AND** the document is then saved and reread
 - **THEN** the saved `.docx` contains `word/people.xml`
 - **AND** the saved `[Content_Types].xml` contains an `<Override>` entry for `/word/people.xml`
 - **AND** the saved `_rels/document.xml.rels` contains a `<Relationship>` whose `Target` is `people.xml`
-- **AND** `list_people` returns one descriptor with `display_name == "Adam Kuo"`
+- **AND** `list_people` returns one descriptor with `display_name == "Alex Example"`
 
 #### Scenario: Add person with duplicate display_name appends numeric suffix
 
-- **WHEN** `add_person(doc_id: "x", display_name: "Adam")` is called twice
-- **THEN** the first call returns `person_id == "Adam"`
+- **WHEN** `add_person(doc_id: "x", display_name: "Alex")` is called twice
+- **THEN** the first call returns `person_id == "Alex"`
 - **AND** the second call returns `person_id == "Adam_2"` (or another collision-free variant)
 
 
@@ -1445,7 +1445,7 @@ The `che-word-mcp` server SHALL provide an `update_person(doc_id: String, person
 
 #### Scenario: Update only email field
 
-- **WHEN** `update_person(doc_id: "x", person_id: "Adam Kuo", email: "new@example.com")` is called
+- **WHEN** `update_person(doc_id: "x", person_id: "Alex Example", email: "new@example.com")` is called
 - **AND** the document is then saved and reread
 - **THEN** `list_people` for that descriptor shows `email == "new@example.com"`
 - **AND** `display_name` and `color` remain unchanged
@@ -2156,9 +2156,9 @@ The `che-word-mcp` server SHALL provide a `delete_person(doc_id: String, person_
 
 #### Scenario: Delete person referenced by 2 comments
 
-- **WHEN** `delete_person(doc_id: "x", person_id: "Adam Kuo")` is called and `comments.xml` has 2 comments authored by "Adam Kuo"
+- **WHEN** `delete_person(doc_id: "x", person_id: "Alex Example")` is called and `comments.xml` has 2 comments authored by "Alex Example"
 - **THEN** the result has `comments_orphaned == 2`
-- **AND** `list_people` no longer includes a descriptor with `person_id == "Adam Kuo"`
+- **AND** `list_people` no longer includes a descriptor with `person_id == "Alex Example"`
 - **AND** the 2 comments still exist in `comments.xml` with their original author string
 
 <!-- @trace
@@ -2915,8 +2915,8 @@ Plus the existing fields: `display_name` (= author), `email`, `color`, `provider
 
 #### Scenario: Person without presenceInfo falls back to author for person_id
 
-- **WHEN** `list_people` is called on a document where `people.xml` has `<w15:person w15:author="Adam Kuo"/>` with no presenceInfo child
-- **THEN** the returned entry has `person_id == "Adam Kuo"` (fallback) and `display_name_id == "Adam Kuo"`
+- **WHEN** `list_people` is called on a document where `people.xml` has `<w15:person w15:author="Alex Example"/>` with no presenceInfo child
+- **THEN** the returned entry has `person_id == "Alex Example"` (fallback) and `display_name_id == "Alex Example"`
 
 
 <!-- @trace

@@ -85,19 +85,19 @@ final class Phase2BCSmokeTests: XCTestCase {
         // Add
         let added = await server.invokeToolForTesting(
             name: "add_person",
-            arguments: ["doc_id": .string("doc"), "display_name": .string("Adam Kuo")]
+            arguments: ["doc_id": .string("doc"), "display_name": .string("Alex Example")]
         )
-        XCTAssertTrue(resultText(added).contains("\"person_id\":\"Adam Kuo\""))
+        XCTAssertTrue(resultText(added).contains("\"person_id\":\"Alex Example\""))
         // List should include
         let listOne = await server.invokeToolForTesting(
             name: "list_people",
             arguments: ["doc_id": .string("doc")]
         )
-        XCTAssertTrue(resultText(listOne).contains("Adam Kuo"))
+        XCTAssertTrue(resultText(listOne).contains("Alex Example"))
         // Delete
         let deleted = await server.invokeToolForTesting(
             name: "delete_person",
-            arguments: ["doc_id": .string("doc"), "person_id": .string("Adam Kuo")]
+            arguments: ["doc_id": .string("doc"), "person_id": .string("Alex Example")]
         )
         XCTAssertTrue(resultText(deleted).contains("\"comments_orphaned\":0"))
         _ = await server.invokeToolForTesting(
