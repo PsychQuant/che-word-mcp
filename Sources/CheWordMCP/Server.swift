@@ -5557,7 +5557,7 @@ actor WordMCPServer {
             // 10.1 set_columns - 多欄排版
             Tool(
                 name: "set_columns",
-                description: "設定文件多欄排版（預設整份文件，或指定段落後插入分節符）",
+                description: "設定文件最後一節的多欄排版（欄數、欄間距、分隔線）。其他節不變，也不會插入分節符",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -5577,11 +5577,11 @@ actor WordMCPServer {
                         ]),
                         "equal_width": .object([
                             "type": .string("boolean"),
-                            "description": .string("欄寬是否相等（預設 true）")
+                            "description": .string("欄寬是否相等（預設 true）。只支援 true：這個工具沒有各欄欄寬的參數，傳 false 會被拒絕")
                         ]),
                         "separator": .object([
                             "type": .string("boolean"),
-                            "description": .string("是否顯示分隔線（預設 false）")
+                            "description": .string("欄與欄之間是否顯示分隔線（預設 false；省略時會移除原有的分隔線）。只有一欄時沒有分隔線可畫，不會寫入")
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("columns")])
@@ -17541,8 +17541,20 @@ actor WordMCPServer {
 
         let numCols = min(max(columns, 1), 4)
         let space = try optionalInt(args, "space") ?? 720  // 預設 0.5 inch
-        let _ = try optionalBool(args, "equal_width") ?? true  // equalWidth - 保留以備將來擴展
+        let equalWidth = try optionalBool(args, "equal_width") ?? true
         let separator = try optionalBool(args, "separator") ?? false
+
+        // #336: `<w:cols w:equalWidth="0">` only means something together
+        // with one `<w:col w:w="…"/>` per column (Word always writes the
+        // two together — see `SectionProperties.columnsEqualWidth` in
+        // ooxml-swift), and this tool takes no column widths. Refuse before
+        // anything is changed instead of dropping the argument.
+        guard equalWidth else {
+            throw WordError.invalidParameter(
+                "equal_width",
+                "set_columns 只支援等寬欄：這個工具沒有各欄欄寬的參數，無法寫出不等寬的欄。請省略 equal_width 或傳 true；文件沒有變更"
+            )
+        }
 
         // #245: 過去只改了 `doc.sectionProperties.columns`（且從未寫
         // `columnSpacing`）。ooxml-swift 開啟既有文件時走 overlay
@@ -17558,16 +17570,26 @@ actor WordMCPServer {
         // 產生）。
         doc.sectionProperties.columns = numCols
         doc.sectionProperties.columnSpacing = space
+        // #336: `separator` 過去只影響回覆文字，`equal_width` 讀進來就丟掉。
+        // ooxml-swift v3.18.0 (#191) 起 `SectionProperties` 有對應欄位。
+        // 原本是不等寬的節要一併清掉各欄的 `<w:col>`，否則存檔後的
+        // `<w:cols>` 會同時帶新的欄數與舊的欄寬。
+        let writesSeparator = separator && numCols > 1
+        doc.sectionProperties.columnSeparator = writesSeparator
+        doc.sectionProperties.columnsEqualWidth = true
+        doc.sectionProperties.individualColumnWidths = []
         doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
-        var result = "Set document to \(numCols) column(s)"
+        var result = "Set the last section of the document to \(numCols) column(s)"
         if numCols > 1 {
             result += " (space: \(space) twips"
-            if separator {
+            if writesSeparator {
                 result += ", with separator line"
             }
             result += ")"
+        } else if separator {
+            result += " (separator not written: one column has no line to draw)"
         }
         return result
     }

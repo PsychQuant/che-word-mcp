@@ -434,7 +434,7 @@ Basic page setup (12):
 | `get_section_properties` | Read section properties such as page setup (Direct Mode) |
 | `insert_continuous_section_break` | Insert a continuous section break (no page break) |
 | `insert_column_break` | Insert a column break at a paragraph |
-| `set_columns` | Number of columns (1–4) and column spacing of the document's last section; `equal_width` and `separator` are accepted but not written |
+| `set_columns` | Number of equal-width columns (1–4), column spacing and separator line of the document's last section; `equal_width: false` is refused, because the tool takes no column widths |
 | `set_line_numbers` | Show line numbers for the document — not implemented: reports success but writes nothing (use `set_line_numbers_for_section`) |
 | `set_page_borders` | Page borders: each side on or off; style, colour, width and measure-from shared by all sides |
 | `set_text_direction` | Text direction of a paragraph or the document (vertical text) — not implemented: reports success but writes nothing |
