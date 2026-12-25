@@ -27,9 +27,9 @@ A Swift-native MCP (Model Context Protocol) server for Microsoft Word document (
 - **Programmatic Track Changes (v3.12.0+, [#45](https://github.com/PsychQuant/che-word-mcp/issues/45))**: Generate Word-native reviewable redlines via `insert_text_as_revision` / `delete_text_as_revision` / `move_text_as_revision`, plus `as_revision: true` flag on `format_text` / `set_paragraph_format`. Emits `<w:ins>` / `<w:del>` / `<w:moveFrom>` / `<w:moveTo>` / `<w:rPrChange>` / `<w:pPrChange>` markup. Side-effect contract: `as_revision: true` requires track changes enabled; throws `track_changes_not_enabled` otherwise (no silent auto-enable). Author resolution: explicit arg → `revisions.settings.author` → `"Unknown"`.
 - **Tables / Hyperlinks / Headers extensions (v3.11.0+, [#49](https://github.com/PsychQuant/che-word-mcp/issues/49) [#50](https://github.com/PsychQuant/che-word-mcp/issues/50) [#51](https://github.com/PsychQuant/che-word-mcp/issues/51))**: 16 new tools — table conditional styles (10 region types) / nested tables (max 5 deep) / explicit layout / table indent; three typed hyperlinks (URL / bookmark / email); even/odd header toggle / link-to-previous / `get_section_header_map`.
 - **Styles + Numbering + Sections foundation (v3.10.0+, [#46](https://github.com/PsychQuant/che-word-mcp/issues/46) [#47](https://github.com/PsychQuant/che-word-mcp/issues/47) [#48](https://github.com/PsychQuant/che-word-mcp/issues/48))**: 19 new tools + 6 extended args — `get_style_inheritance_chain`, `link_styles`, `set_latent_styles`, `add_style_name_alias`, full Numbering CRUD lifecycle (definitions / overrides / list continuity / GC), section vertical alignment / page-number format / break-type / title-page distinction / per-section header references.
-- **Content Controls (SDT) read/write (v3.9.0+, [#44](https://github.com/PsychQuant/che-word-mcp/issues/44))**: 7 new tools covering 12-type discrimination (richText / plainText / picture / date / dropDownList / comboBox / checkBox / bibliography / citation / group / repeatingSection / repeatingSectionItem). Nested SDT trees, deterministic max+1 SDT id allocator, `keep_content` unwrap on delete, whitelist-validated XML replacement.
+- **Content Controls (SDT) read/write (v3.9.0+, [#44](https://github.com/PsychQuant/che-word-mcp/issues/44))**: 7 new tools covering 12-type discrimination (richText / plainText / picture / date / dropDownList / comboBox / checkBox / bibliography / citation / group / repeatingSection / repeatingSectionItem). Nested SDT trees, deterministic max+1 SDT id allocator, `keep_content` unwrap on delete, XML replacement behind a deny list.
 - **Save Durability Stack (v3.5.3+)**: atomic-rename save ([#36](https://github.com/PsychQuant/che-word-mcp/issues/36)), actor-based concurrency safety ([#39](https://github.com/PsychQuant/che-word-mcp/issues/39)), `keep_bak` opt-in rollback ([#38](https://github.com/PsychQuant/che-word-mcp/issues/38)), `autosave_every` Design B pre-mutation snapshot with explicit `recover_from_autosave` ([#37](https://github.com/PsychQuant/che-word-mcp/issues/37), [#40](https://github.com/PsychQuant/che-word-mcp/issues/40) v3.7.0). Default `autosave_every: 1` (every mutation snapshots prior state). Pass `autosave_every: 0` to opt out.
-- **Dual-Mode Access**: Direct Mode (read-only, one step via `source_path`) and Session Mode (full lifecycle via `doc_id`)
+- **Dual-Mode Access**: Direct Mode (no session: pass `source_path` in place of `doc_id`) and Session Mode (full lifecycle via `doc_id`)
 - **True Byte-preservation Round-trip Fidelity (v3.5.0+)**: `save_document` overlay mode uses `WordDocument.modifiedParts` dirty tracking — untouched typed parts (`document.xml`, `styles.xml`, `fontTable.xml`, `header*.xml`, `footer*.xml`, `comments.xml`, `footnotes.xml`, `endnotes.xml`) and unknown parts (`theme/`, `webSettings.xml`, `people.xml`, `commentsExtended/Extensible/Ids`, `glossary/`, `customXml/`) byte-for-byte preserved. document no-op `save_document` round-trip retains 13 fontTable entries + 6 distinct headers + 4 footers + three-segment PAGE field + `<w15:presenceInfo>` identity.
 - **Theme + Header/Footer CRUD + Watermark read/write (v3.3.0+, write-side [#208](https://github.com/PsychQuant/che-word-mcp/issues/208))**: `word/theme/theme1.xml` editing, header/footer enumeration + deletion, watermark VML detection (`list_watermarks` / `get_watermark` — recognises both the `PowerPlusWaterMarkObject` text fingerprint and Word's own `WordPictureWatermark` image fingerprint, [#209](https://github.com/PsychQuant/che-word-mcp/issues/209)) and real writes (`insert_watermark` / `insert_image_watermark` / `remove_watermark` — VML `<w:pict>` shapes into every header part; image watermarks need a document opened from an existing `.docx`). document Chinese font fix path: `update_theme_fonts({ minor: { ea: "DFKai-SB" } })`.
 - **Comment Threads + People + Notes Update + Web Settings (v3.4.0+)**: 13 tools for collaborative comment metadata, `people.xml` author records (dual identity: GUID + legacy author), in-place endnote/footnote editing (preserves IDs), `webSettings.xml` configuration.
@@ -173,25 +173,25 @@ RUN_FUZZ=1 swift test --filter FuzzExtremeParamsGateTests
 
 ## Two Modes of Operation
 
-### Direct Mode (`source_path`) — Read-only, no state
+### Direct Mode (`source_path`) — No session
 
-Pass a file path directly. No need to call `open_document` first. Best for quick inspection.
+Pass a file path directly. No need to call `open_document` first. Best for quick inspection. The tools read the document from disk. Two of the Direct Mode tools also write to disk: `export_markdown` writes the Markdown file and extracts the document's images into a figures directory (`figures/` next to the Markdown file unless `figures_directory` is given), and `export_script` writes the script file. The other Direct Mode tools only read.
 
 ```
-# Just pass source_path — one step
+# Pass source_path in place of doc_id — one step (a tool's other required parameters still apply)
 list_images: { "source_path": "/path/to/file.docx" }
 search_text: { "source_path": "/path/to/file.docx", "query": "keyword" }
 get_document_info: { "source_path": "/path/to/file.docx" }
 ```
 
-**19 tools support Direct Mode:**
+**33 tools support Direct Mode:**
 
 | Category | Tools |
 |----------|-------|
-| Read content | `get_text`, `get_document_text`, `get_paragraphs`, `get_document_info`, `search_text` |
-| List elements | `list_images`, `list_styles`, `get_tables`, `list_comments`, `list_hyperlinks`, `list_bookmarks`, `list_footnotes`, `list_endnotes`, `get_revisions` |
-| Properties | `get_document_properties`, `get_section_properties`, `get_word_count_by_section`, `estimate_paragraph_for_page` |
-| Export | `export_markdown` |
+| Read content | `get_text`, `get_document_text`, `get_paragraphs`, `get_document_info`, `get_cell_paragraphs`, `search_text`, `search_text_batch`, `find_inline_math_gaps`, `estimate_paragraph_for_page` |
+| List elements | `list_images`, `list_styles`, `get_tables`, `list_comments`, `find_unresolved_comments`, `list_hyperlinks`, `list_bookmarks`, `list_footnotes`, `list_endnotes`, `get_revisions`, `list_content_controls`, `get_content_control`, `list_numbering_definitions`, `get_style_inheritance_chain` |
+| Properties | `get_document_properties`, `get_section_properties`, `get_all_sections`, `get_section_header_map`, `get_word_count_by_section` |
+| Export | `export_markdown`, `export_script`, `get_script_coverage`, `export_revision_summary_markdown`, `export_comment_threads_markdown` |
 
 ### Session Mode (`doc_id`) — Full read/write lifecycle
 
@@ -233,10 +233,10 @@ The agent will automatically use Direct Mode (no need to open/close).
 
 Use `che-word-mcp` for reading and writing Microsoft Word (.docx) files.
 
-**Read-only** (Direct Mode — one step):
+**Read** (Direct Mode — one step):
 - `get_document_text` / `get_paragraphs` — read content
 - `list_images` / `search_text` — inspect elements
-- `export_markdown` — convert to Markdown
+- `export_markdown` — convert to Markdown (writes the Markdown file and extracts images into a figures directory)
 
 **Edit** (Session Mode — open→edit→save):
 1. `open_document` → get doc_id
@@ -434,7 +434,7 @@ Basic page setup (12):
 | `get_section_properties` | Read section properties such as page setup (Direct Mode) |
 | `insert_continuous_section_break` | Insert a continuous section break (no page break) |
 | `insert_column_break` | Insert a column break at a paragraph |
-| `set_columns` | Number of columns (1–4) and column spacing of the document's last section; `separator` is accepted but not written |
+| `set_columns` | Number of columns (1–4) and column spacing of the document's last section; `equal_width` and `separator` are accepted but not written |
 | `set_line_numbers` | Show line numbers for the document — not implemented: reports success but writes nothing (use `set_line_numbers_for_section`) |
 | `set_page_borders` | Page borders: each side on or off; style, colour, width and measure-from shared by all sides |
 | `set_text_direction` | Text direction of a paragraph or the document (vertical text) — not implemented: reports success but writes nothing |
@@ -461,7 +461,7 @@ Write tools (8):
 | `update_footer` | Update footer content |
 | `insert_page_number` | Insert page number field |
 | `insert_watermark` | Insert a diagonal text watermark into every header part (creates a default header when there is none) |
-| `insert_image_watermark` | Insert a centred picture watermark (png, jpg, jpeg, gif, bmp, tif, tiff; up to 10 MB) into every header part; a new document must be saved once first |
+| `insert_image_watermark` | Insert a centred picture watermark (png, jpg, jpeg, gif, bmp, tif, tiff; up to 10 MB) into every header part; a document made with `create_document` has to be saved with `save_document` and re-read first: call `reload_from_disk` on the same `doc_id`, or `close_document` and `open_document` again |
 | `remove_watermark` | Remove text and picture watermarks from every header part (succeeds when there is none) |
 
 Read + delete tools (8, **v3.3.0+**, closes #26 #27):
@@ -689,7 +689,7 @@ Modify tools (4):
 | Tool | Description |
 |------|-------------|
 | `update_content_control_text` | Replace text content of plainText / richText / date / bibliography / citation SDTs. Preserves `<w:sdtPr>` byte-identical. Returns `unsupported_type` for picture / dropdown / combo / checkbox / group / repeatingSection. |
-| `replace_content_control_content` | Replace full `<w:sdtContent>` XML with whitelist validation (rejects input containing `<w:sdt>`, `<w:body>`, `<w:sectPr>`, or XML declaration) |
+| `replace_content_control_content` | Replace full `<w:sdtContent>` XML. The check is a deny list: input that starts with `<?xml` once surrounding whitespace is removed, or that contains `<w:sdt`, `<w:body` or `<w:sectPr`, is rejected; nothing else is checked |
 | `delete_content_control` | Remove SDT, optionally unwrapping children (`keep_content: true` default) |
 | `update_repeating_section_item` | Replace text of single item by index (`out_of_bounds` for invalid index) |
 
@@ -700,7 +700,7 @@ SDT id allocation uses deterministic max+1 (was random in pre-v3.9.0). `list_cus
 | Tool | Description |
 |------|-------------|
 | `classify_form` | List the paragraphs of a .docx form that carry `w14:paraId`, with their kind and text (reads the file on disk) |
-| `apply_form` | Tidy a filled .docx form (the library behind `macdoc word form apply`) and write it to `output_path` |
+| `apply_form` | Tidy a filled .docx form (the library behind `macdoc word form apply`) and write it to `output_path`; an existing `output_path` is refused unless `overwrite: true` is passed |
 
 ### Document Protection (5 tools)
 

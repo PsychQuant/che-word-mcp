@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **文件測試加嚴，發版前會跑**（#311）。沒有工具的行為改變。
+  - `scripts/release.sh` 的前置檢查除了 `ScriptPipelineParityTests`，也跑 `Issue211VersionConsistencyTests`、`Issue306ToolCountDocsTests`、`Issue308DirectModeListTests`、`Issue312DocAccuracyTests`；任何一個失敗就不發版；有測試用替身指令實際執行腳本，確認失敗時以 3 結束、不會進到建置。
+  - 過期工具總數的比對改成一條規則：`245 工具`、`245 Tools`、`245 MCP tools`、`245 個 MCP 工具` 這些寫法現在都認得出來。
+  - README 工具段落：有工具列的分類標題一定要寫 `(N tools`／`(N 個`；子表標籤（例如 `Core (6):`）的數字要等於底下的工具列數；各分類的數字加起來要等於總數，總數要寫成 `(N Total)`／`（共 N 個）`；每一列的第一格只寫一個工具。工具段落只接受一種寫法：含 `|` 的行以 `|` 開頭與結尾、標題不縮排、不放 HTML 註解與程式碼區塊；別的寫法會讓測試失敗，不會被略過。分隔列以下每一列的第一格都要是工具，表格正下方要空一行或接標題；有工具列的分類裡，看起來像子表標籤的行（標題不算）一定要寫成 `(N)`、`(N, …)` 或 `(N，…)`。
+  - 版本歷史的檢查只看版本歷史段落，認得粗體、斜體、刪除線、行內程式碼與連結寫法的版本號，也認得大寫 `V` 與放在 `>` 引用裡的表格列；段落以外的表格不再被擋。段落裡要有連到 `CHANGELOG.md` 的連結，只認一種寫法：自成一段、以文字開頭的一行，寫著 `[CHANGELOG.md](CHANGELOG.md)`，前面只能有文字、空格、半形逗號與句號；段落裡也不能放 HTML 註解、程式碼區塊與以 `<` 開頭的行。
+  - Direct Mode 表格的檢查：恰有一行計數行、不接受補零的數字；計數行不能在前面沒關上的 HTML 註解或程式碼區塊（反引號或 `~` 圍欄）裡；縮排一到三格的表格與儲存格裡的 `\|` 現在讀得出來（原本會失敗，訊息也不對）；其他行用到同樣的字眼不再被當成計數行；儲存格裡的 HTML 註解會報錯。
+
+- **說明文字與實際行為對齊**（#312）。沒有工具的行為改變。
+  - server instructions 的 mode 表不再把 Direct Mode 說成唯讀，也不再說它的工具是「帶 `source_path` 的工具」：`export_markdown`、`export_script` 會寫輸出檔，帶 `source_path` 的工具也不全是 Direct Mode 工具。那一列改成指向下方的 Direct Mode Tools 清單。`README.md` 的小節標題與兩份 README 開頭的 Dual-Mode 功能列同步。
+  - `replace_content_control_content` 的工具說明把檢查稱為「禁止清單」並列出四項（去掉前後空白後以 `<?xml` 開頭，或內容含 `<w:sdt`、`<w:body`、`<w:sectPr`）；原本寫「白名單」，但其他內容一律接受。檢查本身沒有變（PsychQuant/ooxml-swift#254）。
+  - 兩份 README：`insert_image_watermark`（以 `create_document` 新建的文件要先 `save_document`，再對同一個 `doc_id` 呼叫 `reload_from_disk`，或關閉後重新 `open_document`）、`set_columns`（`equal_width` 也不會寫入）、`apply_form`（`output_path` 已存在時要帶 `overwrite: true`）。
+
 ## [4.10.0] - 2026-11-11
 
 > 新增表單整理工具 `classify_form`／`apply_form`。相依升到 ooxml-swift 3.22.0：開啟既有文件後若只做定點編輯，存檔時只重寫被編輯的 body 區塊（同一個 session 做過「加在文件尾端」的操作就不適用，見 Changed）；表格儲存格維持段落與巢狀表格的來源順序。用 `replace_text` 遮蔽內容的人請看 Changed 的說明。
@@ -1410,7 +1424,7 @@ Pre-fix caption like 「圖 4-1：xxx」 became 「圖 4-：xxx1」 after `wrap_
 
 Pre-fix body loop only processed top-level `.paragraph` BodyChild — silently skipped `.table` and `.contentControl(_, children:)`. SEQ fields anchored inside table cells or block-level SDTs were never updated, returning `update_all_fields completed: 0 SEQ fields found` for document docs (where caption paragraphs commonly live inside the table they describe). Same gap that #68 (v0.20.6) closed for `findBodyChildContainingText`.
 
-**MCP impact**: `update_all_fields` now finds and updates SEQ fields inside body-level table cells / block-level SDT children — automates the "Adam opens Word → Ctrl+A → F9" workflow step for document pipelines. Heading-count semantics: only top-level direct `.paragraph` body children count toward chapter-reset (container-nested headings do NOT trigger SEQ resets — conservative choice documented and pinned by test).
+**MCP impact**: `update_all_fields` now finds and updates SEQ fields inside body-level table cells / block-level SDT children — automates the "User opens Word → Ctrl+A → F9" workflow step for document pipelines. Heading-count semantics: only top-level direct `.paragraph` body children count toward chapter-reset (container-nested headings do NOT trigger SEQ resets — conservative choice documented and pinned by test).
 
 **Known incompleteness** (filed as follow-ups):
 - **PsychQuant/ooxml-swift#25** — header / footer / footnote / endnote SEQ scans still walk flat `.paragraphs` view (drops `.table` / `.contentControl` siblings). SEQ inside header/footer table cells, footer SDT children, footnote/endnote tables still silently skipped.
@@ -3843,7 +3857,7 @@ Four MCP tools rewritten on new ooxml-swift 0.8.0 primitives. Closes [#6](https:
 ### Added (manuscript-review-markdown-export change in PsychQuant/macdoc)
 
 - **New tools** — `export_revision_summary_markdown`, `compare_documents_markdown`, `export_comment_threads_markdown` (per-doc summary, multi-doc cumulative timeline, comment threading with author alias normalization). Closes [PsychQuant/che-word-mcp#2](https://github.com/PsychQuant/che-word-mcp/issues/2) [#3](https://github.com/PsychQuant/che-word-mcp/issues/3) [#4](https://github.com/PsychQuant/che-word-mcp/issues/4).
-- **`AuthorAliasMap` helper** — shared canonicalization map used by the new comment-threading and timeline tools (e.g., `kllay's PC` → `Lay`).
+- **`AuthorAliasMap` helper** — shared canonicalization map used by the new comment-threading and timeline tools (e.g., `reviewer-pc` → `Reviewer`).
 - **ooxml-swift `WordDocument.getCommentsFull()`** — additive API returning the complete `Comment` struct including `parentId` for reply threading. Existing `getComments()` tuple API unchanged.
 
 ### Changed (BREAKING)
