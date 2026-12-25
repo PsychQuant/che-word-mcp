@@ -146,6 +146,9 @@ final class Issue235NumericRangeValidationTests: XCTestCase {
             ]
         )
         XCTAssertEqual(r.isError, true, "paragraph_index far beyond the document's 1 paragraph must be rejected, not reported as success")
+        // #310: every call to this tool now fails; the range check must still
+        // be the reason given for an out-of-range index.
+        XCTAssertFalse(text(r).contains("is not implemented"), text(r))
     }
 
     func testSetTextDirectionRejectsOutOfRangeParagraphIndex() async throws {
@@ -159,5 +162,7 @@ final class Issue235NumericRangeValidationTests: XCTestCase {
             arguments: ["doc_id": .string("i235textdir"), "direction": .string("lrTb"), "paragraph_index": .int(9_223_372_036_854_775_807)]
         )
         XCTAssertEqual(r.isError, true, "paragraph_index far beyond the document's 1 paragraph must be rejected, not reported as success")
+        // #310: same as above — the range check answers first.
+        XCTAssertFalse(text(r).contains("is not implemented"), text(r))
     }
 }

@@ -241,7 +241,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `format_text` | 設定文字格式（粗體、斜體、顏色、字型）|
 | `set_paragraph_format` | 設定段落格式（對齊、間距）|
 | `apply_style` | 套用內建或自訂樣式 |
-| `set_language` | 設定文字的校訂語言（用於拼字檢查）——尚未實作：回報成功但不寫入 |
+| `set_language` | 設定文字的校訂語言（用於拼字檢查）——尚未實作，呼叫會回 isError（#310） |
 
 ### 段落版面 (6 個)
 
@@ -274,9 +274,9 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `add_column_to_table` | 在表格中新增一欄 |
 | `delete_column_from_table` | 從表格中刪除一欄 |
 | `set_cell_width` | 設定表格儲存格寬度 |
-| `set_cell_vertical_alignment` | 設定表格儲存格的垂直對齊方式——尚未實作：回報成功但不寫入 |
+| `set_cell_vertical_alignment` | 設定表格儲存格的垂直對齊方式——尚未實作，呼叫會回 isError（#310） |
 | `set_row_height` | 設定表格列高 |
-| `set_table_alignment` | 設定表格在頁面上的對齊方式——尚未實作：回報成功但不寫入 |
+| `set_table_alignment` | 設定表格在頁面上的對齊方式——尚未實作，呼叫會回 isError（#310） |
 | `get_cell_paragraphs` | 列出表格儲存格內的段落與 `paragraph_index`（支援 Direct Mode），供 `update_cell_paragraph` 定址 |
 | `update_cell_paragraph` | 只改寫儲存格內第 `paragraph_index` 個段落的文字，同格其他段落不動 |
 
@@ -343,9 +343,9 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `insert_continuous_section_break` | 插入連續分節符（不換頁的分節） |
 | `insert_column_break` | 在指定段落插入分欄符號 |
 | `set_columns` | 設定文件最後一節的欄數（1–4）與欄距；`equal_width` 與 `separator` 會接受但不會寫入 |
-| `set_line_numbers` | 設定文件行號顯示——尚未實作：回報成功但不寫入（請用 `set_line_numbers_for_section`） |
+| `set_line_numbers` | 設定文件行號顯示——尚未實作，呼叫會回 isError（#310）；請用 `set_line_numbers_for_section` |
 | `set_page_borders` | 設定頁面邊框（四邊可獨立顯示/隱藏，樣式/顏色/粗細/起算位置四邊共用） |
-| `set_text_direction` | 設定段落或文件的文字方向（直書）——尚未實作：回報成功但不寫入 |
+| `set_text_direction` | 設定段落或文件的文字方向（直書）——尚未實作，呼叫會回 isError（#310） |
 
 分節屬性 (7，**v3.10.0**)：
 | 工具 | 說明 |
@@ -465,7 +465,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 |------|------|
 | `insert_hyperlink` | 插入外部超連結 |
 | `insert_internal_link` | 插入連結至書籤 |
-| `insert_cross_reference` | 插入交互參照——尚未實作：回報成功但不寫入 |
+| `insert_cross_reference` | 插入交互參照——尚未實作，呼叫會回 isError（#310） |
 | `update_hyperlink` | 更新超連結 |
 | `delete_hyperlink` | 刪除超連結 |
 | `list_hyperlinks` | 列出文件中所有的超連結（支援 Direct Mode） |
@@ -619,7 +619,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `insert_toc` | 插入目錄 |
 | `insert_table_of_figures` | 插入圖表目錄 |
 | `insert_index` | 插入索引（根據已標記的索引項目） |
-| `insert_index_entry` | 標記文字為索引項目——尚未實作：回報成功但不寫入 |
+| `insert_index_entry` | 標記文字為索引項目——尚未實作，呼叫會回 isError（#310） |
 | `set_paragraph_border` | 設定段落邊框 |
 | `set_paragraph_shading` | 設定段落背景色 |
 | `set_character_spacing` | 設定字元間距 |

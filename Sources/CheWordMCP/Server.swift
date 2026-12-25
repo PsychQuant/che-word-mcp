@@ -5611,7 +5611,7 @@ actor WordMCPServer {
             // 10.3 set_line_numbers - 行號
             Tool(
                 name: "set_line_numbers",
-                description: "設定文件行號顯示",
+                description: "設定文件行號顯示。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#310）；要寫入行號請用 set_line_numbers_for_section",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -5735,7 +5735,7 @@ actor WordMCPServer {
             // 10.6 set_text_direction - 文字方向
             Tool(
                 name: "set_text_direction",
-                description: "設定段落或文件的文字方向（支援直書）",
+                description: "設定段落或文件的文字方向（支援直書）。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#310）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -6620,7 +6620,7 @@ actor WordMCPServer {
             // 12.2 insert_cross_reference - 插入交互參照
             Tool(
                 name: "insert_cross_reference",
-                description: "插入交互參照（連結到書籤、標題、圖表標號等）",
+                description: "插入交互參照（連結到書籤、標題、圖表標號等）。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#310）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -6692,7 +6692,7 @@ actor WordMCPServer {
             // 12.4 insert_index_entry - 標記索引項目
             Tool(
                 name: "insert_index_entry",
-                description: "標記文字為索引項目（用於生成索引）",
+                description: "標記文字為索引項目（用於生成索引）。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#310）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -6770,7 +6770,7 @@ actor WordMCPServer {
             // 13.1 set_language - 設定校訂語言
             Tool(
                 name: "set_language",
-                description: "設定文字的校訂語言（用於拼字檢查）",
+                description: "設定文字的校訂語言（用於拼字檢查）。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#310）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -7143,7 +7143,7 @@ actor WordMCPServer {
             // 13.15 set_table_alignment - 設定表格對齊
             Tool(
                 name: "set_table_alignment",
-                description: "設定表格在頁面上的對齊方式",
+                description: "設定表格在頁面上的對齊方式。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#310）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -7167,7 +7167,7 @@ actor WordMCPServer {
             // 13.16 set_cell_vertical_alignment - 設定儲存格垂直對齊
             Tool(
                 name: "set_cell_vertical_alignment",
-                description: "設定表格儲存格的垂直對齊方式",
+                description: "設定表格儲存格的垂直對齊方式。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#310）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -17649,16 +17649,17 @@ actor WordMCPServer {
         let restart = try Self.optionalStrictEnumString(args, "restart", allowed: ["continuous", "newSection", "newPage"]) ?? "continuous"
         let distance = try optionalInt(args, "distance") ?? 360  // 預設 0.25 inch
 
-        // 行號需要在 sectPr 中設定 <w:lnNumType>
-        // 目前 OOXMLSwift 的 SectionProperties 沒有直接支援
-        // 這需要在 DocxWriter 中處理
-
-        // 暫時只回傳設定訊息，實際需要擴展 ooxml-swift
-        if enable {
-            return "Line numbers enabled (start: \(start), count by: \(countBy), restart: \(restart), distance: \(distance) twips)"
-        } else {
-            return "Line numbers disabled"
-        }
+        // #310: this handler never wrote `<w:lnNumType>` — it validated the
+        // arguments and answered "enabled". The arguments are still validated
+        // above (a bad `restart` is a parameter error, not "not implemented"),
+        // then the call fails honestly. `set_line_numbers_for_section` is the
+        // tool that does persist line numbering.
+        _ = (start, countBy, restart, distance)
+        throw ToolNotImplemented(
+            tool: "set_line_numbers", issue: "#310",
+            missing: enable
+                ? "<w:lnNumType> into the section properties (<w:sectPr>) — set_line_numbers_for_section does write it, for one named section"
+                : "the removal of <w:lnNumType> from the section properties (<w:sectPr>) — set_line_numbers_for_section does write line numbering, for one named section")
     }
 
     /// 設定頁面邊框
@@ -17832,14 +17833,13 @@ actor WordMCPServer {
             }
         }
 
-        // 文字方向需要在段落或節屬性中設定 <w:textDirection>
-        // 目前 OOXMLSwift 沒有直接支援
-
-        if let pIndex = paragraphIndex {
-            return "Text direction set to '\(direction)' for paragraph \(pIndex)"
-        } else {
-            return "Text direction set to '\(direction)' for entire document"
-        }
+        // #310: `<w:textDirection>` was never written; the handler answered
+        // "set" after validating. Validation above stays, then fail honestly.
+        throw ToolNotImplemented(
+            tool: "set_text_direction", issue: "#310",
+            missing: paragraphIndex != nil
+                ? "<w:textDirection w:val=\"\(direction)\"/> into the paragraph properties (<w:pPr>)"
+                : "<w:textDirection w:val=\"\(direction)\"/> into the section properties (<w:sectPr>)")
     }
 
     /// 插入首字放大（Drop Cap）
@@ -19115,14 +19115,12 @@ actor WordMCPServer {
             throw ToolRefusal("Invalid reference type. Valid options: \(validTypes.joined(separator: ", "))")
         }
 
-        // 交互參照使用 REF field
-        var result = "Cross-reference inserted at paragraph \(paragraphIndex)"
-        result += " (type: \(referenceType), target: \(referenceTarget), format: \(format)"
-        if includeHyperlink {
-            result += ", hyperlinked"
-        }
-        result += ")"
-        return result
+        // #310: the REF field was never written; the handler only composed
+        // a sentence saying it had been inserted. Fail honestly instead.
+        _ = (format, includeHyperlink)
+        throw ToolNotImplemented(
+            tool: "insert_cross_reference", issue: "#310",
+            missing: "a REF field ({ REF \(referenceTarget) … }) into paragraph \(paragraphIndex)")
     }
 
     /// 插入圖表目錄
@@ -19196,23 +19194,12 @@ actor WordMCPServer {
             throw WordError.invalidIndex(paragraphIndex)
         }
 
-        // 索引項目使用 XE field
-        // { XE "main entry:sub entry" \b \i \t "see also" }
-        var result = "Index entry marked: \"\(mainEntry)\""
-        if let sub = subEntry {
-            result += ":\"\(sub)\""
-        }
-        if let xref = crossReference {
-            result += " (see also: \(xref))"
-        }
-        if bold {
-            result += " [bold]"
-        }
-        if italic {
-            result += " [italic]"
-        }
-        result += " at paragraph \(paragraphIndex)"
-        return result
+        // #310: the XE field was never written; the handler only composed a
+        // sentence saying the entry had been marked. Fail honestly instead.
+        _ = (subEntry, crossReference, bold, italic)
+        throw ToolNotImplemented(
+            tool: "insert_index_entry", issue: "#310",
+            missing: "an XE field ({ XE \"\(mainEntry)\" }) into paragraph \(paragraphIndex)")
     }
 
     /// 插入索引
@@ -19275,23 +19262,13 @@ actor WordMCPServer {
         let paragraphIndex = try optionalInt(args, "paragraph_index")
         let noProofing = try optionalBool(args, "no_proofing") ?? false
 
-        // 語言設定需要在 RunProperties 中加入 <w:lang> 元素
-        // 目前 OOXMLSwift 的 RunProperties 沒有支援 language 屬性
-        // 需要擴展 ooxml-swift 來完整支援此功能
-
-        if let pIndex = paragraphIndex {
-            var result = "Language set to '\(language)' for paragraph \(pIndex)"
-            if noProofing {
-                result += " (proofing disabled)"
-            }
-            return result
-        } else {
-            var result = "Language set to '\(language)' for entire document"
-            if noProofing {
-                result += " (proofing disabled)"
-            }
-            return result
-        }
+        // #310: `<w:lang>` was never written (ooxml-swift's RunProperties
+        // has no language field); the handler answered "set" regardless.
+        // Fail honestly instead.
+        _ = (paragraphIndex, noProofing)
+        throw ToolNotImplemented(
+            tool: "set_language", issue: "#310",
+            missing: "<w:lang w:val=\"\(language)\"/> into the run properties (<w:rPr>) of the targeted text")
     }
 
     /// 設定段落不分頁
@@ -20056,8 +20033,11 @@ actor WordMCPServer {
             throw WordError.invalidIndex(tableIndex)
         }
 
-        // 表格對齊需要在 <w:tblPr> 中設定 <w:jc>
-        return "Table \(tableIndex) alignment set to '\(alignment)'"
+        // #310: `<w:jc>` was never written into `<w:tblPr>`; the handler
+        // answered "set" after validating. Fail honestly instead.
+        throw ToolNotImplemented(
+            tool: "set_table_alignment", issue: "#310",
+            missing: "<w:jc w:val=\"\(alignment)\"/> into the table properties (<w:tblPr>) of table \(tableIndex)")
     }
 
     /// 設定儲存格垂直對齊
@@ -20099,8 +20079,11 @@ actor WordMCPServer {
             throw WordError.invalidIndex(col)
         }
 
-        // 儲存格垂直對齊需要在 <w:tcPr> 中設定 <w:vAlign>
-        return "Cell vertical alignment set to '\(alignment)' for table \(tableIndex), row \(row), col \(col)"
+        // #310: `<w:vAlign>` was never written into `<w:tcPr>`; the handler
+        // answered "set" after validating. Fail honestly instead.
+        throw ToolNotImplemented(
+            tool: "set_cell_vertical_alignment", issue: "#310",
+            missing: "<w:vAlign w:val=\"\(alignment)\"/> into the cell properties (<w:tcPr>) of table \(tableIndex), row \(row), col \(col)")
     }
 
     // MARK: - v3.3.0: Phase 2A — Theme tools (#28)
@@ -21841,7 +21824,7 @@ actor WordMCPServer {
         }
         // R2 (LOW-MEDIUM, independent review of #138/#139/#140/#141/#235):
         // `insert_cross_reference`/`set_text_direction` are the other two
-        // stub tools with an index-shaped parameter — both got an upper
+        // not-implemented tools (#310) with an index-shaped parameter — both got an upper
         // bound so `Int.max` is rejected instead of reported as success.
         // This tool previously only checked the lower bound, leaving that
         // inconsistent. `doc.getAllSections()` always returns exactly one
