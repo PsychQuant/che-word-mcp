@@ -12121,8 +12121,9 @@ actor WordMCPServer {
         // 轉換為 Markdown
         let markdown = try wordConverter.convertToString(document: document, options: options)
 
-        // 寫入檔案
-        try markdown.write(toFile: outputPath, atomically: true, encoding: .utf8)
+        // 寫入檔案。#322：和 refuseOutputOverSource 一樣用檔案 URL 解讀路徑；直接用
+        // 路徑字串寫檔時，符號連結目錄接 `..` 的相對路徑會指到另一個檔案
+        try markdown.write(to: URL(fileURLWithPath: outputPath), atomically: true, encoding: .utf8)
         let figCount = (try? FileManager.default.contentsOfDirectory(atPath: figuresDir.path))?.count ?? 0
         if figCount > 0 {
             return "Exported Markdown to: \(outputPath) (\(figCount) figures in \(figuresDir.path))"

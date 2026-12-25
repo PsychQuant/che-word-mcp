@@ -111,6 +111,42 @@ final class Issue322ExportOutputPathIsSourceTests: XCTestCase {
         try await assertRefusesEverySpelling(tool: "export_markdown", outputKey: "path")
     }
 
+    /// A relative output path through a symlinked directory and `..` has two
+    /// readings: the file system follows the symlink first and ends at the
+    /// source, a file URL drops `ln/..` first and ends beside it. The guard
+    /// compares file URLs, so the write has to go through one as well; a write
+    /// through the raw path string replaced the source. Either answer, a
+    /// refusal or an output file elsewhere, is fine as long as the source stays
+    /// byte-identical.
+    func testRelativePathThroughSymlinkedDirectoryNeverReplacesSource() async throws {
+        for (tool, outputKey) in [("export_script", "output_path"), ("export_markdown", "path")] {
+            let dir = try makeScratch()
+            let sub = dir.appendingPathComponent("real/sub")
+            try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+            let source = dir.appendingPathComponent("real/source.docx")
+            try makeDocx(at: source)
+            let original = try Data(contentsOf: source)
+            try FileManager.default.createSymbolicLink(
+                at: dir.appendingPathComponent("ln"), withDestinationURL: sub)
+
+            // Relative to the current directory without changing it: up to the
+            // root, then down to the scratch directory.
+            let current = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            let output = String(repeating: "../", count: current.pathComponents.count - 1)
+                + dir.path.dropFirst() + "/ln/../source.docx"
+            XCTAssertTrue(FileManager.default.fileExists(atPath: output),
+                          "the file system must read this spelling as the source: \(output)")
+
+            let server = await WordMCPServer()
+            let result = await server.invokeToolForTesting(name: tool, arguments: [
+                "source_path": .string(source.path),
+                outputKey: .string(output),
+            ])
+            XCTAssertEqual(try Data(contentsOf: source), original,
+                           "\(tool) must leave the source byte-identical: \(text(result))")
+        }
+    }
+
     /// The oplog sidecar is `from_oplog`'s other input; the script must not
     /// be written over it either.
     func testExportScriptFromOplogRefusesOutputPathEqualToSidecar() async throws {
