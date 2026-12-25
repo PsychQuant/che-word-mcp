@@ -694,10 +694,78 @@ final class ScriptPipelineParityTests: XCTestCase {
     }
 
     func testSkipReasonIsNilWhenNoCLIVersionDeclared() {
-        XCTAssertNil(ProcessInfo.processInfo.environment["MACDOC_CLI_OOXML_SWIFT_VERSION"],
-                     "test premise: this variable must not already be set in the test environment")
-        XCTAssertNil(Self.skipReasonForOOXMLVersionMismatch(),
+        XCTAssertNil(Self.skipReason(declaringCLIVersion: nil),
                      "no CLI-side version declared → no alignment claim, no skip reason")
+    }
+
+    /// Sets an environment variable (nil removes it) and returns the closure
+    /// that puts the environment back the way it was (#315): a value that was
+    /// there before is set again, and only a variable that did not exist is
+    /// removed. The teardowns used to `unsetenv` unconditionally, so a value
+    /// present before the test was gone for every test that ran after it.
+    private static func overrideEnvironment(_ name: String, _ value: String?) -> () -> Void {
+        let original = getenv(name).map { String(cString: $0) }
+        if let value {
+            setenv(name, value, 1)
+        } else {
+            unsetenv(name)
+        }
+        return {
+            if let original {
+                setenv(name, original, 1)
+            } else {
+                unsetenv(name)
+            }
+        }
+    }
+
+    /// The guard's answer with the CLI-side version declared as `cliVersion`
+    /// (nil: not declared), whatever the maintainer declared for this run. The
+    /// guard's own tests go through here instead of assuming the variable is
+    /// unset: declaring it for the gated cross-checks is the documented use
+    /// (#175), and must not fail the release pre-flight. The declaration is
+    /// put back before this returns, so there is no teardown to forget.
+    private static func skipReason(declaringCLIVersion cliVersion: String?) -> String? {
+        let restore = overrideEnvironment("MACDOC_CLI_OOXML_SWIFT_VERSION", cliVersion)
+        defer { restore() }
+        return skipReasonForOOXMLVersionMismatch()
+    }
+
+    func testGuardTestsIgnoreAndKeepTheDeclaredCLIVersion() {
+        let name = "MACDOC_CLI_OOXML_SWIFT_VERSION"
+        let restore = Self.overrideEnvironment(name, "0.0.1-declared-for-this-run")
+        defer { restore() }
+
+        XCTAssertNil(Self.skipReason(declaringCLIVersion: nil),
+                     "a version declared for the whole run must not leak into the not-declared case")
+        XCTAssertEqual(getenv(name).map { String(cString: $0) }, "0.0.1-declared-for-this-run",
+                       "removing the declaration for one check must not remove it for later tests")
+
+        XCTAssertNotNil(Self.skipReason(declaringCLIVersion: "0.0.2-declared-by-the-check"))
+        XCTAssertEqual(getenv(name).map { String(cString: $0) }, "0.0.1-declared-for-this-run",
+                       "declaring another version for one check must not replace it for later tests")
+    }
+
+    func testEnvironmentOverrideRestoresAPreexistingValue() {
+        let name = "CHE_WORD_MCP_ISSUE315_PREEXISTING"
+        setenv(name, "before", 1)
+        addTeardownBlock { unsetenv(name) }
+
+        let restore = Self.overrideEnvironment(name, "during")
+        XCTAssertEqual(getenv(name).map { String(cString: $0) }, "during")
+        restore()
+        XCTAssertEqual(getenv(name).map { String(cString: $0) }, "before",
+                       "a value that was set before the override must be put back, not removed")
+    }
+
+    func testEnvironmentOverrideRemovesAVariableThatDidNotExist() {
+        let name = "CHE_WORD_MCP_ISSUE315_ABSENT"
+        unsetenv(name)
+
+        let restore = Self.overrideEnvironment(name, "during")
+        XCTAssertEqual(getenv(name).map { String(cString: $0) }, "during")
+        restore()
+        XCTAssertNil(getenv(name), "a variable that did not exist before must not be left behind")
     }
 
     // `throws` + `try`, not `try!`: XCTUnwrap reports a nil value by throwing,
@@ -706,9 +774,7 @@ final class ScriptPipelineParityTests: XCTestCase {
     // e.g. under `swift package edit`).
     func testSkipReasonNamesBothVersionsOnMismatch() throws {
         let mcpVersion = try XCTUnwrap(Self.resolvedOOXMLSwiftVersion())
-        setenv("MACDOC_CLI_OOXML_SWIFT_VERSION", "0.0.1-definitely-not-\(mcpVersion)", 1)
-        addTeardownBlock { unsetenv("MACDOC_CLI_OOXML_SWIFT_VERSION") }
-        let reason = Self.skipReasonForOOXMLVersionMismatch()
+        let reason = Self.skipReason(declaringCLIVersion: "0.0.1-definitely-not-\(mcpVersion)")
         let unwrapped = try XCTUnwrap(reason)
         XCTAssertTrue(unwrapped.contains(mcpVersion), "reason must name the MCP-side version: \(unwrapped)")
         XCTAssertTrue(unwrapped.contains("0.0.1-definitely-not-\(mcpVersion)"),
@@ -717,9 +783,7 @@ final class ScriptPipelineParityTests: XCTestCase {
 
     func testSkipReasonIsNilWhenBothVersionsAgree() throws {
         let mcpVersion = try XCTUnwrap(Self.resolvedOOXMLSwiftVersion())
-        setenv("MACDOC_CLI_OOXML_SWIFT_VERSION", mcpVersion, 1)
-        addTeardownBlock { unsetenv("MACDOC_CLI_OOXML_SWIFT_VERSION") }
-        XCTAssertNil(Self.skipReasonForOOXMLVersionMismatch(),
+        XCTAssertNil(Self.skipReason(declaringCLIVersion: mcpVersion),
                      "matching versions must not produce a skip reason")
     }
 
