@@ -1065,6 +1065,8 @@ actor WordMCPServer {
     Best for quick inspection: listing images, reading text, searching, checking properties.
     Two of the Direct Mode tools also write to disk: `export_markdown` writes the Markdown file and extracts the document's images into a figures directory (`figures/` next to the Markdown file unless `figures_directory` is given), and `export_script` writes the script file. The other Direct Mode tools only read.
 
+    `export_markdown` and `export_script` overwrite an existing file at the output path without asking; they have no `overwrite` parameter, unlike `execute_script` and `apply_form`. An output path that is the `source_path` document itself is refused and nothing is written.
+
     ```
     list_images: { "source_path": "/path/to/file.docx" }
     search_text: { "source_path": "/path/to/file.docx", "query": "keyword" }
@@ -3061,7 +3063,7 @@ actor WordMCPServer {
                         ]),
                         "path": .object([
                             "type": .string("string"),
-                            "description": .string("Markdown 匯出路徑")
+                            "description": .string("Markdown 匯出路徑（不可與 source_path 是同一個檔案，否則拒絕）")
                         ]),
                         "figures_directory": .object([
                             "type": .string("string"),
@@ -7253,7 +7255,7 @@ actor WordMCPServer {
                         ]),
                         "output_path": .object([
                             "type": .string("string"),
-                            "description": .string("輸出 .mdocx.swift 路徑（已存在則覆寫）")
+                            "description": .string("輸出 .mdocx.swift 路徑（已存在則覆寫；與 source_path 是同一個檔案時拒絕）")
                         ]),
                         "slots": .object([
                             "type": .string("array"),
@@ -12076,6 +12078,9 @@ actor WordMCPServer {
         guard FileManager.default.fileExists(atPath: sourcePath) else {
             throw WordError.fileNotFound(sourcePath)
         }
+        // #322: never write the Markdown over the document it is exported from.
+        try refuseOutputOverSource(
+            outputPath: outputPath, outputParameter: "path", sourcePath: sourcePath)
 
         // 檢查 Word lock file
         let sourceURL = URL(fileURLWithPath: sourcePath)
@@ -12118,8 +12123,9 @@ actor WordMCPServer {
         // 轉換為 Markdown
         let markdown = try wordConverter.convertToString(document: document, options: options)
 
-        // 寫入檔案
-        try markdown.write(toFile: outputPath, atomically: true, encoding: .utf8)
+        // 寫入檔案。#322：和 refuseOutputOverSource 一樣用檔案 URL 解讀路徑；直接用
+        // 路徑字串寫檔時，符號連結目錄接 `..` 的相對路徑會指到另一個檔案
+        try markdown.write(to: URL(fileURLWithPath: outputPath), atomically: true, encoding: .utf8)
         let figCount = (try? FileManager.default.contentsOfDirectory(atPath: figuresDir.path))?.count ?? 0
         if figCount > 0 {
             return "Exported Markdown to: \(outputPath) (\(figCount) figures in \(figuresDir.path))"

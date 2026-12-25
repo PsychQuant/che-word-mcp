@@ -177,6 +177,8 @@ RUN_FUZZ=1 swift test --filter FuzzExtremeParamsGateTests
 
 Pass a file path directly. No need to call `open_document` first. Best for quick inspection. The tools read the document from disk. Two of the Direct Mode tools also write to disk: `export_markdown` writes the Markdown file and extracts the document's images into a figures directory (`figures/` next to the Markdown file unless `figures_directory` is given), and `export_script` writes the script file. The other Direct Mode tools only read.
 
+`export_markdown` and `export_script` overwrite an existing file at the output path without asking; they have no `overwrite` parameter, unlike `execute_script` and `apply_form`. An output path that is the `source_path` document itself is refused and nothing is written.
+
 ```
 # Pass source_path in place of doc_id — one step (a tool's other required parameters still apply)
 list_images: { "source_path": "/path/to/file.docx" }
