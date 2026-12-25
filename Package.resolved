@@ -41,8 +41,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/PsychQuant/ooxml-swift.git",
       "state" : {
-        "revision" : "59a4c0fe55d7793c568c32f73974851183f01161",
-        "version" : "3.19.0"
+        "revision" : "32f603da39d43c547d5ffededb213a3a09988092",
+        "version" : "3.22.0"
       }
     },
     {

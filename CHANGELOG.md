@@ -48,6 +48,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `index`／`into_table_cell`／`after_image_id`／附加到最後的定位方式不受影響。此預設也適用於
   未開修訂的呼叫。縮排參數另見 #278。
 
+- **文件測試加嚴，發版前會跑**（#311）。沒有工具的行為改變。
+  - `scripts/release.sh` 的前置檢查除了 `ScriptPipelineParityTests`，也跑 `Issue211VersionConsistencyTests`、`Issue306ToolCountDocsTests`、`Issue308DirectModeListTests`、`Issue312DocAccuracyTests`；任何一個失敗就不發版；有測試用替身指令實際執行腳本，確認失敗時以 3 結束、不會進到建置。
+  - 過期工具總數的比對改成一條規則：`245 工具`、`245 Tools`、`245 MCP tools`、`245 個 MCP 工具` 這些寫法現在都認得出來。
+  - README 工具段落：有工具列的分類標題一定要寫 `(N tools`／`(N 個`；子表標籤（例如 `Core (6):`）的數字要等於底下的工具列數；各分類的數字加起來要等於總數，總數要寫成 `(N Total)`／`（共 N 個）`；每一列的第一格只寫一個工具。工具段落只接受一種寫法：含 `|` 的行以 `|` 開頭與結尾、標題不縮排、不放 HTML 註解與程式碼區塊；別的寫法會讓測試失敗，不會被略過。分隔列以下每一列的第一格都要是工具，表格正下方要空一行或接標題；有工具列的分類裡，看起來像子表標籤的行（標題不算）一定要寫成 `(N)`、`(N, …)` 或 `(N，…)`。
+  - 版本歷史的檢查只看版本歷史段落，認得粗體、斜體、刪除線、行內程式碼與連結寫法的版本號，也認得大寫 `V` 與放在 `>` 引用裡的表格列；段落以外的表格不再被擋。段落裡要有連到 `CHANGELOG.md` 的連結，只認一種寫法：自成一段、以文字開頭的一行，寫著 `[CHANGELOG.md](CHANGELOG.md)`，前面只能有文字、空格、半形逗號與句號；段落裡也不能放 HTML 註解、程式碼區塊與以 `<` 開頭的行。
+  - Direct Mode 表格的檢查：恰有一行計數行、不接受補零的數字；計數行不能在前面沒關上的 HTML 註解或程式碼區塊（反引號或 `~` 圍欄）裡；縮排一到三格的表格與儲存格裡的 `\|` 現在讀得出來（原本會失敗，訊息也不對）；其他行用到同樣的字眼不再被當成計數行；儲存格裡的 HTML 註解會報錯。
+
+- **說明文字與實際行為對齊**（#312）。沒有工具的行為改變。
+  - server instructions 的 mode 表不再把 Direct Mode 說成唯讀，也不再說它的工具是「帶 `source_path` 的工具」：`export_markdown`、`export_script` 會寫輸出檔，帶 `source_path` 的工具也不全是 Direct Mode 工具。那一列改成指向下方的 Direct Mode Tools 清單。`README.md` 的小節標題與兩份 README 開頭的 Dual-Mode 功能列同步。
+  - `replace_content_control_content` 的工具說明把檢查稱為「禁止清單」並列出四項（去掉前後空白後以 `<?xml` 開頭，或內容含 `<w:sdt`、`<w:body`、`<w:sectPr`）；原本寫「白名單」，但其他內容一律接受。檢查本身沒有變（PsychQuant/ooxml-swift#254）。
+  - 兩份 README：`insert_image_watermark`（以 `create_document` 新建的文件要先 `save_document`，再對同一個 `doc_id` 呼叫 `reload_from_disk`，或關閉後重新 `open_document`）、`set_columns`（`equal_width` 也不會寫入）、`apply_form`（`output_path` 已存在時要帶 `overwrite: true`）。
+
+## [4.10.0] - 2026-11-11
+
+> 新增表單整理工具 `classify_form`／`apply_form`。相依升到 ooxml-swift 3.22.0：開啟既有文件後若只做定點編輯，存檔時只重寫被編輯的 body 區塊（同一個 session 做過「加在文件尾端」的操作就不適用，見 Changed）；表格儲存格維持段落與巢狀表格的來源順序。用 `replace_text` 遮蔽內容的人請看 Changed 的說明。
+
+### Added
+
+- **`classify_form`／`apply_form`：表單整理工具**（#300）。macdoc `word form classify|apply` 背後的函式庫 DocxForm 在 ooxml-swift 3.21.0 成為 library product（PsychQuant/ooxml-swift#238），這兩個工具是它的 MCP 介面，行為與 CLI 相同。兩者都直接以檔案路徑操作，不用 `doc_id`：DocxForm 只以字串修改 `word/document.xml` 裡被點名的元素，其他 part 逐位元組照抄，表單不經過 typed model 重新序列化。它們讀的是磁碟上的檔案，session 裡還沒存檔的編輯看不到。
+  - `classify_form`（`source_path`、`include_grid`）回傳 JSON：帶 `w14:paraId` 的段落的 `para_id`、`kind`、全文。`kind` 依序判定、先符合者為準：`list-checkbox`（段落自己的清單編號是方框）、`checkbox-line`（文字含方框字元）、`table-field`（在儲存格內）、`body`。沒有 `w14:paraId` 的段落不列出也不計數；paraId 不是 8 位十六進位的段落略過，數量記在 `skipped_invalid_para_ids`。`numbering_readable` 為 false 時表示 numbering part 無法解析、`list-checkbox` 沒有判定（CLI 對應的是 note 行；沒有這個 part 時為 true）。`include_grid` 為 true 時，表格內段落另附 `position`（例 `t1:r2c3`）與 `cell`，格線無法判讀的表格列在 `unreadable_tables`；表號在檢查 paraId 之前就記下，所以整張表都是無效 paraId 時也會列出（macdoc CLI 的 classify 會漏掉這種表）。
+  - `apply_form` 整理已填寫的表單，寫到 `output_path`：`fields` 統一儲存格裡填寫欄的格式（字級、靠左、所在儲存格垂直置中，去掉段落樣式、縮排與同格空段落；文字不變），`table_defaults` 以表格為單位點名填寫欄，`checkbox_font` 把本文所有方框字元改用同一字型（不限 paraId），`tick_list` 拿掉段落自己的清單編號並加上 ■，`insertions` 在錨點後插入沿用錨點格式的段落，`removals` 刪除段落，`removed_tables` 刪除整張表，`truncate_from` 從一段刪到本文結尾。任何一項不成立就整份拒絕、不寫出檔案；輸出已存在時要帶 `overwrite`。成功時回傳 JSON（`written`、只在有填寫欄時出現的 `field_size`、`field_size_derived`、`table_defaults` 每個錨點的 `fill_cells`／`partial_cells`／`skipped_cells`、`skipped_cleanups`、`skipped_checkbox_runs`、`added_final_paragraph`）。
+  - 參數名稱跟著函式庫 `FormPlan` 的欄位，不沿用 CLI 旗標；`table_defaults` 是 `{anchor, columns: [{from, to}], rows: [{from, to}]}` 物件陣列，不是 CLI 的字串語法，欄列範圍錯誤時拒絕訊息會寫出 `table_defaults` 與 `columns`／`rows`。`field_size` 是 JSON 數值（12、10.5）；省略時取指定欄位明確字級的眾數、同票取大，指定的欄位都沒有明確字級時才拒絕。布林與數值參數走 #232 的嚴格讀取，型別錯一律具名拒絕。拒絕訊息裡來自呼叫端或檔案的文字，控制字元與雙向排版字元換成空白（與 CLI 相同）。
+  - **已知限制**：
+    - 拒絕訊息照錄函式庫 `FormError`／`DocxPackageError` 的原文，其中有些寫著 macdoc CLI 的旗標名稱，例如輸出檔已存在時寫「使用 --force 覆寫」（這裡對應 `overwrite`）、無法推得字級時寫「請用 --field-size 指定」（對應 `field_size`），另有 `--remove-table`、`--table-defaults`、`classify --grid` 等；旗標與參數的對照寫在 `apply_form` 的工具描述裡。訊息由函式庫產生，要改得在 ooxml-swift 讓訊息不綁定單一呼叫端的介面。
+    - `apply_form` 在輸出檔旁建立名為 `.macdoc-form-<UUID>` 的暫存目錄（寫完即刪，寫入中途被中止時會留下）；讀取上限是解壓後 512 MB，`apply_form` 無法調低。`classify_form` 也用同一個上限，回傳的全文沒有長度上限。
+    - `output_path` 與 `source_path` 是同一個檔案且帶 `overwrite` 時，原檔會被取代（與 CLI `--force` 相同）。
+
+### Changed
+
+- **相依升到 ooxml-swift 3.22.0**（#305）。這次升級本身沒有新增或修改工具；以下是既有工具可觀察到的變化。che-word-mcp 不使用函式庫的 tree-backed 讀法，函式庫發布說明裡 tree-backed 的部分不適用。
+  - **只做定點編輯時，存檔只重寫被編輯的 body 區塊**（PsychQuant/ooxml-swift#133）。過去任何會讓 `word/document.xml` 標成已修改的編輯（`update_paragraph`、`delete_paragraph`、帶位置的 `insert_paragraph`、`insert_table`、`replace_text`、頁面設定等）都讓整份 `word/document.xml` 由 typed model 重寫，typed model 讀不進來的內容會從沒人碰過的段落與表格消失。現在沒被編輯的段落與表格，以及 `word/document.xml` 裡 `<w:body>` 以外的部分（XML 宣告、根元素、`w:background` 等），沿用原檔的 bytes。
+    - **這只在同一個 session 沒有做過「加在文件尾端」的操作時成立**，條件與做法見下方「函式庫端仍開著的限制」第一條。存檔時不會提示走的是哪一條路。
+    - 沒被編輯的區塊因此保留 typed model 讀不進來的形態，例如 DrawingML 文字方塊（含文字方塊 run 裡的公式）、段落層的分節符（`w:pPr/w:sectPr`）、`w:gridCol`、核取方塊內容控制項的狀態，以及特定位置（巢狀表格儲存格內等）的純空白 `w:t`。
+    - **用 `replace_text`／`replace_text_batch` 遮蔽內容時要注意**：取代不會進入文字方塊與公式（`m:oMath`），`scope: "all"` 也一樣，這兩處的原文可能留在存檔裡。沒被取代命中的段落現在沿用原 bytes，所以其中文字方塊與公式的原文會原樣保留。被命中的那一段仍整段重寫，段內的 DrawingML 文字方塊仍會被丟掉，裡面的公式會被移到段落本身。同一個 session 若先做過加在文件尾端的操作，存檔會退回整份重寫。遮蔽後請另外檢查存檔裡的 `word/document.xml`，不要只看工具回報的取代筆數。
+    - 沒被編輯的區塊不再被正規化，例如 `<w:i w:val="false"/>` 不會改寫成 `w:val="0"`。來源沒有 body 層 `sectPr`、也沒改過頁面設定時，不再自動補上預設的 `sectPr`。
+    - 不同種類的修訂共用同一個 id 的文件：沒被編輯的段落存檔時保留來源的 id，重新開啟後會再被分開編號，兩筆修訂都仍可用 `revision_id` 指定。
+    - 不變的部分：開啟後沒有任何編輯就存檔，`word/document.xml` 本來就逐位元組保留。
+  - **表格儲存格裡段落與巢狀表格的順序，重寫時維持來源順序**（PsychQuant/ooxml-swift#248）。過去編輯表格的任何一格，同一張表格裡含巢狀表格的其他儲存格會被改成「全部段落、再全部巢狀表格、結尾補一個空段」。
+    - **行為改變**：對以巢狀表格開頭的儲存格用 `update_cell`，文字現在留在表格後面的段落；過去會被搬到表格前面，並另補一個空段。
+    - 儲存格內部有讀不進 typed model 的區塊層內容控制項時，它之後整份文件的保留空白不再對錯位置。過去讀檔當下就會錯位，讀取與存檔的結果都受影響，純空白的 `w:t` 可能變成空字串。包住整列或整格的內容控制項仍會造成錯位（PsychQuant/ooxml-swift#249）。
+  - 函式庫端仍開著的限制：
+    - **同一個 session 裡，只要做過一次「加在文件尾端」的操作，之後的任何編輯都會退回整份重寫**，上面的損失會再出現（PsychQuant/ooxml-swift#241）。會加在尾端的操作：不帶位置參數的 `insert_paragraph`、`insert_bullet_list`、`insert_page_break`、`insert_hyperlink`（以上四個實測過），以及依函式庫呼叫點推得的 `insert_numbered_list`、`insert_section_break`、`insert_image`、`insert_image_from_path`、`insert_internal_link`。`open_document` 帶 `profile: "official"` 時，依程式碼整個 session 都是整份重寫。要保留沒被編輯的內容，先做完所有定點編輯、最後才在尾端加內容，或給插入工具明確的位置（`index`、`after_text` 等）。只在尾端加內容、之後不再編輯就存檔，內容會保留。
+    - 被編輯的那個區塊仍由 typed model 整塊重寫，單位是 body 層的區塊：改表格裡的一格，整張表格都會重寫，表格內 typed model 讀不進來的內容仍會遺失（PsychQuant/ooxml-swift#249）。
+    - 對某個儲存格加減段落或巢狀表格之後，那一格退回舊的輸出形狀，內容仍會重排（PsychQuant/ooxml-swift#252）。把同一個 block 移除再放回去也算；這個操作序列在上一版會保留原 bytes，這一版會重排。
+    - 區塊被移動（刪掉後在別處插入同一個值），或同一個區塊有兩個沒改過的複本時，這些區塊改由 typed model 重寫；相鄰兩段對調時，被重寫的可能是沒被移動的那一段。其他退回整份重寫的條件見函式庫 3.22.0 的發布說明。
+    - `delete_header` 沒有清掉分節屬性裡的 `w:headerReference`（#303），存檔後會留下懸空的參照。過去若同一個 session 還有其他正文編輯，整份重寫會順帶丟掉段落層的 `sectPr`（連同分節符本身），懸空的參照也跟著消失；現在沒被編輯的段落層 `sectPr` 原樣保留，參照也會留下。
+
+- **相依升到 ooxml-swift 3.21.0**（#300，為了 `DocxForm` product）。中間的 3.20.0 也一起帶進來，對既有工具可觀察的影響：
+  - 任何編輯後存檔，`<w:color>` 的 `w:themeColor`／`w:themeTint`／`w:themeShade` 與 `<w:rFonts>` 的 theme 字型不再從整份文件消失（函式庫端修正，追蹤於 #274）。連帶影響：編輯過的 Word 文件保留這些屬性之後，`export_script`／`get_script_coverage` 對這類段落改走 raw channel，覆蓋率數字會比過去低（回到與未編輯原檔一致）。只有 theme 顏色、沒有明確 `w:val` 的 run，存檔一次後讀回的 `color` 是 `"auto"`。
+  - `accept_revision`／`reject_revision` 依修訂 id 找目標，不再依記錄下來的段落索引與文字比對（函式庫端修正，追蹤於 #280）。讀檔時不同種類的修訂共用同一個 id 會被重新編號；已沒有任何段落帶著的孤兒修訂，接受或拒絕時只移除記錄、不動文字。
+  - 帶 `revision_id` 的 `reject_revision` 遇到還不支援的段落記號插入（段落裡有超連結、書籤、註解範圍、欄位、內容控制項或註腳參照，或沒有下一段可以併入）時改為回錯誤，不再悄悄刪除內容或變成接受（PsychQuant/ooxml-swift#230 追蹤實作 Word 的合併行為）。**`reject_revision(all: true)` 與 `reject_all_revisions` 不是這樣**：它們呼叫的批次拒絕會吞掉這個錯誤，修訂留在文件裡、工具仍回報全部拒絕。這是既有缺陷，尚未合併的 PR #281（#275）改成逐筆處理並列出留下的修訂。
+  - `insert_text_as_revision`／`delete_text_as_revision` 拒絕在另一筆追蹤插入的內部編輯（巢狀修訂見 #293）。
+  - 3.20.0 帶進、仍開著的函式庫缺陷：Word 寫的段落記號插入從 model 重新輸出時遺失屬性與日期，並多列一筆沒有文字的修訂（PsychQuant/ooxml-swift#231）；accept-all／reject-all 改依 id 解析後慢 3 到 8 倍，處理期間會擋住其他工具呼叫（PsychQuant/ooxml-swift#233）。
+  - 這次只升相依、補 #300 的工具；#274、#280 的 MCP 端回歸測試與結案在各自的 issue。
+
 ## [4.9.0] - 2026-09-28
 
 > **安全修正：`remove_watermark`／`insert_watermark`／`insert_image_watermark` 在 4.7.0–4.8.0 可被惡意 .docx 誘導刪除封裝外的本機檔案或整個目錄（見 Security）。** header／footer／chart 的圖片可以列出與匯出，並對這些位置的圖片關係做封裝內含檢查；anchor／搜尋／取代新增 `match_options.math_script_insensitive`；`replace_text` 對缺字形的字元發 advisory；`set_page_borders` 改為真的寫入；一批字串參數改為嚴格驗證；相依升到 ooxml-swift 3.19.0（見文末「升級注意」）。依本專案先例 bump minor。
