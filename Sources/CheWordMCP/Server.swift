@@ -1631,7 +1631,7 @@ actor WordMCPServer {
             // 文件管理
             Tool(
                 name: "create_document",
-                description: "建立新的 Word 文件 (.docx)，預設啟用追蹤修訂",
+                description: "建立新的 Word 文件 (.docx)。追蹤修訂預設關閉；傳 track_changes: true 才啟用",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -5604,7 +5604,7 @@ actor WordMCPServer {
                             // 3.0 but not in Gemini's `Schema` field list —
                             // moved out of the schema and into prose here
                             // instead of declared as a keyword.
-                            "description": .string("作者別名對應表（raw author -> canonical name），任意鍵對應字串值。例：{\"kllay's PC\": \"Lay\"}")
+                            "description": .string("作者別名對應表（raw author -> canonical name），任意鍵對應字串值。例：{\"reviewer-pc\": \"Reviewer\"}")
                         ]),
                         "detect_old_pattern": .object(["type": .string("boolean"), "description": .string("是否偵測 'Old: <quoted>\\n<new>' 非正式回覆 pattern（預設 false）")]),
                         "format": .object([

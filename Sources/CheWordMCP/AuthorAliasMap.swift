@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Used by `compare_documents_markdown` and `export_comment_threads_markdown` to
 /// merge "the same reviewer using two computers" into a single label
-/// (e.g., `kllay's PC` → `Lay`).
+/// (e.g., `reviewer-pc` → `Reviewer`).
 ///
 /// Per the `manuscript-review-markdown-export` design — Decision: Author Alias
 /// Normalization is Shared Helper.

@@ -32,7 +32,7 @@ import LaTeXMathSwift
 ///
 /// ## Fixture provenance
 ///
-/// 18 equations from a document on Vietnam VN30 GARCH analysis.
+/// 18 equations from a document.
 /// Original LaTeX source: `<document>.main.tex` referenced in issue #22.
 /// Each equation is representative of common econometrics / statistics
 /// notation that previously failed to parse with v3.1.0's narrow-subset
