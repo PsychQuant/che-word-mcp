@@ -12,7 +12,7 @@
 - **248 MCP 工具**：完整的文件操作功能（涵蓋 documents / tables / hyperlinks / headers / sections / styles / numbering / content controls / comments / footnotes / equations / fields / Track Changes）
 - **Round-trip 靜默損毀已修正（v3.13.5，[#56](https://github.com/PsychQuant/che-word-mcp/issues/56)）**：5 個 sub-stack-completion rounds（R5 / R5-CONT / R5-CONT-2 / R5-CONT-3 / R5-CONT-4）關掉了 6-AI 跨驗證 rounds 4-8 找到的 30 個 findings（16 P0 + 21 P1）。`ooxml-swift` 升到 v0.19.5（v0.19.4 因 verify-gate 暫不發布）。**MCP 端零 source 變更** — fix 全在 ooxml-swift。Round 4 walker symmetry 跨 headers/footers/footnotes/endnotes（`accept_revision` / `reject_revision` / `get_hyperlinks` / `replace_text` 在所有 part 都能找到目標）。Round 5 per-container relationships round-trip（`update_hyperlink` URL sync 對應 owning part 的 rels 檔）。Round 6 `delete_hyperlink` mirror + container `<w:tbl>` capture 保留。Round 7 `reject_revision` typed clearMarker（file/API state 收斂）。Round 8 `accept_revision` typed clearMarker（mirror）+ matrix-pin asymmetry-guard 移除 + `Document.repairContainerFileNames` 將 `document.xml.rels` + `[Content_Types].xml` 標記 dirty。Convergence: Devil's Advocate 寫了 5 個 adversarial tests，全部 PASSED。詳見 [closing summary](https://github.com/PsychQuant/che-word-mcp/issues/56#issuecomment-4322638865) 與 [v3.13.5 release notes](https://github.com/PsychQuant/che-word-mcp/releases/tag/v3.13.5)。
 - **Save Durability Stack（v3.5.3+）**：atomic-rename save（#36）、actor-based 並行安全（#39）、`keep_bak` opt-in rollback（#38）、`autosave_every` Design B pre-mutation snapshot + 顯式 `recover_from_autosave`（#37、#40 v3.7.0）。預設 `autosave_every: 1`（每次 mutation 前 snapshot 上一個 state）；想完全關閉請傳 `autosave_every: 0`。
-- **Dual-Mode 存取**：Direct Mode（唯讀、一步完成）與 Session Mode（完整生命週期）
+- **Dual-Mode 存取**：Direct Mode（不開 session，以 `source_path` 取代 `doc_id`，一步完成）與 Session Mode（完整生命週期）
 - **Round-trip Fidelity（v3.3.0+）**：`save_document` 保留 typed model 不管理的 OOXML parts（`word/theme/`、`webSettings.xml`、`people.xml`、`commentsExtended/Extensible/Ids`、`glossary/`、`customXml/`）byte-for-byte。修復先前 lossy-by-design pipeline 每次儲存都會 strip 頁首/頁尾/theme/字體的問題。
 - **Theme + 頁首頁尾 + 浮水印 CRUD（v3.3.0+）**：12 個新工具操作 `word/theme/theme1.xml` 編輯、頁首頁尾列舉與刪除、浮水印 VML 偵測。直接解 document中文字體 fallback 路徑：`update_theme_fonts({ minor: { ea: "DFKai-SB" } })`。
 - **Comment Threads + People + Notes Update + Web Settings（v3.4.0+）**：13 個新工具，涵蓋協作註解 metadata、`people.xml` 作者紀錄、in-place endnote/footnote 編輯（保留 ID）、`webSettings.xml` 設定。
@@ -342,7 +342,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `get_section_properties` | 取得文件的節屬性（頁面設定等）（支援 Direct Mode） |
 | `insert_continuous_section_break` | 插入連續分節符（不換頁的分節） |
 | `insert_column_break` | 在指定段落插入分欄符號 |
-| `set_columns` | 設定文件最後一節的欄數（1–4）與欄距；`separator` 會接受但不會寫入 |
+| `set_columns` | 設定文件最後一節的欄數（1–4）與欄距；`equal_width` 與 `separator` 會接受但不會寫入 |
 | `set_line_numbers` | 設定文件行號顯示——尚未實作，呼叫會回 isError（#310）；請用 `set_line_numbers_for_section` |
 | `set_page_borders` | 設定頁面邊框（四邊可獨立顯示/隱藏，樣式/顏色/粗細/起算位置四邊共用） |
 | `set_text_direction` | 設定段落或文件的文字方向（直書）——尚未實作，呼叫會回 isError（#310） |
@@ -369,7 +369,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `update_footer` | 更新頁尾內容 |
 | `insert_page_number` | 插入頁碼欄位 |
 | `insert_watermark` | 插入斜向文字浮水印，寫進每個 header part（沒有 header 時自動建立） |
-| `insert_image_watermark` | 插入置中的圖片浮水印（png、jpg、jpeg、gif、bmp、tif、tiff，上限 10MB），寫進每個 header part；新建的文件要先存檔一次 |
+| `insert_image_watermark` | 插入置中的圖片浮水印（png、jpg、jpeg、gif、bmp、tif、tiff，上限 10MB），寫進每個 header part；以 `create_document` 新建的文件要先用 `save_document` 存檔並重新讀入：對同一個 `doc_id` 呼叫 `reload_from_disk`，或 `close_document` 之後再 `open_document` |
 | `remove_watermark` | 移除每個 header part 的文字與圖片浮水印（沒有浮水印時也回成功） |
 
 讀取與刪除工具 (8，**v3.3.0+**，closes #26 #27)：
@@ -591,7 +591,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | 工具 | 說明 |
 |------|------|
 | `update_content_control_text` | 修改純文字 SDT 的文字內容（保留 sdtPr） |
-| `replace_content_control_content` | 替換 SDT 的完整 sdtContent XML（白名單：禁止 w:sdt / w:body / w:sectPr / XML 宣告） |
+| `replace_content_control_content` | 替換 SDT 的完整 sdtContent XML。檢查是禁止清單：去掉前後空白後以 `<?xml` 開頭，或內容含 `<w:sdt`、`<w:body`、`<w:sectPr` 時拒絕；不做其他檢查 |
 | `delete_content_control` | 刪除指定 SDT，可選擇是否保留內容 |
 | `update_repeating_section_item` | 修改重複區段內單一項目的文字內容 |
 
@@ -600,7 +600,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | 工具 | 說明 |
 |------|------|
 | `classify_form` | 列出 .docx 表單裡帶 `w14:paraId` 的段落（paraId、類型、全文），供 `apply_form` 點名（讀磁碟上的檔案） |
-| `apply_form` | 整理已填寫的 .docx 表單（與 `macdoc word form apply` 同一個函式庫），結果寫到 `output_path` |
+| `apply_form` | 整理已填寫的 .docx 表單（與 `macdoc word form apply` 同一個函式庫），結果寫到 `output_path`；`output_path` 已存在時預設拒絕，要帶 `overwrite: true` |
 
 ### 文件保護 (5 個)
 

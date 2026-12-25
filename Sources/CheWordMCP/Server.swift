@@ -1057,12 +1057,13 @@ actor WordMCPServer {
 
     | Mode | Parameter | Use When | Tools |
     |------|-----------|----------|-------|
-    | **Direct Mode** | `source_path` | Quick read-only access, no state needed | Tools that take `source_path` |
+    | **Direct Mode** | `source_path` | Read a .docx on disk without opening a session | The tools listed under "Direct Mode Tools" below |
     | **Session Mode** | `doc_id` | Full read/write with open→edit→save lifecycle | Tools that take `doc_id` |
 
     ### Direct Mode (source_path)
     Pass `source_path` with the .docx file path. No need to call `open_document` first.
     Best for quick inspection: listing images, reading text, searching, checking properties.
+    Two of the Direct Mode tools also write to disk: `export_markdown` writes the Markdown file and extracts the document's images into a figures directory (`figures/` next to the Markdown file unless `figures_directory` is given), and `export_script` writes the script file. The other Direct Mode tools only read.
 
     ```
     list_images: { "source_path": "/path/to/file.docx" }
@@ -1091,20 +1092,20 @@ actor WordMCPServer {
 
     ## Direct Mode Tools (source_path supported)
 
-    **Read content**: `get_text`, `get_document_text`, `get_paragraphs`, `get_document_info`, `search_text`
-    **List elements**: `list_images`, `list_styles`, `get_tables`, `get_cell_paragraphs`, `list_comments`,`list_hyperlinks`, `list_bookmarks`, `list_footnotes`, `list_endnotes`, `get_revisions`
-    **Properties**: `get_document_properties`, `get_section_properties`, `get_word_count_by_section`
-    **Export**: `export_markdown`
+    **Read content**: `get_text`, `get_document_text`, `get_paragraphs`, `get_document_info`, `get_cell_paragraphs`, `search_text`, `search_text_batch`, `find_inline_math_gaps`, `estimate_paragraph_for_page`
+    **List elements**: `list_images`, `list_styles`, `get_tables`, `list_comments`, `find_unresolved_comments`, `list_hyperlinks`, `list_bookmarks`, `list_footnotes`, `list_endnotes`, `get_revisions`, `list_content_controls`, `get_content_control`, `list_numbering_definitions`, `get_style_inheritance_chain`
+    **Properties**: `get_document_properties`, `get_section_properties`, `get_all_sections`, `get_section_header_map`, `get_word_count_by_section`
+    **Export**: `export_markdown`, `export_script`, `get_script_coverage`, `export_revision_summary_markdown`, `export_comment_threads_markdown`
 
     ## Common Workflows
 
-    **Read-only inspection** (Direct Mode):
+    **Inspection** (Direct Mode):
     1. `get_document_text` or `get_paragraphs` → read content
     2. `list_images` → check embedded images
     3. `search_text` → find specific content
 
     **Edit document** (Session Mode):
-    1. `open_document` → get doc_id (track changes enabled by default)
+    1. `open_document` → get doc_id (track changes are turned on only if you pass `track_changes: true`; a document that already has track changes on keeps them on)
     2. Edit: `insert_paragraph`, `replace_text`, `format_text`, etc.
     3. `finalize_document` → save and close in one step
     Or: `save_document` → write to disk, then `close_document` → release memory
@@ -1576,7 +1577,7 @@ actor WordMCPServer {
             // 文件管理
             Tool(
                 name: "create_document",
-                description: "建立新的 Word 文件 (.docx)，預設啟用追蹤修訂",
+                description: "建立新的 Word 文件 (.docx)。追蹤修訂預設關閉；傳 track_changes: true 才啟用",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -4390,7 +4391,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "replace_content_control_content",
-                description: "替換 SDT 的完整 sdtContent XML（白名單：禁止 w:sdt / w:body / w:sectPr / XML 宣告）",
+                description: "替換 SDT 的完整 sdtContent XML。檢查是禁止清單：content_xml 去掉前後空白後以 <?xml 開頭，或內容含 <w:sdt、<w:body、<w:sectPr 時拒絕；不做其他檢查（不驗證是否為合法 XML，也不限制其他元素）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -5537,7 +5538,7 @@ actor WordMCPServer {
                             // 3.0 but not in Gemini's `Schema` field list —
                             // moved out of the schema and into prose here
                             // instead of declared as a keyword.
-                            "description": .string("作者別名對應表（raw author -> canonical name），任意鍵對應字串值。例：{\"kllay's PC\": \"Lay\"}")
+                            "description": .string("作者別名對應表（raw author -> canonical name），任意鍵對應字串值。例：{\"reviewer-pc\": \"Reviewer\"}")
                         ]),
                         "detect_old_pattern": .object(["type": .string("boolean"), "description": .string("是否偵測 'Old: <quoted>\\n<new>' 非正式回覆 pattern（預設 false）")]),
                         "format": .object([
@@ -14902,7 +14903,8 @@ actor WordMCPServer {
         return "Updated content control id=\(id) text"
     }
 
-    /// Phase 6.2: replace_content_control_content — full XML replacement with whitelist.
+    /// Phase 6.2: replace_content_control_content — full XML replacement behind a deny list
+    /// (four checks in ooxml-swift; anything else is accepted, #312).
     private func replaceContentControlContentTool(args: [String: Value]) async throws -> String {
         guard let docId = args["doc_id"]?.stringValue else {
             throw WordError.missingParameter("doc_id")
@@ -15009,6 +15011,9 @@ actor WordMCPServer {
     // MARK: - #44 Phase 8.1: list_custom_xml_parts stub
     // TODO: replace with real implementation in Change B
     // (`che-word-mcp-customxml-databinding`).
+    // When it reads the document, remove it from the Direct Mode exceptions in the
+    // spec (che-word-mcp-tool-count-docs) and from `excludedTools` in
+    // Issue308DirectModeListTests, and add it back to both Direct Mode lists (#321).
 
     private func listCustomXmlParts(args: [String: Value]) async throws -> String {
         // Validate doc_id / source_path is at least present (so we surface

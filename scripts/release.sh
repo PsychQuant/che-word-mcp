@@ -107,12 +107,18 @@ git worktree add --detach "$BUILD_TREE" "$SOURCE_HEAD" >/dev/null \
 # binary, so on the release path this hard-requires MCP↔CLI parity; a machine
 # without the private template still runs the ungated tests and only warns
 # about the skipped cross-check (loud, never silent — the whole point of #167).
-echo "→ [0.5/7] pre-flight: script-pipeline parity tests"
+# Documentation gate (#311). The same pre-flight runs the tests that compare the
+# READMEs, the server instructions and the version files with the code, so a
+# release cannot ship a stale tool count or a version that differs between files.
+# The list is closed; Issue306ToolCountDocsTests reads this assignment and fails
+# when it does not name exactly these classes.
+PREFLIGHT_TESTS='ScriptPipelineParityTests|Issue211VersionConsistencyTests|Issue306ToolCountDocsTests|Issue308DirectModeListTests|Issue312DocAccuracyTests'
+echo "→ [0.5/7] pre-flight: script-pipeline parity tests and documentation tests"
 if [[ -z "${MACDOC_TEMPLATE_DIR:-}" || -z "${MACDOC_CLI_PATH:-}" ]]; then
     echo "  ⚠ gated cross-check will SKIP — set MACDOC_TEMPLATE_DIR + MACDOC_CLI_PATH to run the full MCP↔CLI byte-equal parity check (ungated parity tests still run below)." >&2
 fi
-swift test --package-path "$BUILD_TREE" --filter ScriptPipelineParityTests \
-    || { echo "error: script-pipeline parity tests failed — refusing to release a binary whose MCP tools drifted from the CLI" >&2; exit 3; }
+swift test --package-path "$BUILD_TREE" --filter "$PREFLIGHT_TESTS" \
+    || { echo "error: pre-flight tests failed (script-pipeline parity or documentation) — refusing to release a binary whose MCP tools drifted from the CLI or whose documents state a wrong tool count or version" >&2; exit 3; }
 
 echo "→ [1/7] universal release build from isolated commit $SOURCE_HEAD"
 (cd "$BUILD_TREE" && swift build -c release --arch arm64 --arch x86_64)
