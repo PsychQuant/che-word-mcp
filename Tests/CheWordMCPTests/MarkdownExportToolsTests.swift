@@ -141,14 +141,14 @@ final class MarkdownExportToolsTests: XCTestCase {
     }
 
     func testCommentThreadingAliasNormalization() {
-        let a = Comment(id: 1, author: "kllay's PC", text: "p", paragraphIndex: 0)
-        let b = Comment(id: 2, author: "Lay", text: "r", parentId: 1)
+        let a = Comment(id: 1, author: "reviewer-pc", text: "p", paragraphIndex: 0)
+        let b = Comment(id: 2, author: "Reviewer", text: "r", parentId: 1)
         let threads = buildCommentThreads(
             comments: [a, b],
-            aliases: AuthorAliasMap(["kllay's PC": "Lay", "Lay": "Lay"])
+            aliases: AuthorAliasMap(["reviewer-pc": "Reviewer", "Reviewer": "Reviewer"])
         )
-        XCTAssertEqual(threads[0].parent.author, "Lay", "raw 'kllay's PC' canonicalized to 'Lay'")
-        XCTAssertEqual(threads[0].replies[0].author, "Lay")
+        XCTAssertEqual(threads[0].parent.author, "Reviewer", "raw 'reviewer-pc' canonicalized to 'Reviewer'")
+        XCTAssertEqual(threads[0].replies[0].author, "Reviewer")
     }
 
     func testDetectOldPatternMatches() {

@@ -7737,17 +7737,17 @@ The `che-word-mcp` server's `insert_comment` MCP tool SHALL, in addition to writ
 
 #### Scenario: Insert comment by new author creates person record
 
-- **WHEN** `insert_comment(doc_id: "x", author: "Adam Kuo", text: "Looks good")` is called and `people.xml` had no entry for "Adam Kuo"
+- **WHEN** `insert_comment(doc_id: "x", author: "Alex Example", text: "Looks good")` is called and `people.xml` had no entry for "Alex Example"
 - **AND** the document is then saved and reread
-- **THEN** the saved `comments.xml` contains the new `<w:comment>` with `w:author="Adam Kuo"`
+- **THEN** the saved `comments.xml` contains the new `<w:comment>` with `w:author="Alex Example"`
 - **AND** the saved `commentsExtended.xml` contains a `<w15:commentEx>` for the new comment with `done="0"`
 - **AND** the saved `commentsIds.xml` contains a `<w16cid:commentId>` with a UUID durable id
-- **AND** the saved `people.xml` contains a `<w15:person w15:author="Adam Kuo">` entry
+- **AND** the saved `people.xml` contains a `<w15:person w15:author="Alex Example">` entry
 
 #### Scenario: Insert comment by existing author does not duplicate person record
 
-- **WHEN** `insert_comment(doc_id: "x", author: "Adam Kuo", text: "Second comment")` is called after a first comment by "Adam Kuo" already created the person record
-- **THEN** the saved `people.xml` still contains exactly one `<w15:person w15:author="Adam Kuo">` entry (no duplicate)
+- **WHEN** `insert_comment(doc_id: "x", author: "Alex Example", text: "Second comment")` is called after a first comment by "Alex Example" already created the person record
+- **THEN** the saved `people.xml` still contains exactly one `<w15:person w15:author="Alex Example">` entry (no duplicate)
 
 
 <!-- @trace
