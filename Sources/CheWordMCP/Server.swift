@@ -5428,7 +5428,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "compare_documents",
-                description: "比對兩個 Word 文件的差異（段落層級），只回傳差異部分。支援文字、格式、結構比對模式。表格儲存格內的段落（含巢狀表格）也納入比對：本文段落以 get_paragraphs 的索引標示（A[3]），表格段落以位置標示（A[table 0 row 1 col 2 para 0]，table／row／col 與表格工具的 0 起算索引相同）。頁首、頁尾、註腳、尾註、文字方塊不在比對範圍",
+                description: "比對兩個 Word 文件的差異（段落層級），只回傳差異部分。支援文字、格式、結構比對模式。表格儲存格內的段落（含巢狀表格）也納入比對：本文段落以 get_paragraphs 的索引標示（A[3]），表格段落以位置標示（A[table 0 row 1 col 2 para 0]，table／row／col 與表格工具的 0 起算索引相同）。段落搬進或搬出表格，列為一筆刪除加一筆新增。頁首、頁尾、註腳、尾註、文字方塊不在比對範圍；表格裡包住整個段落、巢狀表格、整格或整列的內容控制項（SDT），其中的文字也不在比對範圍",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -17048,6 +17048,24 @@ actor WordMCPServer {
         return "\(paragraphs), \(formatNumber(words)) words"
     }
 
+    /// Whether two snapshots are the same paragraph for the alignment. Both
+    /// `computeLCS` and the backtrack in `buildDiffEntries` have to use this
+    /// one test.
+    ///
+    /// #298: body and table-cell paragraphs share one sequence, so text alone
+    /// is not enough. A paragraph moved into a table, or text converted to a
+    /// table and back, keeps the text order and compared as identical.
+    private func isSameParagraph(_ a: ParagraphSnapshot, _ b: ParagraphSnapshot) -> Bool {
+        a.inTableCell == b.inTableCell && a.textHash == b.textHash && a.text == b.text
+    }
+
+    /// Whether a deleted and an added paragraph are shown as one MODIFIED
+    /// entry. Never across the body/table boundary (#298): a moved paragraph
+    /// would print as MODIFIED with the same text on both lines.
+    private func isModifiedPair(_ a: ParagraphSnapshot, _ b: ParagraphSnapshot) -> Bool {
+        a.inTableCell == b.inTableCell && textSimilarity(a.text, b.text) > 0.5
+    }
+
     private func computeLCS(_ a: [ParagraphSnapshot], _ b: [ParagraphSnapshot]) -> [[Int]] {
         let n = a.count
         let m = b.count
@@ -17056,7 +17074,7 @@ actor WordMCPServer {
             guard i <= n else { break }
             for j in 1...max(m, 1) {
                 guard j <= m else { break }
-                if a[i - 1].textHash == b[j - 1].textHash && a[i - 1].text == b[j - 1].text {
+                if isSameParagraph(a[i - 1], b[j - 1]) {
                     dp[i][j] = dp[i - 1][j - 1] + 1
                 } else {
                     dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])
@@ -17087,7 +17105,7 @@ actor WordMCPServer {
         var i = a.count
         var j = b.count
         while i > 0 || j > 0 {
-            if i > 0 && j > 0 && a[i - 1].textHash == b[j - 1].textHash && a[i - 1].text == b[j - 1].text {
+            if i > 0 && j > 0 && isSameParagraph(a[i - 1], b[j - 1]) {
                 aligned.append((i - 1, j - 1))
                 i -= 1
                 j -= 1
@@ -17133,7 +17151,7 @@ actor WordMCPServer {
                    aligned[idx + 1].aIdx == nil,
                    let bi = aligned[idx + 1].bIdx,
                    let ai = aIdx,
-                   textSimilarity(a[ai].text, b[bi].text) > 0.5 {
+                   isModifiedPair(a[ai], b[bi]) {
                     entries.append(DiffEntry(
                         type: .modified,
                         indexA: ai, indexB: bi,
@@ -17158,7 +17176,7 @@ actor WordMCPServer {
                    aligned[idx + 1].bIdx == nil,
                    let ai = aligned[idx + 1].aIdx,
                    let bi = bIdx,
-                   textSimilarity(a[ai].text, b[bi].text) > 0.5 {
+                   isModifiedPair(a[ai], b[bi]) {
                     entries.append(DiffEntry(
                         type: .modified,
                         indexA: ai, indexB: bi,
@@ -17232,8 +17250,10 @@ actor WordMCPServer {
             if builtinHeadingStyles.contains(style) {
                 return (true, false)
             }
-            // Heuristic: keepNext + short text likely indicates a heading
-            if s.keepNext == true && s.text.count < 100 && !s.text.isEmpty {
+            // Heuristic: keepNext + short text likely indicates a heading.
+            // Not in a table cell, where "keep with next" is how a table is
+            // held on one page (#298).
+            if !s.inTableCell && s.keepNext == true && s.text.count < 100 && !s.text.isEmpty {
                 return (true, true)
             }
             return (false, false)
@@ -17287,7 +17307,7 @@ actor WordMCPServer {
             Mode: \(mode)
 
             Documents are identical.
-            (Compared: body paragraphs and table-cell paragraphs. Headers, footers, footnotes, endnotes and text boxes are not compared.)
+            (Compared: body paragraphs and table-cell paragraphs. Headers, footers, footnotes, endnotes and text boxes are not compared. Neither is text in a content control that encloses whole paragraphs or a nested table inside a table cell, or a whole table cell or row.)
             """
         }
 

@@ -539,7 +539,7 @@ Even/odd + section linkage (4, **v3.11.0**):
 | `export_markdown` | Export as Markdown (uses embedded `word-to-md-swift`) |
 | `export_revision_summary_markdown` | **v1.19.0** — per-document revision timeline for manuscript review |
 | `compare_documents_markdown` | **v1.19.0** — multi-document cumulative revision timeline |
-| `compare_documents` | Paragraph-level diff of two documents (text, format or structure mode), returning only the differences. Table-cell paragraphs are included and labelled by table/row/col; headers, footers, footnotes, endnotes and text boxes are not compared |
+| `compare_documents` | Paragraph-level diff of two documents (text, format or structure mode), returning only the differences. Table-cell paragraphs are included and labelled by table/row/col; headers, footers, footnotes, endnotes and text boxes are not compared, and neither is text in a content control that encloses whole paragraphs or a nested table inside a table cell, or a whole table cell or row |
 | `export_comment_threads_markdown` | **v1.19.0** — comment threading with author alias normalization |
 
 ### Script Pipeline (3 tools)
