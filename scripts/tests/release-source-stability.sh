@@ -25,6 +25,23 @@ if [ -n "$SERVER_FILE" ]; then
     mkdir -p "$REPO/$(dirname "$SERVER_RELATIVE")"
     cp "$SERVER_FILE" "$REPO/$SERVER_RELATIVE"
 fi
+# The version files that release.sh compares with the requested version in step
+# [0.3/7] (che-word-mcp#211). Without them the script exits 2 there and never
+# reaches the source-stability checks this harness is about (che-word-mcp#340).
+mkdir -p "$REPO/mcpb"
+printf '{"version": "%s"}\n' "$TEST_VERSION" > "$REPO/mcpb/manifest.json"
+cat > "$REPO/server.json" <<EOF
+{
+  "version": "$TEST_VERSION",
+  "packages": [
+    {
+      "version": "$TEST_VERSION",
+      "identifier": "https://example.invalid/releases/download/v$TEST_VERSION/$BINARY_NAME",
+      "fileSha256": ""
+    }
+  ]
+}
+EOF
 
 git -C "$REPO" init -q
 git -C "$REPO" config user.name test
@@ -124,6 +141,18 @@ assert_no_release_side_effects() {
     fi
 }
 
+# A completed release writes the sha256 of its binary into server.json of the
+# primary tree and leaves it uncommitted on purpose, so the next run would stop
+# at the clean-tree check. Each completed run below checks the value, then
+# restores the file.
+assert_sha_written_back() {
+    grep -Eq '"fileSha256": "[0-9a-f]{64}"' "$REPO/server.json" || {
+        echo "FAIL: a completed release must write fileSha256 into server.json" >&2
+        cat "$REPO/server.json" >&2
+        exit 1
+    }
+}
+
 run_release file
 [[ "$RELEASE_RC" -eq 3 ]] || {
     echo "FAIL: source mutation must stop release with exit 3; got $RELEASE_RC" >&2
@@ -141,7 +170,8 @@ run_release primary
     exit 1
 }
 grep -q "^gh-release-create:.*--target $BASELINE_HEAD" "$EVENT_LOG"
-/usr/bin/git -C "$REPO" checkout -q -- source.txt
+assert_sha_written_back
+/usr/bin/git -C "$REPO" checkout -q -- source.txt server.json
 
 run_release none
 [[ "$RELEASE_RC" -eq 0 ]] || {
@@ -151,6 +181,8 @@ run_release none
 }
 grep -q '^codesign$' "$EVENT_LOG"
 grep -q "^gh-release-create:.*--target $BASELINE_HEAD" "$EVENT_LOG"
+assert_sha_written_back
+/usr/bin/git -C "$REPO" checkout -q -- server.json
 
 run_release head
 [[ "$RELEASE_RC" -eq 3 ]] || {
