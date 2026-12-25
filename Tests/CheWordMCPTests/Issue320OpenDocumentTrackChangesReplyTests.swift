@@ -28,8 +28,10 @@ final class Issue320OpenDocumentTrackChangesReplyTests: XCTestCase {
     }
 
     /// A document saved with tracking on. `flagElement` picks the spelling of
-    /// the settings.xml flag: ooxml-swift writes `w:trackChanges`; Word itself
-    /// writes `w:trackRevisions`.
+    /// the settings.xml flag: ooxml-swift 3.22.0 writes `w:trackChanges`; Word
+    /// itself writes `w:trackRevisions`, and so does ooxml-swift once
+    /// PsychQuant/ooxml-swift#227 is pinned. Whichever spelling the writer
+    /// used is replaced, so both fixtures keep testing the spelling they name.
     private func makeTrackedDocx(in dir: URL, flagElement: String) throws -> URL {
         var doc = WordDocument()
         doc.appendParagraph(Paragraph(text: "Body text"))
@@ -41,9 +43,10 @@ final class Issue320OpenDocumentTrackChangesReplyTests: XCTestCase {
         defer { ZipHelper.cleanup(staging) }
         let settingsURL = staging.appendingPathComponent("word/settings.xml")
         var settings = try String(contentsOf: settingsURL, encoding: .utf8)
-        XCTAssertTrue(settings.contains("<w:trackChanges/>"),
-                      "fixture precondition: the writer emits the tracking flag")
-        settings = settings.replacingOccurrences(of: "<w:trackChanges/>", with: "<w:\(flagElement)/>")
+        let writtenFlag = try XCTUnwrap(
+            ["<w:trackChanges/>", "<w:trackRevisions/>"].first { settings.contains($0) },
+            "fixture precondition: the writer emits the tracking flag: \(settings)")
+        settings = settings.replacingOccurrences(of: writtenFlag, with: "<w:\(flagElement)/>")
         try settings.write(to: settingsURL, atomically: true, encoding: .utf8)
 
         let fixture = dir.appendingPathComponent("tracked-\(flagElement).docx")
