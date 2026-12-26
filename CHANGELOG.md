@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.0] - 2026-12-26
+
 ### Changed
 
 - **改用 swift-sdk 1.x**（經由 `che-mcp-kit-swift`）與 Swift 6 語言模式，支援 MCP 2026-07-28 與舊版本。**需要 macOS 15**；macOS 13 與 14 最後支援的版本是 4.10.0。
