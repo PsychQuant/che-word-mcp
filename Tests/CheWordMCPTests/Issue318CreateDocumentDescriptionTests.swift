@@ -5,7 +5,7 @@
 // new document tracks its edits.
 
 import XCTest
-import MCP
+import CheMCPKit
 @testable import CheWordMCP
 
 final class Issue318CreateDocumentDescriptionTests: XCTestCase {

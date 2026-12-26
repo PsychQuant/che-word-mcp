@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 @testable import CheWordMCP
 
 /// #202 — a refusal returned as a plain string is a success on the wire.

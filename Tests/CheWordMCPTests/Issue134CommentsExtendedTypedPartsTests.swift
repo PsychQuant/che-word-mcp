@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 import OOXMLSwift
 import ZIPFoundation
 @testable import CheWordMCP
@@ -41,8 +41,8 @@ final class Issue134CommentsExtendedTypedPartsTests: XCTestCase {
     }
 
     private func text(_ r: CallTool.Result?) -> String {
-        guard let c = r?.content.first, case .text(let t) = c else { return "" }
-        return t.text
+        guard let c = r?.content.first, case .text(let t, _, _) = c else { return "" }
+        return t
     }
 
     private struct PackageParts {

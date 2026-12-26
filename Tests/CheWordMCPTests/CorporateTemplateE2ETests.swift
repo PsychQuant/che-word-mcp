@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 import OOXMLSwift
 @testable import CheWordMCP
 
@@ -28,7 +28,7 @@ final class CorporateTemplateE2ETests: XCTestCase {
         )
     }
 
-    private func discardDocument(_ server: WordMCPServer, id: String) async {
+    private static func discardDocument(_ server: WordMCPServer, id: String) async {
         _ = await server.invokeToolForTesting(
             name: "discard_changes",
             arguments: ["doc_id": .string(id)]
@@ -46,7 +46,7 @@ final class CorporateTemplateE2ETests: XCTestCase {
         defer { try? FileManager.default.removeItem(atPath: savePath) }
 
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         // 1. Inheritance chain — create Heading1Bold based on Heading1 (which is based on Normal)
         _ = await server.invokeToolForTesting(name: "create_style", arguments: [
@@ -118,7 +118,7 @@ final class CorporateTemplateE2ETests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "acad-pref-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         // Section 0: Roman numeral preface + line numbers + center
         _ = await server.invokeToolForTesting(name: "set_page_number_format", arguments: [
@@ -164,7 +164,7 @@ final class CorporateTemplateE2ETests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "tier-list-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let create = await server.invokeToolForTesting(name: "create_numbering_definition", arguments: [
             "doc_id": .string(docId),

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **改用 swift-sdk 1.x**（經由 `che-mcp-kit-swift`）與 Swift 6 語言模式，支援 MCP 2026-07-28 與舊版本。**需要 macOS 15**；macOS 13 與 14 最後支援的版本是 4.10.0。
+  - 閒置時不再每 10 毫秒醒來一次。
+  - 輸入結束後，先等已讀到的請求都有回覆，至多 30 秒，再寫回未存的文件並結束。
+  - 沒有錯誤的工具結果不再帶 `isError: false`（MCP 的預設值就是 `false`）。
+
 - **文件測試加嚴，發版前會跑**（#311）。沒有工具的行為改變。
   - `scripts/release.sh` 的前置檢查除了 `ScriptPipelineParityTests`，也跑 `Issue211VersionConsistencyTests`、`Issue306ToolCountDocsTests`、`Issue308DirectModeListTests`、`Issue312DocAccuracyTests`；任何一個失敗就不發版；有測試用替身指令實際執行腳本，確認失敗時以 3 結束、不會進到建置。
   - 過期工具總數的比對改成一條規則：`245 工具`、`245 Tools`、`245 MCP tools`、`245 個 MCP 工具` 這些寫法現在都認得出來。

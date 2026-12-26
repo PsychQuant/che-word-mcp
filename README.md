@@ -113,8 +113,8 @@ Use this only if you want to track `main` or contribute patches.
 
 #### Prerequisites
 
-- macOS 13.0+ (Ventura or later)
-- Swift 5.9+
+- macOS 15 or later. 4.10.0 is the last version for macOS 13 and 14
+- Swift 6.2.3 or later, to build from source
 
 ```bash
 git clone https://github.com/PsychQuant/che-word-mcp.git

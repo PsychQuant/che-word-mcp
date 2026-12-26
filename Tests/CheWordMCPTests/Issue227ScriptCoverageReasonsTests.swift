@@ -13,7 +13,7 @@
 // real macdoc binary and lives in ScriptPipelineParityTests.
 
 import XCTest
-import MCP
+import CheMCPKit
 import OOXMLSwift
 @testable import CheWordMCP
 
