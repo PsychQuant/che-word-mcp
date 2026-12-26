@@ -1,5 +1,5 @@
 import Foundation
-import MCP
+import CheMCPKit
 import OOXMLSwift
 import WordToMD
 import CommonConverterSwift
@@ -999,7 +999,6 @@ actor WordMCPServer {
         case .bool: return "布林值"
         case .int, .double: return "數值"
         case .string: return "字串"
-        case .data: return "二進位資料"
         case .array: return "陣列"
         case .object: return "物件"
         }
@@ -1021,7 +1020,6 @@ actor WordMCPServer {
         case .double(let d): return "\(d)"
         case .bool(let b): return "\(b)"
         case .null: return "null"
-        case .data: return "<binary data>"
         case .array(let a): return "<array of \(a.count)>"
         case .object: return "<object>"
         }
@@ -1141,7 +1139,8 @@ actor WordMCPServer {
             capabilities: .init(tools: .init())
         )
         self.transport = DepthLimitedTransport(
-            wrapping: StdioTransport(), maxRawJSONDepth: Self.transportMaxRawJSONDepth
+            // No limit on the length: past the 16 MiB of the SDK a message ends the server without an answer.
+            wrapping: StdioTransport(maximumMessageLength: .max), maxRawJSONDepth: Self.transportMaxRawJSONDepth
         )
         // Phase A (#41 investigation): snapshot env-var ONCE at actor init.
         // Test seam: `forceDebugLogging: true` lets XCTests opt in without subprocess wrapping.
@@ -1154,8 +1153,10 @@ actor WordMCPServer {
 
     func run() async throws {
         do {
-            try await server.start(transport: transport)
-            await server.waitUntilCompleted()
+            // Holds back the end of the input until the calls read before it are answered, for 30 seconds at most. It is
+            // outside the depth check, because it decodes messages as well.
+            try await server.start(transport: AnsweringTransport(transport))
+            try await server.waitUntilFinished()
             await flushDirtyDocumentsOnShutdown()
         } catch {
             await flushDirtyDocumentsOnShutdown()
@@ -1498,6 +1499,13 @@ actor WordMCPServer {
         allTools
     }
 
+    /// A copy of the open document. `unsafe`: a document is a value, so the copy shares nothing that this actor changes;
+    /// the library does not mark its type `Sendable`.
+    func documentForTesting(_ docId: String) -> sending WordDocument? {
+        nonisolated(unsafe) let document = openDocuments[docId]
+        return document
+    }
+
     func isDocumentDirtyForTesting(_ docId: String) -> Bool {
         isDirty(docId: docId)
     }
@@ -1550,12 +1558,12 @@ actor WordMCPServer {
         let tools = allTools
 
         // 列出所有工具
-        await server.withMethodHandler(ListTools.self) { [tools] _ in
+        await server.setHandler(for: ListTools.self) { [tools] _, _ in
             ListTools.Result(tools: tools)
         }
 
         // 處理工具呼叫
-        await server.withMethodHandler(CallTool.self) { [weak self] params in
+        await server.setHandler(for: CallTool.self) { [weak self] params, _ in
             guard let self = self else {
                 return CallTool.Result(content: [.text("Server unavailable")], isError: true)
             }
@@ -8596,8 +8604,9 @@ actor WordMCPServer {
 
     // MARK: - v3.0.0 Session State API (Refs #12 #13 #15)
 
-    /// ISO8601 formatter for serialized session responses. Lazy static.
-    private static let iso8601Formatter: ISO8601DateFormatter = {
+    /// ISO8601 formatter for serialized session responses. Lazy static. `unsafe`: only methods of this actor use it, one
+    /// at a time, and the server is the only one in its process.
+    nonisolated(unsafe) private static let iso8601Formatter: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return f
@@ -9247,7 +9256,8 @@ actor WordMCPServer {
     /// match's first run's index in the *original* (pre-`doc.replaceText`)
     /// run array — see `applyCrossRunRepair` for why that's still the right
     /// anchor after the dependency call has run.
-    private struct CrossRunRepairPlan {
+    // `@unchecked`: it holds values only. The library does not mark the type of a run's properties `Sendable`.
+    private struct CrossRunRepairPlan: @unchecked Sendable {
         let startRunIndex: Int
         let segments: [CrossRunRepairSegment]
     }
@@ -15682,7 +15692,7 @@ actor WordMCPServer {
     ///
     /// `internal` (not `private`) so `@testable import` tests can exercise
     /// the heuristic directly without spinning up the full MCP server.
-    internal func isLikelyTableCaption(_ paragraph: Paragraph) -> Bool {
+    internal nonisolated func isLikelyTableCaption(_ paragraph: Paragraph) -> Bool {
         // Layer 1: style-based detection (primary)
         if let style = paragraph.properties.style?.lowercased(),
            style.contains("caption") {

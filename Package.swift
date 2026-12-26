@@ -1,11 +1,11 @@
-// swift-tools-version: 5.9
+// swift-tools-version: 6.0
 import PackageDescription
 
 let package = Package(
     name: "CheWordMCP",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS(.v15)],
     dependencies: [
-        .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "0.12.0"),
+        .package(url: "https://github.com/PsychQuant/che-mcp-kit-swift.git", .upToNextMinor(from: "0.3.0")),
         // 3.21.0 (#300): the DocxForm product behind classify_form / apply_form
         // (string-level form normalization, ooxml-swift#238).
         .package(url: "https://github.com/PsychQuant/ooxml-swift.git", from: "3.22.0"),
@@ -24,7 +24,7 @@ let package = Package(
         .executableTarget(
             name: "CheWordMCP",
             dependencies: [
-                .product(name: "MCP", package: "swift-sdk"),
+                .product(name: "CheMCPKit", package: "che-mcp-kit-swift"),
                 .product(name: "OOXMLSwift", package: "ooxml-swift"),
                 .product(name: "DocxForm", package: "ooxml-swift"),
                 .product(name: "MarkdownSwift", package: "markdown-swift"),
@@ -37,7 +37,7 @@ let package = Package(
             name: "CheWordMCPTests",
             dependencies: [
                 "CheWordMCP",
-                .product(name: "MCP", package: "swift-sdk"),
+                .product(name: "CheMCPKit", package: "che-mcp-kit-swift"),
                 .product(name: "OOXMLSwift", package: "ooxml-swift"),
                 .product(name: "DocxForm", package: "ooxml-swift"),
                 .product(name: "MarkdownSwift", package: "markdown-swift"),

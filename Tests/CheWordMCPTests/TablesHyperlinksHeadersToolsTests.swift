@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 import OOXMLSwift
 @testable import CheWordMCP
 
@@ -36,7 +36,7 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
         )
     }
 
-    func discardDocument(_ server: WordMCPServer, id: String) async {
+    static func discardDocument(_ server: WordMCPServer, id: String) async {
         _ = await server.invokeToolForTesting(
             name: "discard_changes",
             arguments: ["doc_id": .string(id)]
@@ -58,7 +58,7 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "tcs-61-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
         await insertTable(server, docId: docId)
 
         let r = await server.invokeToolForTesting(name: "set_table_conditional_style", arguments: [
@@ -74,7 +74,7 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "int-62-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
         await insertTable(server, docId: docId, rows: 3, cols: 3)
 
         let r = await server.invokeToolForTesting(name: "insert_nested_table", arguments: [
@@ -93,7 +93,7 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "stl-63-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
         await insertTable(server, docId: docId)
 
         let r = await server.invokeToolForTesting(name: "set_table_layout", arguments: [
@@ -108,7 +108,7 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "shr-63-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
         await insertTable(server, docId: docId)
 
         let r = await server.invokeToolForTesting(name: "set_header_row", arguments: [
@@ -129,7 +129,7 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
         let output = FileManager.default.temporaryDirectory
             .appendingPathComponent("shr-230-idx-\(UUID().uuidString).docx")
         defer {
-            Task { await discardDocument(server, id: docId) }
+            Task { await Self.discardDocument(server, id: docId) }
             try? FileManager.default.removeItem(at: output)
         }
         await openFreshDocument(server, id: docId)
@@ -161,7 +161,7 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
         let output = FileManager.default.temporaryDirectory
             .appendingPathComponent("shr-230-cnt-\(UUID().uuidString).docx")
         defer {
-            Task { await discardDocument(server, id: docId) }
+            Task { await Self.discardDocument(server, id: docId) }
             try? FileManager.default.removeItem(at: output)
         }
         await openFreshDocument(server, id: docId)
@@ -193,7 +193,7 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
         let output = FileManager.default.temporaryDirectory
             .appendingPathComponent("shr-230-default-\(UUID().uuidString).docx")
         defer {
-            Task { await discardDocument(server, id: docId) }
+            Task { await Self.discardDocument(server, id: docId) }
             try? FileManager.default.removeItem(at: output)
         }
         await openFreshDocument(server, id: docId)
@@ -226,7 +226,7 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
         let output = FileManager.default.temporaryDirectory
             .appendingPathComponent("shr-230-both-\(UUID().uuidString).docx")
         defer {
-            Task { await discardDocument(server, id: docId) }
+            Task { await Self.discardDocument(server, id: docId) }
             try? FileManager.default.removeItem(at: output)
         }
         await openFreshDocument(server, id: docId)
@@ -260,7 +260,7 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
         let output = FileManager.default.temporaryDirectory
             .appendingPathComponent("shr-230-oob-\(UUID().uuidString).docx")
         defer {
-            Task { await discardDocument(server, id: docId) }
+            Task { await Self.discardDocument(server, id: docId) }
             try? FileManager.default.removeItem(at: output)
         }
         await openFreshDocument(server, id: docId)
@@ -296,7 +296,7 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
         let output = FileManager.default.temporaryDirectory
             .appendingPathComponent("shr-230-zero-\(UUID().uuidString).docx")
         defer {
-            Task { await discardDocument(server, id: docId) }
+            Task { await Self.discardDocument(server, id: docId) }
             try? FileManager.default.removeItem(at: output)
         }
         await openFreshDocument(server, id: docId)
@@ -331,7 +331,7 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "sti-63-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
         await insertTable(server, docId: docId)
 
         let r = await server.invokeToolForTesting(name: "set_table_indent", arguments: [
@@ -348,7 +348,7 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "iuhl-71-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "insert_url_hyperlink", arguments: [
             "doc_id": .string(docId),
@@ -364,7 +364,7 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "ibhl-71-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "insert_bookmark_hyperlink", arguments: [
             "doc_id": .string(docId),
@@ -379,7 +379,7 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "iehl-71-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "insert_email_hyperlink", arguments: [
             "doc_id": .string(docId),
@@ -397,7 +397,7 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "eoh-82-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "enable_even_odd_headers", arguments: [
             "doc_id": .string(docId),
@@ -410,7 +410,7 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "gshm-84-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "get_section_header_map", arguments: [
             "doc_id": .string(docId)
@@ -425,6 +425,6 @@ final class TablesHyperlinksHeadersToolsTests: XCTestCase {
     func testScaffoldBootsWordMCPServer() async {
         let server = await WordMCPServer()
         await openFreshDocument(server, id: "thh-boot")
-        await discardDocument(server, id: "thh-boot")
+        await Self.discardDocument(server, id: "thh-boot")
     }
 }

@@ -1,5 +1,5 @@
 import Foundation
-import MCP
+import CheMCPKit
 import OOXMLSwift
 
 /// #90 / #115 follow-ups (#150-#154): the `match_options` JSON Schema

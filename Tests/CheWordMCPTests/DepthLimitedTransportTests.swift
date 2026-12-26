@@ -1,7 +1,7 @@
 import XCTest
 import Foundation
 import Logging
-import MCP
+import CheMCPKit
 @testable import CheWordMCP
 
 /// PsychQuant/che-word-mcp#116 R2 (`review-cwm450.md` C1) — unit tests for
@@ -242,7 +242,7 @@ actor MockTransport: Transport {
         disconnectCallCount += 1
         continuation.finish()
     }
-    func send(_ data: Data) async throws { sentMessages.append(data) }
+    func send(_ data: Data, options: TransportSendOptions) async throws { sentMessages.append(data) }
     func receive() -> AsyncThrowingStream<Data, Swift.Error> { stream }
 
     /// Test-only: feed one message into the stream `receive()` exposes.

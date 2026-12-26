@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 import OOXMLSwift
 @testable import CheWordMCP
 
@@ -655,7 +655,7 @@ final class AnchorDXConsistencyTests: XCTestCase {
 
     private func textOf(_ r: CallTool.Result) -> String {
         guard let content = r.content.first else { return "" }
-        if case .text(let t) = content { return t.text }
+        if case .text(let t, _, _) = content { return t }
         return ""
     }
 

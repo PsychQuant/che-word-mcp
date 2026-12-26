@@ -1,6 +1,6 @@
 import Foundation
 import Logging
-import MCP
+import CheMCPKit
 
 /// R2 (#116 follow-up, `review-cwm450.md` finding C1) — a `Transport`
 /// wrapper that rejects excessively nested JSON-RPC messages BEFORE handing
@@ -67,10 +67,10 @@ import MCP
 /// depth counted across the WHOLE JSON-RPC message, envelope included) and
 /// that handler-level cap (logical `MathComponent` tree levels, counted
 /// only within the `components:` argument's own value).
-actor DepthLimitedTransport: Transport {
+actor DepthLimitedTransport: TransportWrapper {
     let logger: Logger
 
-    private let wrapped: any Transport
+    nonisolated let wrapped: any Transport
     private let maxRawJSONDepth: Int
     private let messageStream: AsyncThrowingStream<Data, Swift.Error>
     private let messageContinuation: AsyncThrowingStream<Data, Swift.Error>.Continuation
@@ -285,15 +285,15 @@ actor DepthLimitedTransport: Transport {
     /// outgoing message here to look for a staged entry to merge; that
     /// whole mechanism (and the dictionary it depended on) is gone. See
     /// `connect()`'s doc comment on the batch-handling branch for why.
-    func send(_ data: Data) async throws {
-        try await wrapped.send(data)
+    func send(_ data: Data, options: TransportSendOptions) async throws {
+        try await wrapped.send(data, options: options)
     }
 
     /// Returns the SAME stream on every call, matching `StdioTransport`'s
     /// own contract — the actual message pump lives in `connect()`, not
-    /// here; this is a cheap, synchronous accessor (the protocol
-    /// requirement is deliberately not `async`).
-    func receive() -> AsyncThrowingStream<Data, Swift.Error> {
+    /// here. `async` is needed: without it a call on this type reaches the
+    /// forwarding of `TransportWrapper`, and the depth check is skipped.
+    func receive() async -> AsyncThrowingStream<Data, Swift.Error> {
         messageStream
     }
 

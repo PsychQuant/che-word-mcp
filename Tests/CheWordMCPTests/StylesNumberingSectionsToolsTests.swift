@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 import OOXMLSwift
 @testable import CheWordMCP
 
@@ -36,7 +36,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         )
     }
 
-    func discardDocument(_ server: WordMCPServer, id: String) async {
+    static func discardDocument(_ server: WordMCPServer, id: String) async {
         _ = await server.invokeToolForTesting(
             name: "discard_changes",
             arguments: ["doc_id": .string(id)]
@@ -50,7 +50,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "cs-71-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "create_style", arguments: [
             "doc_id": .string(docId),
@@ -69,7 +69,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "us-71-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         _ = await server.invokeToolForTesting(name: "create_style", arguments: [
             "doc_id": .string(docId),
@@ -93,7 +93,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "gsic-72-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "get_style_inheritance_chain", arguments: [
             "doc_id": .string(docId),
@@ -110,7 +110,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "gsic-cyc-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         // Build cycle via two basedOn references.
         _ = await server.invokeToolForTesting(name: "create_style", arguments: [
@@ -142,7 +142,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "ls-73-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         _ = await server.invokeToolForTesting(name: "create_style", arguments: [
             "doc_id": .string(docId),
@@ -164,7 +164,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "sls-74-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "set_latent_styles", arguments: [
             "doc_id": .string(docId),
@@ -183,7 +183,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "asna-74-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         _ = await server.invokeToolForTesting(name: "add_style_name_alias", arguments: [
             "doc_id": .string(docId),
@@ -206,7 +206,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "lnd-81-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         // Insert a bullet list to seed numbering.xml
         _ = await server.invokeToolForTesting(name: "insert_bullet_list", arguments: [
@@ -224,7 +224,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "gnd-81-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "get_numbering_definition", arguments: [
             "doc_id": .string(docId),
@@ -241,7 +241,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "cnd-82-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "create_numbering_definition", arguments: [
             "doc_id": .string(docId),
@@ -259,7 +259,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "onl-82-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let create = await server.invokeToolForTesting(name: "create_numbering_definition", arguments: [
             "doc_id": .string(docId),
@@ -290,7 +290,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "anp-83-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let create = await server.invokeToolForTesting(name: "create_numbering_definition", arguments: [
             "doc_id": .string(docId),
@@ -313,7 +313,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "cl-83-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         // Create another paragraph for the second list item
         _ = await server.invokeToolForTesting(name: "insert_paragraph", arguments: [
@@ -341,7 +341,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "snl-83-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let create = await server.invokeToolForTesting(name: "create_numbering_definition", arguments: [
             "doc_id": .string(docId),
@@ -365,7 +365,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "gc-84-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         // Create unreferenced numIds that should be GCed
         _ = await server.invokeToolForTesting(name: "create_numbering_definition", arguments: [
@@ -387,7 +387,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "lns-91-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "set_line_numbers_for_section", arguments: [
             "doc_id": .string(docId),
@@ -404,7 +404,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "va-91-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "set_section_vertical_alignment", arguments: [
             "doc_id": .string(docId),
@@ -421,7 +421,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "pnf-92-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "set_page_number_format", arguments: [
             "doc_id": .string(docId),
@@ -437,7 +437,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "sbt-92-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "set_section_break_type", arguments: [
             "doc_id": .string(docId),
@@ -454,7 +454,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "tpd-93-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "set_title_page_distinct", arguments: [
             "doc_id": .string(docId),
@@ -469,7 +469,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "shfr-93-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "set_section_header_footer_references", arguments: [
             "doc_id": .string(docId),
@@ -488,7 +488,7 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "gas-94-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         _ = await server.invokeToolForTesting(name: "set_page_number_format", arguments: [
             "doc_id": .string(docId),
@@ -509,6 +509,6 @@ final class StylesNumberingSectionsToolsTests: XCTestCase {
     func testScaffoldBootsWordMCPServer() async {
         let server = await WordMCPServer()
         await openFreshDocument(server, id: "snsf-boot")
-        await discardDocument(server, id: "snsf-boot")
+        await Self.discardDocument(server, id: "snsf-boot")
     }
 }

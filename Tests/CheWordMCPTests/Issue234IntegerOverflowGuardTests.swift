@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 import OOXMLSwift
 import CoreGraphics
 import ImageIO
@@ -136,7 +136,7 @@ final class Issue234IntegerOverflowGuardTests: XCTestCase {
             arguments: ["doc_id": .string(id), "paragraph_index": .int(0), "font_size": .int(24)]
         )
         XCTAssertNotEqual(result.isError, true, resultText(result))
-        let doc = await server.openDocuments[id]
+        let doc = await server.documentForTesting(id)
         XCTAssertEqual(doc?.getParagraphs().first?.runs.first?.properties.fontSize, 48)
     }
 
@@ -180,7 +180,7 @@ final class Issue234IntegerOverflowGuardTests: XCTestCase {
             arguments: ["doc_id": .string(id), "paragraph_index": .int(0), "space_before": .int(10), "space_after": .int(6)]
         )
         XCTAssertNotEqual(result.isError, true, resultText(result))
-        let doc = await server.openDocuments[id]
+        let doc = await server.documentForTesting(id)
         let spacing = doc?.getParagraphs().first?.properties.spacing
         XCTAssertEqual(spacing?.before, 200)  // 10 * 20
         XCTAssertEqual(spacing?.after, 120)   // 6 * 20

@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 @testable import CheWordMCP
 
 /// #214 — the sibling of #202's sweep, for a DIFFERENT string shape.
