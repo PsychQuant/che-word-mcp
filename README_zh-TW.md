@@ -342,7 +342,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `get_section_properties` | 取得文件的節屬性（頁面設定等）（支援 Direct Mode） |
 | `insert_continuous_section_break` | 插入連續分節符（不換頁的分節） |
 | `insert_column_break` | 在指定段落插入分欄符號 |
-| `set_columns` | 設定文件最後一節的欄數（1–4）與欄距；`equal_width` 與 `separator` 會接受但不會寫入 |
+| `set_columns` | 設定文件最後一節的等寬欄數（1–4）、欄距與分隔線；沒有各欄欄寬的參數，所以 `equal_width: false` 會被拒絕 |
 | `set_line_numbers` | 設定文件行號顯示——尚未實作：回報成功但不寫入（請用 `set_line_numbers_for_section`） |
 | `set_page_borders` | 設定頁面邊框（四邊可獨立顯示/隱藏，樣式/顏色/粗細/起算位置四邊共用） |
 | `set_text_direction` | 設定段落或文件的文字方向（直書）——尚未實作：回報成功但不寫入 |
