@@ -45,8 +45,8 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
     /// coloured paragraph mark; "Beta paragraph." is plain. `settingsTrackChanges`
     /// puts the document itself in review mode (the setting ooxml-swift reads).
     private func makeFixture(body: String = defaultBody, styles: String? = nil,
-                             settingsTrackChanges: Bool = false) throws -> String {
-        let staging = tempDir.appendingPathComponent("staging")
+                             settingsTrackChanges: Bool = false, header: String? = nil) throws -> String {
+        let staging = tempDir.appendingPathComponent("staging-\(UUID().uuidString)")
         let files: [(String, String)] = [
             ("[Content_Types].xml", """
                 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -71,6 +71,18 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
         ]
         var parts = files
         if let styles { parts.append(("word/styles.xml", styles)) }
+        if let header {
+            parts.append(("word/header1.xml", """
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">\(header)</w:hdr>
+                """))
+            parts.append(("word/_rels/document.xml.rels", """
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\
+                <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>\
+                </Relationships>
+                """))
+        }
         if settingsTrackChanges {
             parts.append(("word/settings.xml", """
                 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -456,5 +468,52 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
         _ = await call(server, "save_document", [:])
         let p = try XCTUnwrap(paragraph(containing: "After recover.", in: try unzipDocumentXML(at: path)))
         XCTAssertTrue(p.contains("w:author=\"Editor B\""), "got: \(p)")
+    }
+
+    // MARK: - Review of round 4 against ooxml-swift 3.22.0
+
+    /// Text left in an inserted paragraph with a table after it: the library
+    /// refuses to reject the paragraph mark. A second revision can be rejected.
+    private static let refusedMarkAndADeletion = """
+        <w:p><w:pPr><w:rPr><w:ins w:id="5" w:author="Reviewer A" w:date="2026-10-01T00:00:00Z"/></w:rPr></w:pPr><w:r><w:t>Kept text.</w:t></w:r></w:p>\
+        <w:tbl><w:tr><w:tc><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>\
+        <w:p><w:r><w:t xml:space="preserve">Stays </w:t></w:r><w:del w:id="6" w:author="Reviewer A" w:date="2026-10-01T00:00:00Z"><w:r><w:delText>gone</w:delText></w:r></w:del></w:p>
+        """
+
+    /// The bulk tools listed a kept revision with the Swift rendering of the
+    /// error (`cannotReject("…")`) instead of the text the single call gives.
+    func testBulkRejectGivesTheReasonOfTheSingleReject() async throws {
+        for (tool, args) in [("reject_all_revisions", [String: Value]()), ("reject_revision", ["all": Value.bool(true)])] {
+            let path = try makeFixture(body: Self.refusedMarkAndADeletion)
+            let server = await session(path, trackChanges: false)
+            let single = await call(server, "reject_revision", ["revision_id": .int(5)])
+            XCTAssertEqual(single.isError, true, text(single))
+            let reason = text(single).replacingOccurrences(of: "Error: ", with: "")
+            XCTAssertTrue(reason.hasPrefix("Cannot reject revision"), "got: \(reason)")
+            let r = text(await call(server, tool, args))
+            XCTAssertEqual(r, "Rejected 1 of 2 revision(s); 1 left pending:\n  [5] \(reason)", tool)
+        }
+    }
+
+    func testBulkAcceptReportsHowManyWereAccepted() async throws {
+        for (tool, args) in [("accept_all_revisions", [String: Value]()), ("accept_revision", ["all": Value.bool(true)])] {
+            let path = try makeFixture(body: Self.refusedMarkAndADeletion)
+            let server = await session(path, trackChanges: false)
+            let r = text(await call(server, tool, args))
+            XCTAssertEqual(r, "Accepted 2 revision(s)", tool)
+            _ = await call(server, "save_document", [:])
+            let xml = try unzipDocumentXML(at: path)
+            XCTAssertFalse(xml.contains("<w:ins") || xml.contains("<w:del"), "\(tool): got: \(xml)")
+            XCTAssertNotNil(paragraph(containing: "Kept text.", in: xml), tool)
+        }
+    }
+
+    /// The bulk calls act on headers, footers and notes too; the count says so.
+    func testBulkRejectCountsRevisionsOutsideTheBody() async throws {
+        let header = "<w:p><w:ins w:id=\"9\" w:author=\"Reviewer A\" w:date=\"2026-10-01T00:00:00Z\"><w:r><w:t>In the header.</w:t></w:r></w:ins></w:p>"
+        let path = try makeFixture(body: Self.refusedMarkAndADeletion, header: header)
+        let server = await session(path, trackChanges: false)
+        let r = text(await call(server, "reject_all_revisions", [:]))
+        XCTAssertTrue(r.hasPrefix("Rejected 2 of 3 revision(s); 1 left pending:"), "got: \(r)")
     }
 }

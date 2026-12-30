@@ -207,7 +207,7 @@ actor WordMCPServer {
                 if accept { try doc.acceptRevision(revisionId: revision.id) } else { try doc.rejectRevision(revisionId: revision.id) }
                 resolved += 1
             } catch {
-                kept.append((revision.id, "\(error)"))
+                kept.append((revision.id, error.localizedDescription))
             }
         }
         return (resolved, kept.reversed())
