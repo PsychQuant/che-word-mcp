@@ -1,0 +1,28 @@
+# Builds the package and runs its tests on macOS, the only system it supports.
+# CodeQL compiles the package on every pull request too, but runs no test.
+name: tests
+on:
+  push:
+    branches: [main]
+    paths-ignore: [CHANGELOG.md, 'docs/spectra/**']
+  pull_request:
+    # No build step and no test reads these.
+    paths-ignore: [CHANGELOG.md, 'docs/spectra/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+# A new commit on a pull request ends the run of the one before it.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - run: swift build --build-tests
+      - run: swift test --skip-build
