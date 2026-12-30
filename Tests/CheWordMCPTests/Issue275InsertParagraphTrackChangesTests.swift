@@ -154,6 +154,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
         return try XCTUnwrap(paragraph(containing: "New paragraph.", in: try unzipDocumentXML(at: path)))
     }
 
+    // spec-example: che-word-mcp-tracked-changes-tools / Tracked insertion after an anchor text
     func testTrackedInsertionWrapsTheRunsAndTheParagraphMarkWithTheSessionAuthor() async throws {
         let p = try await insertAndSave(trackChanges: true)
         XCTAssertTrue(p.range(of: "<w:ins w:id=\"\\d+\" w:author=\"Editor B\" w:date=\"[^\"]+\"><w:r>",
@@ -170,6 +171,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
         XCTAssertFalse(p.contains("<w:ins"), "got: \(p)")
     }
 
+    // spec-example: che-word-mcp-insertion-tools / Indent and colour of the anchor paragraph
     func testAnchorFormattingIsInherited() async throws {
         let p = try await insertAndSave(trackChanges: true)
         XCTAssertTrue(p.contains("w:firstLine=\"720\""), "anchor first-line indent must be inherited — got: \(p)")
@@ -177,12 +179,14 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
                       "anchor paragraph-mark colour must carry to the new RUN, not only the mark — got: \(p)")
     }
 
+    // spec-example: che-word-mcp-insertion-tools / inherit_format false
     func testInheritFormatFalseKeepsThePlainParagraph() async throws {
         let p = try await insertAndSave(trackChanges: false, extra: ["inherit_format": .bool(false)])
         XCTAssertFalse(p.contains("w:firstLine"), "got: \(p)")
         XCTAssertFalse(p.contains("1F3864"), "got: \(p)")
     }
 
+    // spec-example: che-word-mcp-insertion-tools / Explicit style
     func testExplicitStyleIsAppliedInsteadOfInheritance() async throws {
         let p = try await insertAndSave(trackChanges: false, extra: ["style": .string("Heading1")])
         XCTAssertTrue(p.contains("<w:pStyle w:val=\"Heading1\"/>"), "got: \(p)")
@@ -213,6 +217,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
     /// Tracking follows the session opt-in, not the file's own review-mode
     /// setting (which produced "Unknown" revisions while the session reported
     /// track changes off).
+    // spec-example: che-word-mcp-tracked-changes-tools / Review mode in the file only
     func testDocumentInReviewModeButSessionNotOptedInStaysUntracked() async throws {
         let path = try makeFixture(settingsTrackChanges: true)
         let server = await session(path, trackChanges: false)
@@ -224,6 +229,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
 
     /// Opting in with track_changes: true on a document already in review
     /// mode must not leave the author as "Unknown".
+    // spec-example: che-word-mcp-tracked-changes-tools / Default author on a file in review mode
     func testOptInOnADocumentAlreadyInReviewModeUsesTheDefaultAuthor() async throws {
         let path = try makeFixture(settingsTrackChanges: true)
         let server = await session(path, trackChanges: true)
@@ -253,6 +259,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
 
     /// Word's Enter at the end of a heading starts a paragraph in the style's
     /// `w:next` (Heading 1 → Normal), without the heading's direct formatting.
+    // spec-example: che-word-mcp-insertion-tools / Paragraph after Heading 1
     func testAfterTextUnderAHeadingUsesTheNextStyle() async throws {
         let body = """
             <w:p><w:pPr><w:pStyle w:val="Heading1"/><w:ind w:left="360"/></w:pPr><w:r><w:t>Methods</w:t></w:r></w:p>\
@@ -265,6 +272,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
     }
 
     /// Enter at the start of a paragraph keeps its style for the new one.
+    // spec-example: che-word-mcp-insertion-tools / Paragraph before Heading 1
     func testBeforeTextKeepsTheAnchorStyle() async throws {
         let body = """
             <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Methods</w:t></w:r></w:p>
@@ -277,6 +285,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
         XCTAssertTrue(p.contains("<w:pStyle w:val=\"Heading1\"/>"), "got: \(p)")
     }
 
+    // spec-example: che-word-mcp-insertion-tools / Hidden mark and page break before
     func testHiddenTextAndPageBreakBeforeAreNotInherited() async throws {
         let body = """
             <w:p><w:pPr><w:pageBreakBefore/><w:ind w:firstLine="720"/><w:rPr><w:vanish/></w:rPr></w:pPr><w:r><w:t>Alpha paragraph.</w:t></w:r></w:p>
@@ -289,6 +298,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
 
     /// Without paragraph-mark formatting, the new text takes the formatting
     /// at the insertion point: the anchor's last run (after) / first run (before).
+    // spec-example: che-word-mcp-insertion-tools / Formatting of the adjacent run
     func testRunFormattingFallsBackToTheAdjacentRun() async throws {
         let body = """
             <w:p><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="24"/></w:rPr><w:t>Alpha paragraph.</w:t></w:r></w:p>
@@ -348,6 +358,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
 
     /// revert_to_disk / reload_from_disk swap in a fresh read; the session's
     /// opt-in must carry over, or the next insert is silently untracked.
+    // spec-example: che-word-mcp-session-state-api / Opt-in after revert_to_disk
     func testSessionOptInSurvivesRevertToDisk() async throws {
         let path = try makeFixture()
         let server = await session(path, trackChanges: false, enableAuthor: "Editor B")
@@ -413,6 +424,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
 
     /// author / date are documented as ignored unless the insertion is
     /// tracked — their types too.
+    // spec-example: che-word-mcp-tracked-changes-tools / Author and date in an untracked insertion
     func testAuthorAndDateOfAnyTypeAreIgnoredWhenUntracked() async throws {
         let path = try makeFixture()
         let server = await session(path, trackChanges: false)
@@ -423,6 +435,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
     }
 
     /// XML 1.0 has no U+FFFE / U+FFFF either.
+    // spec-example: che-word-mcp-tracked-changes-tools / Author with a character XML cannot store
     func testAuthorWithANoncharacterIsRefused() async throws {
         let path = try makeFixture()
         let server = await session(path, trackChanges: true, enableAuthor: "Editor B")
@@ -461,6 +474,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
         }
     }
 
+    // spec-example: che-word-mcp-session-state-api / Opt-in after recover_from_autosave
     func testSessionOptInSurvivesRecoverFromAutosave() async throws {
         let path = try makeFixture()
         try FileManager.default.copyItem(atPath: path, toPath: path + ".autosave.docx")
@@ -486,6 +500,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
 
     /// The bulk tools listed a kept revision with the Swift rendering of the
     /// error (`cannotReject("…")`) instead of the text the single call gives.
+    // spec-example: che-word-mcp-tracked-changes-tools / Reason of a kept revision
     func testBulkRejectGivesTheReasonOfTheSingleReject() async throws {
         for (tool, args) in [("reject_all_revisions", [String: Value]()), ("reject_revision", ["all": Value.bool(true)])] {
             let path = try makeFixture(body: Self.refusedMarkAndADeletion)
@@ -499,6 +514,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
         }
     }
 
+    // spec-example: che-word-mcp-tracked-changes-tools / Two revisions accepted
     func testBulkAcceptReportsHowManyWereAccepted() async throws {
         for (tool, args) in [("accept_all_revisions", [String: Value]()), ("accept_revision", ["all": Value.bool(true)])] {
             let path = try makeFixture(body: Self.refusedMarkAndADeletion)
@@ -513,6 +529,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
     }
 
     /// The bulk calls act on headers, footers and notes too; the count says so.
+    // spec-example: che-word-mcp-tracked-changes-tools / Revision in a header
     func testBulkRejectCountsRevisionsOutsideTheBody() async throws {
         let header = "<w:p><w:ins w:id=\"9\" w:author=\"Reviewer A\" w:date=\"2026-10-01T00:00:00Z\"><w:r><w:t>In the header.</w:t></w:r></w:ins></w:p>"
         let path = try makeFixture(body: Self.refusedMarkAndADeletion, header: header)
@@ -542,6 +559,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
         }
     }
 
+    // spec-example: che-word-mcp-session-state-api / Opt-in after reload_from_disk
     func testSessionOptInSurvivesReloadFromDisk() async throws {
         let path = try makeFixture()
         let server = await session(path, trackChanges: false, enableAuthor: "Editor B")
@@ -554,6 +572,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
     }
 
     /// Opting out ends tracking, also after the document is read again.
+    // spec-example: che-word-mcp-tracked-changes-tools / Insert after disable_track_changes
     func testDisableTrackChangesEndsTheOptIn() async throws {
         let path = try makeFixture()
         let server = await session(path, trackChanges: true, enableAuthor: "Editor B")
@@ -568,6 +587,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
 
     /// `create_document(track_changes: true)` opts in as `open_document` does;
     /// `after_image_id` is the anchor kind no other test tracks.
+    // spec-example: che-word-mcp-tracked-changes-tools / Paragraph after an image in a new document
     func testCreateDocumentOptsInAndAfterImageIdIsTracked() async throws {
         let png = tempDir.appendingPathComponent("pixel.png")
         try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")).write(to: png)
@@ -604,6 +624,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
 
     /// Text found inside a table puts the paragraph beside the table, so there
     /// is no paragraph at the insertion point to take formatting from.
+    // spec-example: che-word-mcp-insertion-tools / Anchor text in a table cell
     func testAnchorTextInsideATableIsNotInherited() async throws {
         let body = """
             <w:tbl><w:tr><w:tc><w:p><w:pPr><w:ind w:firstLine="720"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>\
