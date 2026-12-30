@@ -9185,7 +9185,7 @@ actor WordMCPServer {
            let anchorIdx = doc.findBodyChildContainingText(anchorText, nthInstance: textInstance, options: matchOptions),
            case .paragraph(let anchor) = doc.body.children[anchorIdx] {
             let inherited = Self.inheritableFormat(
-                from: anchor, after: args["after_text"] != nil, styles: doc.styles)
+                from: anchor, after: args["after_text"]?.stringValue != nil, styles: doc.styles)
             para.properties = inherited.paragraph
             if let runProperties = inherited.run {
                 for i in para.runs.indices { para.runs[i].properties = runProperties }

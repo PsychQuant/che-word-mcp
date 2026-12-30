@@ -285,6 +285,26 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
         XCTAssertTrue(p.contains("<w:pStyle w:val=\"Heading1\"/>"), "got: \(p)")
     }
 
+    /// A client may send `after_text: null` for the anchor it does not use.
+    /// Null and wrong types do not count as an anchor, so the paragraph is
+    /// placed by `before_text` and takes the formatting of `before_text`.
+    func testBeforeTextKeepsTheAnchorStyleWhenAfterTextIsNullOrNotAString() async throws {
+        let body = """
+            <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Methods</w:t></w:r></w:p>
+            """
+        for unused in [Value.null, .int(3)] {
+            let path = try makeFixture(body: body, styles: Self.headingStyles)
+            let server = await session(path, trackChanges: false)
+            let r = await call(server, "insert_paragraph", [
+                "after_text": unused, "before_text": .string("Methods"), "text": .string("New paragraph."),
+            ])
+            XCTAssertTrue(text(r).hasPrefix("Inserted paragraph before text"), "\(unused): got: \(text(r))")
+            _ = await call(server, "save_document", [:])
+            let p = try XCTUnwrap(paragraph(containing: "New paragraph.", in: try unzipDocumentXML(at: path)))
+            XCTAssertTrue(p.contains("<w:pStyle w:val=\"Heading1\"/>"), "after_text \(unused): got: \(p)")
+        }
+    }
+
     // spec-example: che-word-mcp-insertion-tools / Hidden mark and page break before
     func testHiddenTextAndPageBreakBeforeAreNotInherited() async throws {
         let body = """
