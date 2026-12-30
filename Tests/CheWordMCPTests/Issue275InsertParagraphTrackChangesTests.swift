@@ -407,6 +407,23 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
         XCTAssertNotEqual(ok.isError, true, "date is ignored when not tracking — got: \(text(ok))")
     }
 
+    /// The date an insertion was given is the one written; a form the parser
+    /// does not read is refused, and the message shows the form it reads.
+    // spec-example: che-word-mcp-tracked-changes-tools / Date with fractional seconds
+    func testDateIsWrittenAndFractionalSecondsAreRefusedWithTheExpectedForm() async throws {
+        let path = try makeFixture()
+        let server = await session(path, trackChanges: true, enableAuthor: "Editor B")
+        let insert: [String: Value] = ["after_text": .string("Alpha paragraph."), "text": .string("Dated.")]
+        let refused = await call(server, "insert_paragraph", insert.merging(["date": .string("2026-10-01T08:00:00.000Z")]) { $1 })
+        XCTAssertEqual(refused.isError, true, text(refused))
+        XCTAssertTrue(text(refused).contains("must have the form 2026-10-01T00:00:00Z"), "got: \(text(refused))")
+        let r = await call(server, "insert_paragraph", insert.merging(["date": .string("2026-10-01T08:00:00+08:00")]) { $1 })
+        XCTAssertNotEqual(r.isError, true, text(r))
+        _ = await call(server, "save_document", [:])
+        let p = try XCTUnwrap(paragraph(containing: "Dated.", in: try unzipDocumentXML(at: path)))
+        XCTAssertEqual(p.components(separatedBy: "w:date=\"2026-10-01T00:00:00Z\"").count, 3, "runs and mark — got: \(p)")
+    }
+
     func testIntoTableCellIsTracked() async throws {
         let body = "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
         let path = try makeFixture(body: body)
@@ -418,7 +435,6 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
         let p = try XCTUnwrap(paragraph(containing: "New paragraph.", in: try unzipDocumentXML(at: path)))
         XCTAssertTrue(p.contains("<w:ins") && p.contains("w:author=\"Editor B\""), "got: \(p)")
     }
-
 
     // MARK: - Verify round 3 (round 4 of #275)
 

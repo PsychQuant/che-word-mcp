@@ -1925,7 +1925,7 @@ actor WordMCPServer {
                         ]),
                         "date": .object([
                             "type": .string("string"),
-                            "description": .string("#275：追蹤插入的時間（ISO 8601，例如 2026-10-01T00:00:00Z）；省略時用現在。未開啟修訂時忽略")
+                            "description": .string("#275：追蹤插入的時間（ISO 8601，帶時區、不帶小數秒，例如 2026-10-01T00:00:00Z）；省略時用現在。未開啟修訂時忽略")
                         ]),
                         "into_table_cell": .object([
                             "type": .string("object"),
@@ -9209,7 +9209,7 @@ actor WordMCPServer {
             }
             revisionDate = parseISODate(rawDate)
             if let rawDate, revisionDate == nil {
-                throw ToolRefusal("insert_paragraph: date '\(rawDate)' is not an ISO 8601 date-time")
+                throw ToolRefusal("insert_paragraph: date '\(rawDate)' must have the form 2026-10-01T00:00:00Z (with a time zone, without fractional seconds)")
             }
         }
         var revisionId: Int?

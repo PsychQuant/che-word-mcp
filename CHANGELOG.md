@@ -18,8 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   或呼叫 `enable_track_changes`）；只看文件本身的修訂設定不會觸發，避免 session 沒有要求修訂，
   卻寫出作者為 "Unknown" 的修訂。
   - `author`／`date` 只在追蹤時讀取與驗證：必須是字串，`author` 不能含 XML 1.0 存不下的字元（tab／換行
-    以外的控制字元、U+FFFE、U+FFFF），`date` 必須是 ISO 8601 日期時間。`enable_track_changes` 的 `author`
-    也擋同一批字元。未追蹤時這兩個參數不論型別都忽略。
+    以外的控制字元、U+FFFE、U+FFFF），`date` 必須是帶時區、不帶小數秒的 ISO 8601 日期時間
+    （`2026-10-01T00:00:00Z`）。`enable_track_changes` 的 `author` 也擋同一批字元。未追蹤時這兩個
+    參數不論型別都忽略。
 - **批次接受／拒絕會列出沒有處理成功的修訂**（#275）：`accept_all_revisions`、`reject_all_revisions`，以及
   `accept_revision`／`reject_revision` 的 `all: true`。過去函式庫拒絕處理的修訂留在文件裡，工具仍回報全部
   完成（4.10.0 記載的已知缺陷）；現在逐筆處理，寫成「Rejected N of M revision(s); K left pending」並列出

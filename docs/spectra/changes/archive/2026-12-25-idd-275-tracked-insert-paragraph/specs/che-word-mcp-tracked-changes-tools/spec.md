@@ -51,7 +51,7 @@ The tool SHALL accept two optional arguments for a tracked insertion: `author`, 
 
 #### Scenario: Invalid author or date
 
-- **WHEN** `insert_paragraph` is called in a session that opted in, with an `author` that contains U+0001 or U+FFFF, or with a `date` that is the number 5
+- **WHEN** `insert_paragraph` is called in a session that opted in, with an `author` that contains U+0001 or U+FFFF, or with a `date` that is the number 5 or has fractional seconds
 - **THEN** the tool returns an error
 
 ##### Example: Author with a character XML cannot store
@@ -59,6 +59,12 @@ The tool SHALL accept two optional arguments for a tracked insertion: `author`, 
 - **GIVEN** a session on which `enable_track_changes(author: "Editor B")` was called
 - **WHEN** `insert_paragraph` is called with `author` equal to `Bad`, U+FFFF and `Name`
 - **THEN** the result is an error
+
+##### Example: Date with fractional seconds
+
+- **GIVEN** a session on which `enable_track_changes(author: "Editor B")` was called
+- **WHEN** `insert_paragraph` is called with `date: "2026-10-01T08:00:00.000Z"`, then with `date: "2026-10-01T08:00:00+08:00"`, and the document is saved
+- **THEN** the first result is an error that contains `must have the form 2026-10-01T00:00:00Z`, and the paragraph of the second call has `w:date="2026-10-01T00:00:00Z"` on its runs and its mark
 
 ##### Example: Author and date in an untracked insertion
 
