@@ -47,6 +47,22 @@ final class Issue308DirectModeListTests: XCTestCase {
         return names.subtracting(Self.excludedTools)
     }
 
+    /// The Direct Mode tools whose schema has a parameter, other than `source_path`, that names
+    /// a place to write to. The parameter is recognised by its name, one of the words below;
+    /// an output parameter named in another way is not seen.
+    private func directModeToolsWithAnOutputPath() async -> Set<String> {
+        let pathWords: Set<Substring> = ["path", "dir", "directory", "folder", "file", "output", "destination"]
+        let directMode = await directModeTools()
+        var names: Set<String> = []
+        for tool in await WordMCPServer().toolsForTesting() where directMode.contains(tool.name) {
+            let properties = tool.inputSchema.objectValue?["properties"]?.objectValue ?? [:]
+            for key in properties.keys where key != "source_path" {
+                if !pathWords.isDisjoint(with: key.split(separator: "_")) { names.insert(tool.name) }
+            }
+        }
+        return names
+    }
+
     private static func backticked(in text: String) -> [String] {
         // Every backticked span, whatever its spelling: a misspelt entry such as
         // `list-images` must show up as an extra name, not be skipped (#308 round 2).
@@ -85,6 +101,24 @@ final class Issue308DirectModeListTests: XCTestCase {
         let listSection = try Self.section(of: WordMCPServer.serverInstructions, from: "## Direct Mode Tools")
         assertListMatches(Self.backticked(in: listSection), expected: expected,
                           where: "the server instructions' Direct Mode Tools section")
+    }
+
+    /// #337: the server instructions and `README.md` name the Direct Mode tools that also write
+    /// to disk and say that the others only read. A new Direct Mode tool with an output path
+    /// makes that sentence wrong.
+    func testOnlyTheNamedDirectModeToolsTakeAnOutputPath() async throws {
+        let writers = await directModeToolsWithAnOutputPath()
+        XCTAssertEqual(writers, ["export_markdown", "export_script"])
+        let readme = try String(contentsOf: Self.repoRoot.appendingPathComponent("README.md"), encoding: .utf8)
+        for (file, text) in [("the server instructions", WordMCPServer.serverInstructions), ("README.md", readme)] {
+            let sentences = text.components(separatedBy: "\n")
+                .filter { $0.contains("The other Direct Mode tools only read.") }
+            XCTAssertEqual(sentences.count, 1, "\(file) must say once that the other Direct Mode tools only read")
+            for name in writers {
+                XCTAssertTrue(sentences.first?.contains("`\(name)` writes") == true,
+                              "\(file) does not say that \(name) writes a file")
+            }
+        }
     }
 
     /// What the README check finds in `readme`: the number stated on the
