@@ -118,7 +118,7 @@ With M the number of revisions of the document before the call, the result SHALL
 #### Scenario: Every revision is resolved
 
 - **WHEN** every revision can be accepted and `accept_all_revisions` or `accept_revision(all: true)` is called
-- **THEN** the result states the number of revisions and no revision markup is left
+- **THEN** the result states the number of revisions
 
 ##### Example: Two revisions accepted
 

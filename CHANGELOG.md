@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   每筆留下的修訂 id 與原因，原因與單筆 `accept_revision`／`reject_revision` 的說法相同。全部成功時四條路徑
   都回報「Accepted N revision(s)」／「Rejected N revision(s)」（`all: true` 過去回報「Accepted all revisions」／
   「Rejected all revisions」）；筆數包含頁首、頁尾、註腳與尾註的修訂，過去只算內文。
+  - 已知限制（函式庫的行為，單筆呼叫也一樣，這次沒有改）：從檔案讀入的格式修訂（`w:rPrChange`、
+    `w:pPrChange`）會算成已處理，但存檔仍保留它的標記；拒絕從檔案讀入的刪除後，
+    文字留在 `<w:delText>` 裡（#291）。
 - **`open_document(track_changes: true)` 開啟本身已在修訂模式的文件時，作者不再是 "Unknown"**（#275）：
   檔案不帶作者（Word 依使用者記錄），過去因為文件已啟用就略過設定作者；現在補上預設作者。
 - **`revert_to_disk`／`reload_from_disk`／`recover_from_autosave` 之後，session 開啟的修訂與作者仍然有效**

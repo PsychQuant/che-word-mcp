@@ -17,6 +17,7 @@ The behaviour was built before this repository kept specs, so the specs have no 
 - No indent parameters on `insert_paragraph` or `set_paragraph_format` (issue #278).
 - No editing inside a tracked insertion (issues #276, #293), and no check of text parameters for characters XML cannot store (issue #294).
 - Rejecting an inserted paragraph mark whose paragraph keeps content that cannot join the next paragraph is still refused (PsychQuant/ooxml-swift#230). This change makes the refusal visible in the bulk tools.
+- Two results of accept and reject that ooxml-swift 3.22.0 reports as done stay as they are, for the single calls and the bulk calls: a format change read from a file (`w:rPrChange`, `w:pPrChange`) keeps its markup in the saved file, and the text of a rejected deletion stays in `w:delText` (issue #291).
 - Finding a revision by its id instead of a stored paragraph index (issue #280) came with ooxml-swift 3.20.0; this change adds tests of it through the MCP tools.
 - No design document: the choices (session opt-in decides, Word's Enter rules) were made on issue #275.
 
