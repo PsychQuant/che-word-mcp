@@ -7,7 +7,7 @@
 // disable_track_changes → insert_paragraph → save_document → export_script).
 
 import XCTest
-import MCP
+import CheMCPKit
 import OOXMLSwift
 @testable import CheWordMCP
 

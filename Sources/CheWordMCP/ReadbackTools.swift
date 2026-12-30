@@ -1,5 +1,5 @@
 import Foundation
-import MCP
+import CheMCPKit
 import OOXMLSwift
 
 // MARK: - v3.1.0 Readback MCP tools (Refs #17 #19 #21)

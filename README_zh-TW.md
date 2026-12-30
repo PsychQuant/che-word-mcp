@@ -97,8 +97,8 @@ claude mcp add --scope user --transport stdio che-word-mcp -- ~/bin/CheWordMCP
 
 #### 系統需求
 
-- macOS 13.0+ (Ventura 或更新版本)
-- Swift 5.9+
+- macOS 15 或更新版本。macOS 13 與 14 請用 4.10.0
+- 從原始碼建置需要 Swift 6.2.3 或更新版本
 
 ```bash
 git clone https://github.com/PsychQuant/che-word-mcp.git

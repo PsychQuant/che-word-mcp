@@ -1,5 +1,5 @@
 import Foundation
-import MCP
+import CheMCPKit
 import OOXMLSwift
 
 extension WordMCPServer {

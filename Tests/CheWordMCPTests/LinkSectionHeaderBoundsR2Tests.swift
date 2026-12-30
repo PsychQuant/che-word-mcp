@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 @testable import CheWordMCP
 
 /// R2 (LOW-MEDIUM, independent review of the #138/#139/#140/#141/#235

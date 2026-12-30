@@ -1,7 +1,7 @@
 import XCTest
 import Foundation
 import Logging
-import MCP
+import CheMCPKit
 @testable import CheWordMCP
 
 /// PsychQuant/che-word-mcp#242 — `DepthLimitedTransport` (#116 R2) checked

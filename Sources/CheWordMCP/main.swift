@@ -1,5 +1,5 @@
 import Foundation
-import MCP
+import CheMCPKit
 
 // Entry point
 let server = await WordMCPServer()

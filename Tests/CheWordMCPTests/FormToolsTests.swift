@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 import DocxForm
 @testable import CheWordMCP
 
@@ -68,7 +68,8 @@ final class FormToolsTests: XCTestCase {
         + "</w:body></w:document>").utf8)
 
     /// numId 1 → level 0 whose bullet text is a box glyph (list-checkbox).
-    private static let boxNumbering = DocxPackage.Entry(path: DocxPackage.numberingPart, data: Data((
+    // `unsafe`: a value that nothing changes. The library does not mark its type `Sendable`.
+    nonisolated(unsafe) private static let boxNumbering = DocxPackage.Entry(path: DocxPackage.numberingPart, data: Data((
         "<w:numbering \(namespaces)>"
         + "<w:abstractNum w:abstractNumId=\"0\"><w:lvl w:ilvl=\"0\"><w:numFmt w:val=\"bullet\"/><w:lvlText w:val=\"\u{25A1}\"/></w:lvl></w:abstractNum>"
         + #"<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>"#

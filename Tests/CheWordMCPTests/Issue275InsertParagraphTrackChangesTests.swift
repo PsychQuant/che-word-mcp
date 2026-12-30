@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 @testable import CheWordMCP
 @testable import OOXMLSwift
 

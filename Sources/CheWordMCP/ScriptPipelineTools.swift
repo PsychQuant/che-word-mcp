@@ -17,7 +17,7 @@
 // following the MarkdownExportTools satellite-file precedent.
 
 import Foundation
-import MCP
+import CheMCPKit
 import OOXMLSwift
 
 // MARK: - Result shapes (design Decision 2 response contracts)

@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 import OOXMLSwift
 @testable import CheWordMCP
 
@@ -28,7 +28,7 @@ final class MeetingMinutesE2ETests: XCTestCase {
         )
     }
 
-    private func discardDocument(_ server: WordMCPServer, id: String) async {
+    private static func discardDocument(_ server: WordMCPServer, id: String) async {
         _ = await server.invokeToolForTesting(
             name: "discard_changes",
             arguments: ["doc_id": .string(id)]
@@ -46,7 +46,7 @@ final class MeetingMinutesE2ETests: XCTestCase {
         defer { try? FileManager.default.removeItem(atPath: savePath) }
 
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         // Insert 5x4 table
         _ = await server.invokeToolForTesting(name: "insert_table", arguments: [
@@ -114,7 +114,7 @@ final class MeetingMinutesE2ETests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "acad-hl-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         _ = await server.invokeToolForTesting(name: "insert_url_hyperlink", arguments: [
             "doc_id": .string(docId),
@@ -157,7 +157,7 @@ final class MeetingMinutesE2ETests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "corp-hdr-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         _ = await server.invokeToolForTesting(name: "enable_even_odd_headers", arguments: [
             "doc_id": .string(docId),

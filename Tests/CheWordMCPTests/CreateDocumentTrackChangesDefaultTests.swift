@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 import ZIPFoundation
 @testable import CheWordMCP
 
@@ -33,8 +33,8 @@ final class CreateDocumentTrackChangesDefaultTests: XCTestCase {
     }
 
     private func text(_ r: CallTool.Result?) -> String {
-        guard let c = r?.content.first, case .text(let t) = c else { return "" }
-        return t.text
+        guard let c = r?.content.first, case .text(let t, _, _) = c else { return "" }
+        return t
     }
 
     /// The claim that matters is about the saved bytes, not the session flag:
