@@ -160,6 +160,9 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
                               options: .regularExpression) != nil, "runs must be wrapped in <w:ins> — got: \(p)")
         XCTAssertTrue(p.range(of: "<w:pPr>.*<w:rPr><w:ins w:id=\"\\d+\" w:author=\"Editor B\"",
                               options: .regularExpression) != nil, "paragraph mark must be marked inserted — got: \(p)")
+        let ids = p.components(separatedBy: "<w:ins w:id=\"").dropFirst().map { $0.prefix(while: { $0 != "\"" }) }
+        XCTAssertEqual(ids.count, 2, "got: \(p)")
+        XCTAssertEqual(Set(ids).count, 1, "the runs and the mark are one revision — got: \(p)")
     }
 
     func testUntrackedInsertionCarriesNoRevisionMarkup() async throws {
@@ -207,9 +210,9 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
         return await server.invokeToolForTesting(name: name, arguments: a)
     }
 
-    /// Tracking follows the session opt-in, like every other tracked tool —
-    /// not the file's own review-mode setting (which produced "Unknown"
-    /// revisions while the session reported track changes off).
+    /// Tracking follows the session opt-in, not the file's own review-mode
+    /// setting (which produced "Unknown" revisions while the session reported
+    /// track changes off).
     func testDocumentInReviewModeButSessionNotOptedInStaysUntracked() async throws {
         let path = try makeFixture(settingsTrackChanges: true)
         let server = await session(path, trackChanges: false)
@@ -257,6 +260,7 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
             """
         let p = try await insertAndSave(trackChanges: false, body: body, styles: Self.headingStyles, anchor: "Methods")
         XCTAssertFalse(p.contains("Heading1"), "a paragraph after a heading is body text — got: \(p)")
+        XCTAssertTrue(p.contains("<w:pStyle w:val=\"Normal\"/>"), "got: \(p)")
         XCTAssertFalse(p.contains("w:left=\"360\""), "the heading's direct formatting does not carry — got: \(p)")
     }
 
@@ -515,5 +519,97 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
         let server = await session(path, trackChanges: false)
         let r = text(await call(server, "reject_all_revisions", [:]))
         XCTAssertTrue(r.hasPrefix("Rejected 2 of 3 revision(s); 1 left pending:"), "got: \(r)")
+    }
+
+    /// #280 through the MCP tools: a paragraph inserted above a revision must
+    /// not move accept / reject to another paragraph.
+    func testAcceptAndRejectFindTheRevisionAfterAnInsertAbove() async throws {
+        let body = """
+            <w:p><w:r><w:t>Alpha paragraph.</w:t></w:r></w:p>\
+            <w:p><w:r><w:t xml:space="preserve">Beta </w:t></w:r><w:ins w:id="1" w:author="Reviewer A" w:date="2026-10-01T00:00:00Z"><w:r><w:t>added</w:t></w:r></w:ins></w:p>
+            """
+        for (tool, addedStays) in [("accept_revision", true), ("reject_revision", false)] {
+            let path = try makeFixture(body: body)
+            let server = await session(path, trackChanges: false)
+            _ = await call(server, "insert_paragraph", ["index": .int(0), "text": .string("Zero.")])
+            let r = await call(server, tool, ["revision_id": .int(1)])
+            XCTAssertNotEqual(r.isError, true, text(r))
+            _ = await call(server, "save_document", [:])
+            let xml = try unzipDocumentXML(at: path)
+            XCTAssertFalse(xml.contains("<w:ins"), "\(tool): got: \(xml)")
+            XCTAssertEqual(xml.contains("added"), addedStays, "\(tool): got: \(xml)")
+            XCTAssertNotNil(paragraph(containing: "Alpha paragraph.", in: xml), "\(tool): got: \(xml)")
+        }
+    }
+
+    func testSessionOptInSurvivesReloadFromDisk() async throws {
+        let path = try makeFixture()
+        let server = await session(path, trackChanges: false, enableAuthor: "Editor B")
+        let reloaded = await call(server, "reload_from_disk", ["force": .bool(true)])
+        XCTAssertNotEqual(reloaded.isError, true, text(reloaded))
+        _ = await call(server, "insert_paragraph", ["after_text": .string("Alpha paragraph."), "text": .string("After reload.")])
+        _ = await call(server, "save_document", [:])
+        let p = try XCTUnwrap(paragraph(containing: "After reload.", in: try unzipDocumentXML(at: path)))
+        XCTAssertTrue(p.contains("<w:ins") && p.contains("w:author=\"Editor B\""), "got: \(p)")
+    }
+
+    /// Opting out ends tracking, also after the document is read again.
+    func testDisableTrackChangesEndsTheOptIn() async throws {
+        let path = try makeFixture()
+        let server = await session(path, trackChanges: true, enableAuthor: "Editor B")
+        _ = await call(server, "disable_track_changes", [:])
+        for step in ["before the revert", "after the revert"] {
+            let r = await call(server, "insert_paragraph", ["after_text": .string("Alpha paragraph."), "text": .string("X.")])
+            XCTAssertNotEqual(r.isError, true, text(r))
+            XCTAssertFalse(text(r).contains("revision id"), "\(step): got: \(text(r))")
+            _ = await call(server, "revert_to_disk", [:])
+        }
+    }
+
+    /// `create_document(track_changes: true)` opts in as `open_document` does;
+    /// `after_image_id` is the anchor kind no other test tracks.
+    func testCreateDocumentOptsInAndAfterImageIdIsTracked() async throws {
+        let png = tempDir.appendingPathComponent("pixel.png")
+        try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")).write(to: png)
+        let server = await WordMCPServer()
+        _ = await call(server, "create_document", ["track_changes": .bool(true)])
+        let image = text(await call(server, "insert_image_from_path", [
+            "path": .string(png.path), "width": .int(20), "height": .int(20),
+        ]))
+        let idRange = try XCTUnwrap(image.range(of: "rId\\d+", options: .regularExpression), "got: \(image)")
+        let r = await call(server, "insert_paragraph", [
+            "after_image_id": .string(String(image[idRange])), "text": .string("Caption."),
+        ])
+        XCTAssertTrue(text(r).contains("as a tracked insertion (revision id "), "got: \(text(r))")
+        let saved = tempDir.appendingPathComponent("created.docx").path
+        _ = await call(server, "save_document", ["path": .string(saved)])
+        let p = try XCTUnwrap(paragraph(containing: "Caption.", in: try unzipDocumentXML(at: saved)))
+        XCTAssertTrue(p.contains("<w:ins") && p.contains("w:author=\"CheWordMCP\""), "got: \(p)")
+    }
+
+    /// Since 3.22.0 a save rewrites only the edited blocks. A tracked insertion
+    /// at an anchor adds one paragraph and leaves the bytes of the others.
+    func testTrackedInsertionLeavesTheOtherParagraphsAsTheyWere() async throws {
+        let anchor = "<w:p><w:pPr><w:ind w:firstLine=\"720\"/></w:pPr><w:r><w:t>Alpha paragraph.</w:t></w:r></w:p>"
+        let other = "<w:p><w:r><w:rPr><w:i w:val=\"false\"/></w:rPr><w:t>Beta paragraph.</w:t></w:r><w:r><w:ptab w:relativeTo=\"margin\" w:alignment=\"right\" w:leader=\"none\"/></w:r></w:p>"
+        let path = try makeFixture(body: anchor + other)
+        let server = await session(path, trackChanges: true, enableAuthor: "Editor B")
+        _ = await call(server, "insert_paragraph", ["after_text": .string("Alpha paragraph."), "text": .string("New paragraph.")])
+        _ = await call(server, "save_document", [:])
+        let xml = try unzipDocumentXML(at: path)
+        XCTAssertTrue(xml.contains("<w:body>" + anchor), "got: \(xml)")
+        XCTAssertTrue(xml.contains(other + "<w:sectPr"), "got: \(xml)")
+        XCTAssertNotNil(paragraph(containing: "New paragraph.", in: xml))
+    }
+
+    /// Text found inside a table puts the paragraph beside the table, so there
+    /// is no paragraph at the insertion point to take formatting from.
+    func testAnchorTextInsideATableIsNotInherited() async throws {
+        let body = """
+            <w:tbl><w:tr><w:tc><w:p><w:pPr><w:ind w:firstLine="720"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>\
+            <w:p><w:r><w:t>Beta paragraph.</w:t></w:r></w:p>
+            """
+        let p = try await insertAndSave(trackChanges: false, body: body, anchor: "cell")
+        XCTAssertFalse(p.contains("<w:ind") || p.contains("<w:b/>"), "got: \(p)")
     }
 }
