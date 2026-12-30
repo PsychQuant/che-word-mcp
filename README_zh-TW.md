@@ -447,7 +447,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `export_markdown` | 匯出為 Markdown（內嵌 `word-to-md-swift`）|
 | `export_revision_summary_markdown` | **v1.19.0** — 單一文件的修訂時間軸（論文審閱）|
 | `compare_documents_markdown` | **v1.19.0** — 多文件累積修訂時間軸 |
-| `compare_documents` | 比對兩個 Word 文件的差異（段落層級），只回傳差異部分 |
+| `compare_documents` | 比對兩個 Word 文件的差異（段落層級），只回傳差異部分。表格儲存格內的段落也納入比對，以 table／row／col 標示位置；頁首、頁尾、註腳、尾註、文字方塊不比對，表格裡包住整個段落、巢狀表格、整格或整列的內容控制項（SDT），其中的文字也不比對 |
 | `export_comment_threads_markdown` | **v1.19.0** — 註解對話串，含 author 別名正規化 |
 
 ### 腳本管線 (3 個)
