@@ -15014,6 +15014,7 @@ actor WordMCPServer {
             throw StructuredRefusal("{ \"error\": \"not_found\", \"parent_id\": \(parentId) }")
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
         return "Updated repeating section parent_id=\(parentId) item_index=\(itemIndex)"
     }
@@ -17802,6 +17803,7 @@ actor WordMCPServer {
             doc.body.children[actualIndex] = .paragraph(para)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         var result = "Inserted symbol (U+\(charCode.uppercased()))"
@@ -17959,12 +17961,22 @@ actor WordMCPServer {
             doc.body.children[actualIndex] = .paragraph(para)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Horizontal line added below paragraph \(paragraphIndex) (style: \(style), color: #\(color), size: \(size))"
     }
 
     /// 設定避頭尾控制
+    /// Writes `<w:widowControl>` itself (#357). ooxml-swift has no typed field for it, so it goes
+    /// through `rawChildren`, like `<w:outlineLvl>` in `setOutlineLevel`. The value is always
+    /// spelled out: leaving the element away means "whatever the style says", not "off".
+    private static func setWidowControl(_ enable: Bool, on paragraph: inout Paragraph) {
+        paragraph.properties.rawChildren.removeAll { $0.name == "widowControl" }
+        paragraph.properties.rawChildren.append(
+            RawElement(name: "widowControl", xml: "<w:widowControl w:val=\"\(enable ? "1" : "0")\"/>"))
+    }
+
     private func setWidowOrphan(args: [String: Value]) async throws -> String {
         guard let docId = args["doc_id"]?.stringValue else {
             throw WordError.missingParameter("doc_id")
@@ -17975,9 +17987,6 @@ actor WordMCPServer {
 
         let enable = try optionalBool(args, "enable") ?? true
         let paragraphIndex = try optionalInt(args, "paragraph_index")
-
-        // 避頭尾在 OOXML 中是 <w:widowControl/>
-        // 這通常在段落或文件設定中
 
         if let pIndex = paragraphIndex {
             // 套用到指定段落
@@ -17992,11 +18001,11 @@ actor WordMCPServer {
 
             let actualIndex = paragraphIndices[pIndex]
             if case .paragraph(var para) = doc.body.children[actualIndex] {
-                // keepLines 是最接近的屬性（段落不分頁）
-                para.properties.keepLines = enable
+                Self.setWidowControl(enable, on: &para)
                 doc.body.children[actualIndex] = .paragraph(para)
             }
 
+            doc.markPartDirty("word/document.xml")
             try await storeDocument(doc, for: docId)
             return "Widow/orphan control \(enable ? "enabled" : "disabled") for paragraph \(pIndex)"
         } else {
@@ -18008,11 +18017,12 @@ actor WordMCPServer {
 
             for actualIndex in paragraphIndices {
                 if case .paragraph(var para) = doc.body.children[actualIndex] {
-                    para.properties.keepLines = enable
+                    Self.setWidowControl(enable, on: &para)
                     doc.body.children[actualIndex] = .paragraph(para)
                 }
             }
 
+            doc.markPartDirty("word/document.xml")
             try await storeDocument(doc, for: docId)
             return "Widow/orphan control \(enable ? "enabled" : "disabled") for all paragraphs"
         }
@@ -18048,6 +18058,7 @@ actor WordMCPServer {
             doc.body.children[actualIndex] = .paragraph(para)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Keep with next \(enable ? "enabled" : "disabled") for paragraph \(paragraphIndex)"
@@ -19333,6 +19344,7 @@ actor WordMCPServer {
             doc.body.children[actualIndex] = .paragraph(para)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Keep lines together \(enable ? "enabled" : "disabled") for paragraph \(paragraphIndex)"
@@ -19598,6 +19610,7 @@ actor WordMCPServer {
             doc.body.children[actualIndex] = .paragraph(para)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Page break before \(enable ? "enabled" : "disabled") for paragraph \(paragraphIndex)"
@@ -19684,6 +19697,7 @@ actor WordMCPServer {
             doc.body.children[actualIndex] = .paragraph(para)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Continuous section break inserted after paragraph \(paragraphIndex)"
@@ -19775,6 +19789,7 @@ actor WordMCPServer {
             doc.body.children[actualIndex] = .table(tbl)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Row added to table \(tableIndex) at position '\(position)'"
@@ -19828,6 +19843,7 @@ actor WordMCPServer {
             doc.body.children[actualIndex] = .table(tbl)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Column added to table \(tableIndex) at position '\(position)'"
@@ -19867,6 +19883,7 @@ actor WordMCPServer {
             doc.body.children[actualIndex] = .table(tbl)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Row \(rowIndex) deleted from table \(tableIndex)"
@@ -19907,6 +19924,7 @@ actor WordMCPServer {
             doc.body.children[actualIndex] = .table(tbl)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Column \(colIndex) deleted from table \(tableIndex)"

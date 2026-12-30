@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **11 個編輯工具在開啟既有檔案後的改動會寫進存檔**（#357）。原本工具與存檔都回報成功，存出的檔案卻沒有變：`add_row_to_table`、`add_column_to_table`、`delete_row_from_table`、`delete_column_from_table`、`insert_symbol`、`insert_horizontal_line`、`insert_continuous_section_break`、`set_keep_with_next`、`set_keep_lines`、`set_page_break_before`、`set_widow_orphan`。原因與 #245 相同；加了一個測試，直接改本文而沒有標記的 handler 會讓它失敗。
+- **`set_widow_orphan` 寫的是 `<w:widowControl>`**（#357）。原本設定的是「段落中不分頁」（`keepLines`），`enable: false` 還會把既有的 `keepLines` 拿掉；現在不再碰 `keepLines`。
+
 ## [5.0.0] - 2026-12-26
 
 ### Changed
