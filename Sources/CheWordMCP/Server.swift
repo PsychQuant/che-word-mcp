@@ -169,8 +169,9 @@ actor WordMCPServer {
     private var documentTrackChangesEnforced: [String: Bool] = [:]
     /// #275 round 2: track changes was opted into in this session
     /// (`open_document` / `create_document` with `track_changes: true`, or
-    /// `enable_track_changes`). Tools that track by default follow this, not
-    /// the file's own review-mode setting, like every explicit tracked tool.
+    /// `enable_track_changes`). `insert_paragraph`, which tracks without being
+    /// asked to in the call, follows this and not the file's own review-mode
+    /// setting (the `*_as_revision` tools follow the document's setting).
     private var trackChangesOptedIn: [String: Bool] = [:]
     /// #275 round 3: the session's revision author, so a document reloaded
     /// from disk (revert / reload) can be put back into the session's mode.
@@ -1644,7 +1645,7 @@ actor WordMCPServer {
                             "type": .string("boolean"),
                             "description": .string("是否在每次編輯後自動存檔到已知路徑（新文件仍需先手動存檔一次）")
                         ]),
-                        "track_changes": .object(["type": .string("boolean"), "description": .string("是否啟用追蹤修訂（預設 false）。新建文件沒有既有內容可追蹤；傳 true 才會在 settings.xml 寫入 <w:trackChanges/>")])
+                        "track_changes": .object(["type": .string("boolean"), "description": .string("是否啟用追蹤修訂（預設 false）。新建文件沒有既有內容可追蹤；傳 true 才會在 settings.xml 寫入 <w:trackChanges/>，之後的 insert_paragraph 也會以追蹤修訂插入")])
                     ]),
                     "required": .array([.string("doc_id")])
                 ])
@@ -1670,7 +1671,7 @@ actor WordMCPServer {
                         ]),
                         "track_changes": .object([
                             "type": .string("boolean"),
-                            "description": .string("v3.0.0 新增：是否啟用追蹤修訂（預設 false；之前是 implicit true，見 CHANGELOG 3.0.0 BREAKING）")
+                            "description": .string("v3.0.0 新增：是否啟用追蹤修訂（預設 false；之前是 implicit true，見 CHANGELOG 3.0.0 BREAKING）。傳 true 時，之後的 insert_paragraph 會以追蹤修訂插入")
                         ]),
                         "autosave_every": .object([
                             "type": .string("integer"),
@@ -3439,7 +3440,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "enable_track_changes",
-                description: "啟用修訂追蹤",
+                description: "啟用修訂追蹤。本 session 之後的 insert_paragraph 會以追蹤修訂插入（#275），直到 disable_track_changes；revert_to_disk、reload_from_disk、recover_from_autosave 之後仍有效",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -3485,7 +3486,7 @@ actor WordMCPServer {
                         ]),
                         "all": .object([
                             "type": .string("boolean"),
-                            "description": .string("是否接受所有修訂")
+                            "description": .string("是否接受所有修訂（結果與 accept_all_revisions 相同）")
                         ])
                     ]),
                     "required": .array([.string("doc_id")])
@@ -3507,7 +3508,7 @@ actor WordMCPServer {
                         ]),
                         "all": .object([
                             "type": .string("boolean"),
-                            "description": .string("是否拒絕所有修訂")
+                            "description": .string("是否拒絕所有修訂（結果與 reject_all_revisions 相同）")
                         ])
                     ]),
                     "required": .array([.string("doc_id")])
@@ -5217,7 +5218,7 @@ actor WordMCPServer {
             // 9.9 accept_all_revisions - 接受所有修訂
             Tool(
                 name: "accept_all_revisions",
-                description: "接受文件中所有的修訂",
+                description: "接受文件中所有的修訂，包含頁首、頁尾、註腳與尾註。逐筆處理：無法接受的修訂留在文件裡，結果列出它的 id 與原因",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -5233,7 +5234,7 @@ actor WordMCPServer {
             // 9.10 reject_all_revisions - 拒絕所有修訂
             Tool(
                 name: "reject_all_revisions",
-                description: "拒絕文件中所有的修訂",
+                description: "拒絕文件中所有的修訂，包含頁首、頁尾、註腳與尾註。逐筆處理：無法拒絕的修訂留在文件裡，結果列出它的 id 與原因",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
