@@ -3061,7 +3061,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "list_images",
-                description: "列出文件中的圖片：word/document.xml 的 body 圖片（含尺寸）＋ 每個 header/footer 的圖片關係 ＋ 每個 chart part（word/charts/chartN.xml）的圖片關係（#199/#219）。每列帶 `referenced: yes|NO (orphan)|unknown` —— 以序列化後的 package 用 PackageInspector 實際掃描為準（與 save_document 的 E_IMAGE_CONSISTENCY 閘門同一份真相），relationship 存在但該 part 沒有 <w:drawing>／<v:imagedata> 引用的孤兒會被具名標示，不會被當成「存在」。孤兒會讓下次 save_document 拒絕（除非 allow_orphan_images: true）。另外會具名列出 word/media/ 裡沒有任何 relationship 指向的殘留檔案（反方向的孤兒——relationship 已不存在、只剩檔案，例如浮水印圖片移除後的遺留，R2 F2）。支援 Direct Mode",
+                description: "列出文件中的圖片：word/document.xml 的 body 圖片（含尺寸）＋ 每個 header/footer 的圖片關係 ＋ 每個 chart part（word/charts/chartN.xml）的圖片關係（#199/#219）。每列帶 `referenced: yes|NO (orphan)|unknown` —— 以序列化後的 package 用 PackageInspector 實際掃描為準（與 save_document 的 E_IMAGE_CONSISTENCY 閘門同一份真相），relationship 存在但該 part 沒有 <w:drawing>／<v:imagedata> 引用的孤兒會被具名標示，不會被當成「存在」。開檔之後新出現的孤兒會讓下次 save_document 拒絕（除非 allow_orphan_images: true），開檔時就有的不會，兩者分開列出。word/document.xml 宣告了、但套件裡沒有圖檔的圖片也會列出，註明缺檔或是外部連結（#353）。另外會具名列出 word/media/ 裡沒有任何 relationship 指向的殘留檔案（反方向的孤兒——relationship 已不存在、只剩檔案，例如浮水印圖片移除後的遺留，R2 F2）。支援 Direct Mode",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -8904,8 +8904,11 @@ actor WordMCPServer {
         let info = doc.getInfo()
         let label = args["doc_id"]?.stringValue ?? args["source_path"]?.stringValue ?? "unknown"
         let rows = Self.collectImageRows(doc)
-        let (report, failureReason, unreferencedMedia) = imageConsistencyInspection(forDoc: doc, args: args)
-        let imagesLine = Self.documentInfoImagesLine(rows: rows, report: report, inspectionFailureReason: failureReason, unreferencedMediaFiles: unreferencedMedia)
+        let (report, failureReason, unreferencedMedia, absentImages) = imageConsistencyInspection(
+            forDoc: doc, packageData: packageBytesForPartEnumeration(doc: doc, args: args))
+        let imagesLine = Self.documentInfoImagesLine(
+            rows: rows, report: report, inspectionFailureReason: failureReason, unreferencedMediaFiles: unreferencedMedia,
+            absentImages: absentImages, orphansAtOpen: orphansAtOpen(args))
         return """
         Document Info (\(label)):
         - Paragraphs: \(info.paragraphCount)
@@ -8944,9 +8947,11 @@ actor WordMCPServer {
 
     /// #199 — the same authoritative signal `imageConsistencySaveRefusal`
     /// (the save gate) reads: `PackageInspector.imageConsistencyReport` over
-    /// the serialized package bytes (Direct Mode: the bytes on disk; Session
-    /// Mode: `DocxWriter.writeData(doc)`, a pure call that does not dirty the
-    /// session). `report == nil` means the check itself could not run — the
+    /// the package bytes (Direct Mode: the bytes on disk; Session Mode:
+    /// `persistableBytes(for:)`, what a save would write; see
+    /// `packageBytesForPartEnumeration`). `DocxWriter.writeData` is not that:
+    /// it leaves out the parts the typed model does not manage, so an orphan
+    /// in a chart part was missing from the report (#353). `report == nil` means the check itself could not run — the
     /// caller gets `failureReason`, never a silent "assume consistent".
     ///
     /// #208 R2 F2: also returns `unreferencedMediaFiles` — the "reverse
@@ -8961,14 +8966,10 @@ actor WordMCPServer {
     /// the package's actual `word/media/` directory listing needs no rels
     /// re-parsing (the #137/#138 rabbit hole `PackageInspector` itself exists
     /// to avoid re-treading).
-    private func imageConsistencyInspection(forDoc doc: WordDocument, args: [String: Value]) -> (report: ImageConsistencyReport?, failureReason: String?, unreferencedMediaFiles: [String]) {
-        let packageData: Data?
-        if let sourcePath = args["source_path"]?.stringValue {
-            packageData = FileManager.default.contents(atPath: sourcePath)
-        } else {
-            packageData = try? DocxWriter.writeData(doc)
-        }
-        guard let packageData else { return (nil, "package bytes unavailable", []) }
+    private func imageConsistencyInspection(
+        forDoc doc: WordDocument, packageData: Data?
+    ) -> (report: ImageConsistencyReport?, failureReason: String?, unreferencedMediaFiles: [String], absentImages: [AbsentImage]) {
+        guard let packageData else { return (nil, "package bytes unavailable", [], []) }
 
         let report: ImageConsistencyReport?
         let failureReason: String?
@@ -8981,14 +8982,94 @@ actor WordMCPServer {
         }
 
         var unreferenced: [String] = []
+        var absent: [AbsentImage] = []
         if let tempDir = try? ZipHelper.unzip(data: packageData) {
             defer { ZipHelper.cleanup(tempDir) }
+            absent = Self.absentDocumentImages(
+                declared: report?.declaredImageRelationshipRefs ?? [], listedIds: Set(doc.getImages().map(\.id)), tempDir: tempDir)
             let mediaDir = tempDir.appendingPathComponent("word/media")
             if let files = try? FileManager.default.contentsOfDirectory(atPath: mediaDir.path) {
                 unreferenced = Self.unreferencedMediaFiles(mediaDirFiles: files, doc: doc)
             }
         }
-        return (report, failureReason, unreferenced)
+        return (report, failureReason, unreferenced, absent)
+    }
+
+    /// An image relationship of `word/document.xml` without image bytes in the
+    /// package: the reader leaves it out of `doc.images` (#353).
+    struct AbsentImage: Equatable {
+        let id: String
+        let target: String
+        /// Why there is no image to read, in words for the listing.
+        let reason: String
+    }
+
+    static func absentDocumentImages(
+        declared: [ImageRelationshipRef], listedIds: Set<String>, tempDir: URL
+    ) -> [AbsentImage] {
+        let missing = declared.filter { $0.part == "word/document.xml" && !listedIds.contains($0.id) }
+        let relsPath = tempDir.appendingPathComponent("word/_rels/document.xml.rels").path
+        guard !missing.isEmpty,
+              let data = FileManager.default.contents(atPath: relsPath),
+              let root = try? XmlTreeReader.parse(data).root else { return [] }
+        func attribute(_ name: String, of id: String) -> String? {
+            let row = root.children.first {
+                $0.kind == .element && $0.attributeValue(prefix: nil, localName: "Id") == id
+            }
+            return row?.attributeValue(prefix: nil, localName: name)
+        }
+        return missing.map { ref in
+            let target = attribute("Target", of: ref.id) ?? ""
+            if attribute("TargetMode", of: ref.id) == "External" {
+                return AbsentImage(id: ref.id, target: target, reason: "linked, not stored in the package")
+            }
+            let file = UntypedPartImages.resolvePackageRelativeTarget(
+                target, baseDir: tempDir.appendingPathComponent("word"), packageRoot: tempDir)
+            guard let file else {
+                return AbsentImage(id: ref.id, target: target, reason: "target refused, not read")
+            }
+            let exists = FileManager.default.fileExists(atPath: file.path)
+            return AbsentImage(id: ref.id, target: target, reason: exists ? "not read" : "MISSING from the package")
+        }
+    }
+
+    /// The orphans the save check lets through because the file had them when
+    /// it was opened. `nil` in Direct Mode: there is no session to save.
+    private func orphansAtOpen(_ args: [String: Value]) -> Set<String>? {
+        guard args["source_path"]?.stringValue == nil, let docId = args["doc_id"]?.stringValue else { return nil }
+        return documentImageOrphanBaseline[docId] ?? []
+    }
+
+    /// Part names, ids and file names come from the document. A line break or
+    /// control character in one could add a made-up row to the listing (#353).
+    static func listingEscape(_ value: String) -> String {
+        var out = ""
+        for scalar in value.unicodeScalars {
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator:
+                out += "\\u{" + String(scalar.value, radix: 16) + "}"
+            default:
+                out.unicodeScalars.append(scalar)
+            }
+        }
+        return out
+    }
+
+    /// Whether the scan could not read `part` or its rels, so that nothing is
+    /// known about the references in it.
+    private static func isUninspected(_ part: String, in report: ImageConsistencyReport) -> Bool {
+        let path = part as NSString
+        let rels = path.deletingLastPathComponent + "/_rels/" + path.lastPathComponent + ".rels"
+        return report.unparsableParts.contains(part) || report.unparsableParts.contains(rels)
+    }
+
+    /// "2 referenced, 1 orphan", with ", 1 unknown" only when there is one.
+    private static func imageStatusCounts(_ refs: [ImageRelationshipRef], report: ImageConsistencyReport) -> String {
+        let orphans = Set(report.orphanImageRelationshipRefs)
+        let unknown = refs.filter { isUninspected($0.part, in: report) }.count
+        let orphan = refs.filter { !isUninspected($0.part, in: report) && orphans.contains($0) }.count
+        let counts = "\(refs.count - orphan - unknown) referenced, \(orphan) orphan"
+        return unknown > 0 ? counts + ", \(unknown) unknown" : counts
     }
 
     /// #208 R2 F2: media file names present in `word/media/` that no
@@ -9017,39 +9098,50 @@ actor WordMCPServer {
         rows: [(part: String, id: String, fileName: String, widthPx: Int?, heightPx: Int?)],
         report: ImageConsistencyReport?,
         inspectionFailureReason: String?,
-        unreferencedMediaFiles: [String] = []
+        unreferencedMediaFiles: [String] = [],
+        absentImages: [AbsentImage] = [],
+        orphansAtOpen: Set<String>? = []
     ) -> String {
+        let absentSuffix = absentImages.isEmpty ? "" : "; \(absentImages.count) without an image file in the package — see list_images"
         let mediaSuffix = unreferencedMediaFiles.isEmpty ? "" : "; \(unreferencedMediaFiles.count) unreferenced media file(s) in word/media/ — see list_images"
-        guard !rows.isEmpty else {
+        let suffix = absentSuffix + mediaSuffix
+        let refs = rows.map { ImageRelationshipRef(part: $0.part, id: $0.id) }
+            + absentImages.map { ImageRelationshipRef(part: "word/document.xml", id: $0.id) }
+        guard !refs.isEmpty else {
             if let report, report.imageRelationshipCount > 0 {
-                return "0 referenced here, but the package declares \(report.imageRelationshipCount) image relationship(s) elsewhere (see list_images)" + mediaSuffix
+                return "0 referenced here, but the package declares \(report.imageRelationshipCount) image relationship(s) elsewhere (see list_images)" + suffix
             }
-            return "0" + mediaSuffix
+            return "0" + suffix
         }
         guard let report else {
-            return "\(rows.count) declared (referenced/orphan status unknown: \(inspectionFailureReason ?? "check unavailable"); see list_images)" + mediaSuffix
+            return "\(refs.count) declared (referenced/orphan status unknown: \(inspectionFailureReason ?? "check unavailable"); see list_images)" + suffix
         }
         let orphanSet = Set(report.orphanImageRelationshipRefs)
-        let knownRefs = rows.map { ImageRelationshipRef(part: $0.part, id: $0.id) }
-        let orphanCount = knownRefs.filter { orphanSet.contains($0) }.count
-        let referencedCount = rows.count - orphanCount
-        if orphanCount > 0 {
-            return "\(referencedCount) referenced, \(orphanCount) orphan (declared but not referenced in their own part — see list_images; save_document refuses to write NEW orphans unless allow_orphan_images: true)" + mediaSuffix
+        let orphans = refs.filter { orphanSet.contains($0) && !isUninspected($0.part, in: report) }
+        let counts = imageStatusCounts(refs, report: report)
+        guard !orphans.isEmpty else {
+            return counts.replacingOccurrences(of: ", 0 orphan", with: "") + suffix
         }
-        return "\(referencedCount) referenced" + mediaSuffix
+        var note = "declared but not referenced in their own part — see list_images"
+        if let orphansAtOpen, orphans.contains(where: { !orphansAtOpen.contains($0.qualified) }) {
+            note += "; save_document refuses to write NEW orphans unless allow_orphan_images: true"
+        }
+        return counts + " (\(note))" + suffix
     }
 
     /// #199/#219 — package-authoritative image listing text. `report` is the
-    /// same signal `save_document`'s gate reads (see
-    /// `imageConsistencyInspection`); a row's `referenced` status here can
-    /// never diverge from what a subsequent save would refuse on.
+    /// same signal `save_document`'s gate reads, over the same bytes (see
+    /// `imageConsistencyInspection`).
     static func imageListing(
         rows: [(part: String, id: String, fileName: String, widthPx: Int?, heightPx: Int?)],
         report: ImageConsistencyReport?,
         inspectionFailureReason: String?,
-        unreferencedMediaFiles: [String] = []
+        unreferencedMediaFiles: [String] = [],
+        absentImages: [AbsentImage] = [],
+        orphansAtOpen: Set<String>? = []
     ) -> String {
-        if rows.isEmpty {
+        let unreferencedMediaFiles = unreferencedMediaFiles.map(listingEscape)
+        if rows.isEmpty && absentImages.isEmpty {
             if let report, report.imageRelationshipCount > 0 {
                 var text = "Document part and known header/footer parts have no images; the package declares \(report.imageRelationshipCount) image relationship(s) elsewhere (not listed here).\n"
                     + "Package: bodyDrawings=\(report.bodyDrawingCount), imageRelationships=\(report.imageRelationshipCount), mediaEntries=\(report.mediaEntryCount)"
@@ -9067,40 +9159,53 @@ actor WordMCPServer {
         }
 
         let orphanSet = Set(report?.orphanImageRelationshipRefs ?? [])
-        let knownRefs = Set(rows.map { ImageRelationshipRef(part: $0.part, id: $0.id) })
-        var referencedCount = 0
-        var orphanCount = 0
-        var rowLines: [String] = []
-        for row in rows {
-            let ref = ImageRelationshipRef(part: row.part, id: row.id)
-            let status: String
-            if report == nil {
-                status = "unknown"
-            } else if orphanSet.contains(ref) {
-                status = "NO (orphan)"; orphanCount += 1
-            } else {
-                status = "yes"; referencedCount += 1
-            }
-            var line = "- part: \(row.part), id: \(row.id), file: \(row.fileName)"
-            if let w = row.widthPx, let h = row.heightPx { line += ", size: \(w)x\(h)px" }
-            line += ", referenced: \(status)"
-            rowLines.append(line)
+        func status(_ ref: ImageRelationshipRef) -> String {
+            guard let report, !isUninspected(ref.part, in: report) else { return "unknown" }
+            return orphanSet.contains(ref) ? "NO (orphan)" : "yes"
         }
+        var refs: [ImageRelationshipRef] = []
+        var rowLines: [String] = []
+        func addRow(part: String, id: String, file: String, extra: String) {
+            let ref = ImageRelationshipRef(part: part, id: id)
+            refs.append(ref)
+            rowLines.append("- part: \(listingEscape(part)), id: \(listingEscape(id)), file: \(listingEscape(file))\(extra), referenced: \(status(ref))")
+        }
+        for row in rows {
+            var size = ""
+            if let w = row.widthPx, let h = row.heightPx { size = ", size: \(w)x\(h)px" }
+            addRow(part: row.part, id: row.id, file: row.fileName, extra: size)
+        }
+        for image in absentImages {
+            addRow(part: "word/document.xml", id: image.id, file: image.target, extra: " (\(image.reason))")
+        }
+        let knownRefs = Set(refs)
 
-        let headerLine = report == nil
-            ? "Found \(rows.count) image(s):"
-            : "Found \(rows.count) image(s) — \(referencedCount) referenced, \(orphanCount) orphan (relationship declared, no reference in its own part):"
-
-        var blocks: [String] = [([headerLine] + rowLines).joined(separator: "\n")]
+        var headerLine = "Found \(refs.count) image(s)"
+        if let report {
+            headerLine += " — \(imageStatusCounts(refs, report: report)) (relationship declared, no reference in its own part)"
+        }
+        var blocks: [String] = [([headerLine + ":"] + rowLines).joined(separator: "\n")]
 
         if let inspectionFailureReason {
             blocks.append("⚠ body-reference check unavailable: \(inspectionFailureReason)")
         }
 
-        if orphanCount > 0, let report {
-            let namedOrphans = report.orphanImageRelationshipRefs.filter { knownRefs.contains($0) }.map(\.qualified)
-            blocks.append((["⚠ Orphan image relationship(s) — declared but not referenced in their own part (PsychQuant/macdoc#175 signature). save_document will refuse (E_IMAGE_CONSISTENCY) unless allow_orphan_images: true:"]
-                + namedOrphans.map { "  - \($0)" }).joined(separator: "\n"))
+        // Only an orphan that appeared after opening makes a save refuse.
+        func addOrphans(_ names: [String], _ consequence: String) {
+            guard !names.isEmpty else { return }
+            let heading = "⚠ Orphan image relationship(s) — declared but not referenced in their own part (PsychQuant/macdoc#175 signature)."
+            blocks.append(([heading + consequence] + names.map { "  - \(listingEscape($0))" }).joined(separator: "\n"))
+        }
+        let orphans = refs.filter { status($0) == "NO (orphan)" }.map(\.qualified)
+        if let orphansAtOpen {
+            addOrphans(
+                orphans.filter { !orphansAtOpen.contains($0) },
+                " New since the file was opened: save_document will refuse (E_IMAGE_CONSISTENCY) unless allow_orphan_images: true:")
+            addOrphans(
+                orphans.filter { orphansAtOpen.contains($0) },
+                " Already there when the file was opened, so save_document does not refuse because of them:")
+        } else {
+            addOrphans(orphans, "")
         }
 
         if let report {
@@ -9109,10 +9214,10 @@ actor WordMCPServer {
             let otherUnique = Array(Set(otherRefs)).sorted { $0.qualified < $1.qualified }
             if !otherUnique.isEmpty {
                 blocks.append("⚠ Declared elsewhere in the package (not listed above — this reader only enumerates word/document.xml + headers/footers): "
-                    + otherUnique.map(\.qualified).joined(separator: ", "))
+                    + otherUnique.map { listingEscape($0.qualified) }.joined(separator: ", "))
             }
             if !report.unparsableParts.isEmpty {
-                blocks.append("⚠ package parts that could not be inspected (image references there are unknown): " + report.unparsableParts.joined(separator: ", "))
+                blocks.append("⚠ package parts that could not be inspected (image references there are unknown): " + report.unparsableParts.map(listingEscape).joined(separator: ", "))
             }
             blocks.append("Package: bodyDrawings=\(report.bodyDrawingCount), imageRelationships=\(report.imageRelationshipCount), mediaEntries=\(report.mediaEntryCount)")
         }
@@ -12114,7 +12219,8 @@ actor WordMCPServer {
         // removed from the ordinary listing and folded into the same
         // "refused for security" line chart rows already used.
         var refusedEntries: [UntypedPartImages.RefusedEntry] = []
-        if let packageData = packageBytesForPartEnumeration(doc: doc, args: args),
+        let packageData = packageBytesForPartEnumeration(doc: doc, args: args)
+        if let packageData,
            let tempDir = try? ZipHelper.unzip(data: packageData) {
             defer { ZipHelper.cleanup(tempDir) }
             let (allEntries, refused) = UntypedPartImages.entries(doc: doc, tempDir: tempDir)
@@ -12126,15 +12232,18 @@ actor WordMCPServer {
             let refusedKeys = Set(refused.map { "\($0.part)|\($0.id)" })
             rows.removeAll { refusedKeys.contains("\($0.part)|\($0.id)") }
         }
-        let (report, failureReason, unreferencedMedia) = imageConsistencyInspection(forDoc: doc, args: args)
-        var text = Self.imageListing(rows: rows, report: report, inspectionFailureReason: failureReason, unreferencedMediaFiles: unreferencedMedia)
+        let (report, failureReason, unreferencedMedia, absentImages) = imageConsistencyInspection(
+            forDoc: doc, packageData: packageData)
+        var text = Self.imageListing(
+            rows: rows, report: report, inspectionFailureReason: failureReason, unreferencedMediaFiles: unreferencedMedia,
+            absentImages: absentImages, orphansAtOpen: orphansAtOpen(args))
         // Security: a header/footer/chart rels Target that would have
         // escaped the unzipped package (or declares TargetMode="External")
         // is refused, never read — but never silently dropped either. See
         // `UntypedPartImages`'s doc comment.
         if !refusedEntries.isEmpty {
             text += "\n\n⚠ \(refusedEntries.count) image relationship(s) refused for security and NOT listed above (Target escapes the package, or is TargetMode=\"External\"): "
-                + refusedEntries.map { "\($0.part):\($0.id) (\($0.reason))" }.joined(separator: ", ")
+                + refusedEntries.map { Self.listingEscape("\($0.part):\($0.id) (\($0.reason))") }.joined(separator: ", ")
         }
         return text
     }
