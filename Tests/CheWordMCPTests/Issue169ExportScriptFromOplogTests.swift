@@ -123,6 +123,74 @@ final class Issue169ExportScriptFromOplogTests: XCTestCase {
                        "no script may be written on this failure")
     }
 
+    // MARK: - Corrupt sidecar (#346)
+
+    /// Writes `lines` over the sidecar next to `source` and exports with
+    /// `flag` on. Checks that the call fails without writing a script.
+    private func exportWithSidecar(
+        _ lines: [String], legacyName: Bool = false, flag: String = "from_oplog"
+    ) async throws -> (text: String, sidecar: URL) {
+        let dir = try makeScratch()
+        let source = try makeDocxWithOplogSidecar(in: dir, name: "corrupt")
+        var sidecar = SidecarStore.oplogURL(for: source)
+        let good = try String(contentsOf: sidecar, encoding: .utf8)
+            .trimmingCharacters(in: .newlines)
+        if legacyName {
+            try FileManager.default.removeItem(at: sidecar)
+            sidecar = dir.appendingPathComponent("corrupt.oplog.jsonl")
+        }
+        let content = lines.map { $0 == "GOOD" ? good : $0 }.joined(separator: "\n") + "\n"
+        try content.write(to: sidecar, atomically: true, encoding: .utf8)
+        let script = dir.appendingPathComponent("out.mdocx.swift")
+
+        let server = await WordMCPServer()
+        let result = await server.invokeToolForTesting(name: "export_script", arguments: [
+            "source_path": .string(source.path),
+            "output_path": .string(script.path),
+            flag: .bool(true),
+        ])
+        XCTAssertEqual(result.isError, true, "a corrupt sidecar must fail: \(textOf(result))")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: script.path),
+                       "no script may be written on this failure")
+        return (textOf(result), sidecar)
+    }
+
+    func testCorruptSidecarErrorNamesFileAndLine() async throws {
+        let (text, sidecar) = try await exportWithSidecar(["GOOD", "{not json", "GOOD"])
+        XCTAssertTrue(text.contains(sidecar.path), "must name the sidecar: \(text)")
+        XCTAssertTrue(text.contains("第 2 行"), "must name the line: \(text)")
+    }
+
+    /// The reader skips empty lines when it counts; the message must not, or
+    /// the number points at the wrong line in an editor.
+    func testCorruptSidecarLineNumberCountsEmptyLines() async throws {
+        let (text, _) = try await exportWithSidecar(["GOOD", "", "", "{}"])
+        XCTAssertTrue(text.contains("第 4 行"), text)
+    }
+
+    /// A line whose operation has a payload of the wrong shape fails in the
+    /// library with a plain decoding error that carries no line at all.
+    func testCorruptSidecarPayloadErrorNamesLine() async throws {
+        let bad = #"{"op_id":"00000000-0000-0000-0000-000000000001","ts":"2026-01-01T00:00:00Z","#
+            + #""source":"swift","op_type":"appendParagraph","paragraph":{"text":5}}"#
+        let (text, sidecar) = try await exportWithSidecar(["GOOD", bad])
+        XCTAssertTrue(text.contains(sidecar.path), text)
+        XCTAssertTrue(text.contains("第 2 行"), text)
+    }
+
+    func testCorruptLegacySidecarIsTheOneNamed() async throws {
+        let (text, sidecar) = try await exportWithSidecar(["{not json"], legacyName: true)
+        XCTAssertTrue(text.contains(sidecar.path), text)
+        XCTAssertTrue(text.contains("第 1 行"), text)
+    }
+
+    /// `paragraphs_only` reads the sidecar too, to know whether to refuse.
+    func testParagraphsOnlyNamesCorruptSidecar() async throws {
+        let (text, sidecar) = try await exportWithSidecar(["{not json"], flag: "paragraphs_only")
+        XCTAssertTrue(text.contains(sidecar.path), text)
+        XCTAssertTrue(text.contains("第 1 行"), text)
+    }
+
     // MARK: - Mutual exclusion with paragraphs_only
 
     func testRejectsFromOplogTogetherWithParagraphsOnly() async throws {

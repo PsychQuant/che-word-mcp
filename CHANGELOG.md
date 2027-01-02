@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   （#275）。過去重新讀檔就回到檔案本身的設定。
 - 補上 #280 的 MCP 端回歸測試：在修訂上方插入段落後，`accept_revision`／`reject_revision` 仍作用在同一筆修訂。
   修正本身在 4.10.0（函式庫端）。
+- **`export_script` 讀到損毀的 oplog sidecar 時，錯誤會寫出檔案與行號**（#346）：過去只回通用文字。行號是檔案裡的實際行號（含空行）；`from_oplog` 與 `paragraphs_only` 都適用。
 
 ### Changed
 
