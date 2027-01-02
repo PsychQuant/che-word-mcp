@@ -471,4 +471,105 @@ final class FormToolsTests: XCTestCase {
                                       "overwrite": .null, "table_defaults": .null, "field_size": .null])
         XCTAssertNotEqual(r.isError, true, text(r))
     }
+
+    // MARK: - #302
+
+    /// Three columns, a merged second row, and a third row whose middle cell
+    /// has no paragraph that can be named:
+    /// r1: B001 B002 B003 · r2: B004 (c1-2) B005 · r3: B006, no id, B007.
+    private static let wide: [UInt8] = Array((
+        "<w:document \(namespaces)><w:body><w:tbl><w:tblPr/>"
+        + #"<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>"#
+        + "<w:tr>\(cell("0000B001"))\(cell("0000B002"))\(cell("0000B003"))</w:tr>"
+        + "<w:tr>\(cell("0000B004", span: 2))\(cell("0000B005"))</w:tr>"
+        + "<w:tr>\(cell("0000B006"))<w:tc><w:p/></w:tc>\(cell("0000B007"))</w:tr>"
+        + "</w:tbl><w:p/><w:sectPr/></w:body></w:document>").utf8)
+
+    private static func cell(_ id: String, span: Int = 1) -> String {
+        let properties = span > 1 ? "<w:tcPr><w:gridSpan w:val=\"\(span)\"/></w:tcPr>" : ""
+        return "<w:tc>\(properties)<w:p w14:paraId=\"\(id)\"><w:r><w:t>x</w:t></w:r></w:p></w:tc>"
+    }
+
+    /// Without `to` the range runs to the last column; `to` stops it. On a
+    /// two-column table the two could not be told apart.
+    func testAnOmittedToReachesTheLastColumnAndAGivenToStopsThere() async throws {
+        let cases: [([String: Value], String, Int, [String])] = [
+            (["from": .int(2)], "columns", 4, ["r2c1-2"]),
+            (["from": .int(2), "to": .int(2)], "columns", 1, ["r2c1-2"]),
+            (["from": .int(2), "to": .int(3)], "columns", 4, ["r2c1-2"]),
+            (["from": .int(1), "to": .int(2)], "rows", 5, []),
+        ]
+        for (range, axis, filled, partial) in cases {
+            let (r, _) = try await apply(["field_size": .int(12), "table_defaults": .array([.object([
+                "anchor": .string("0000B001"), axis: .array([.object(range)]),
+            ])])], source: try makeDocx(Self.wide, name: "wide-\(UUID().uuidString).docx"))
+            let report = try XCTUnwrap((try json(r)["table_defaults"] as? [[String: Any]])?.first)
+            XCTAssertEqual(report["fill_cells"] as? Int, filled, "\(axis) \(range)")
+            XCTAssertEqual(report["partial_cells"] as? [String], partial, "\(axis) \(range)")
+            XCTAssertEqual(report["skipped_cells"] as? [String], axis == "columns" ? ["r3c2"] : [], "\(axis) \(range)")
+        }
+    }
+
+    func testAnUnreadableTableHasItsOwnCellShape() async throws {
+        let merged: [UInt8] = Array((
+            "<w:document \(Self.namespaces)><w:body><w:tbl><w:tblPr/><w:tblGrid/><w:tr>"
+            + #"<w:tc><w:tcPr><w:hMerge w:val="restart"/></w:tcPr><w:p w14:paraId="0000C001"/></w:tc>"#
+            + "</w:tr></w:tbl></w:body></w:document>").utf8)
+        let result = try json(await call("classify_form", [
+            "source_path": .string(try makeDocx(merged)), "include_grid": .bool(true),
+        ]))
+        let row = try XCTUnwrap((result["paragraphs"] as? [[String: Any]])?.first)
+        XCTAssertEqual(row["position"] as? String, "t1:?")
+        let cell = try XCTUnwrap(row["cell"] as? [String: Any])
+        XCTAssertEqual(cell["table"] as? Int, 1)
+        XCTAssertEqual(cell["unreadable"] as? Bool, true)
+        XCTAssertEqual(cell.count, 2)
+    }
+
+    /// The empty paragraph beside a content control is kept and the field is
+    /// listed; an id that is not a w14:paraId is counted, as in classify_form.
+    func testSkippedCleanupsListOnlyRealParaIds() async throws {
+        func field(_ id: String) -> String {
+            "<w:tc><w:p w14:paraId=\"\(id)\"><w:r><w:t>x</w:t></w:r></w:p>"
+                + "<w:sdt><w:sdtContent><w:p/></w:sdtContent></w:sdt><w:p/></w:tc>"
+        }
+        let document: [UInt8] = Array((
+            "<w:document \(Self.namespaces)><w:body><w:tbl><w:tblPr/>"
+            + #"<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>"#
+            + "<w:tr>\(field("0000D001"))\(field("NOT-HEX!"))</w:tr></w:tbl><w:p/><w:sectPr/></w:body></w:document>").utf8)
+        let (r, _) = try await apply(["field_size": .int(12), "table_defaults": .array([.object([
+            "anchor": .string("0000D001"), "columns": .array([.object(["from": .int(1)])]),
+        ])])], source: try makeDocx(document, name: "cleanup.docx"))
+        let result = try json(r)
+        let skipped = try XCTUnwrap(result["skipped_cleanups"] as? [[String: Any]])
+        XCTAssertEqual(skipped.map { $0["para_id"] as? String }, ["0000D001"])
+        XCTAssertEqual(skipped.first?["reasons"] as? [String], ["w:sdt"])
+        XCTAssertEqual(result["skipped_invalid_para_ids"] as? Int, 1)
+        XCTAssertFalse(text(r).contains("NOT-HEX!"), text(r))
+    }
+
+    /// `removals` takes out one paragraph; `truncate_from` everything after it too.
+    func testRemovalsAndTruncateFromDiffer() async throws {
+        let (_, removeOut) = try await apply(["removals": .array([.string("0000A005")])])
+        let (_, truncateOut) = try await apply(["truncate_from": .string("0000A005")])
+        let removed = try documentXML(at: removeOut), truncated = try documentXML(at: truncateOut)
+        for id in ["0000A007", "0000A006", "0000A008"] {
+            XCTAssertTrue(removed.contains(id), id)
+            XCTAssertFalse(truncated.contains(id), id)
+        }
+        XCTAssertFalse(removed.contains("0000A005") || truncated.contains("0000A005"))
+    }
+
+    /// The other two error types go through the same cleaning as `FormError`.
+    func testPackageAndScanRefusalsHaveNoControlOrBidiCharacters() async throws {
+        let entry = DocxPackage.Entry(path: "word/../a\u{1B}[31m\u{202E}b.xml", data: Data("x".utf8))
+        let package = try await call("classify_form", ["source_path": .string(try makeDocx(name: "package.docx", extra: [entry]))])
+        let broken = Array("<w:document \(Self.namespaces)><w:body></w:b\u{202E}ody></w:document>".utf8)
+        let scan = try await call("classify_form", ["source_path": .string(try makeDocx(broken, name: "scan.docx"))])
+        for (label, r, quoted) in [("package", package, "a [31m b.xml"), ("scan", scan, "w:b ody")] {
+            XCTAssertEqual(r.isError, true, label)
+            XCTAssertTrue(text(r).contains(quoted), "\(label) must quote the name: \(text(r))")
+            XCTAssertFalse(text(r).unicodeScalars.contains { $0 == "\u{1B}" || $0 == "\u{202E}" }, "\(label): \(text(r))")
+        }
+    }
 }

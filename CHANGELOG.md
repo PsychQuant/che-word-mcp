@@ -9,12 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **讀取與搜尋工具會說明文件有待處理的修訂**（#282 的一部分）：這些工具顯示的是修訂全部接受後的文字，原本沒有說。沒有修訂的文件輸出不變。
+  - `get_text`／`get_document_text`、`get_paragraphs`、`get_text_with_formatting`、`export_markdown` 附一則 Advisory，寫出修訂筆數；`get_paragraphs` 另在有修訂的段落標註 `[2 pending revisions]`。
+  - `search_text` 另外列出只出現在原文（已刪除的字，或跨過刪除處）的地方，以及接受修訂後才成立的符合，附修訂 id。
+  - `get_paragraph_runs` 寫出 run 所屬修訂的 id、類型、作者、日期，以及被刪除的文字。
+  - 還沒有：選擇原文或標記視圖的 `view` 參數；插入裡另有刪除（或連結、欄位）的修訂，文字仍讀不到，現在會明說。
+- **`format_text` 可以只改段落裡的一段文字**（#324）：新參數 `find` 指定要格式化的文字，`text_instance` 選第幾個（預設第 1 個）；前後文字的格式不變，必要時把 run 切開，也可以搭配 `as_revision: true`。沒有 `find` 時和以前一樣改整個段落。
+  - 連結、欄位、內容控制項與已刪除的文字不搜尋，比對也不跨過它們。找不到、`text_instance` 超出範圍、或文字只占一個含 tab／換行／參照的 run 的一部分時拒絕，不改任何內容。
 - **`set_paragraph_format` 可以設定縮排**（#278）：新參數 `first_line_indent`、`hanging_indent`、`left_indent`、`right_indent`，單位 twips，也可以搭配 `as_revision: true`。首行縮排與凸排不能同時給；設定其中一個會清掉段落原有的另一個。
   - **行為改變**：這個工具現在只改有給的參數。原本只給段前距離時，段落原有的行距與段後距離會消失；`as_revision: true` 時，樣式、編號等其他段落格式也會消失。
 - **`enable_track_changes` 遇到只差大小寫或前後空白的既有作者時會說明**（#287）：作者和 `word/people.xml` 裡的人、或既有修訂的作者，是同一個名字的不同寫法時，回覆附上 Advisory 並寫出既有的寫法。Word 把兩種寫法當成兩個人。名字照呼叫端給的使用，不自動改。
 
 ### Fixed
 
+- **`apply_form` 不再把檔案裡不合格式的 paraId 帶進回覆**（#302）：`skipped_cleanups` 只列 8 位十六進位的 `para_id`，其他的記在新欄位 `skipped_invalid_para_ids`，與 `classify_form` 相同。
+  - `classify_form`／`apply_form` 的工具說明、README 與 4.10.0 的更新紀錄改得更準確：`checkbox_font` 改的是整份本文的方框、哪些 run 會略過、拒絕條件不是完整清單、兩個工具不檢查 Word 是否正開著檔案，以及編輯不一定要開 session。
+- **XML 1.0 不能存的字元不再寫進文件**（#294，**行為改變**）：控制字元（tab、換行、歸位除外）、U+FFFE 與 U+FFFF 原本照寫，存出的檔案 Word 打不開。現在所有會寫入的工具都在動作之前拒絕，訊息寫出參數名稱（陣列與物件寫到哪一項，例如 `replacements[1].replace`）與字元代碼，不改任何內容。只用來搜尋的文字、檔案路徑與唯讀工具不受影響。
 - **文字浮水印的四個問題**（#354）：
   - `insert_watermark` 的 `size` 現在會改變大小：文字撐滿外框，所以外框依 `size` 等比例縮放，預設值 72 的外框不變。**行為改變**：以前給了別的 `size`，畫面都和 72 一樣大；超過 1638 的值現在拒絕。
   - `color` 接受有 `#` 與沒有 `#` 的六位十六進位色碼，寫進檔案時只有一個 `#`。**行為改變**：其他寫法（例如 `red`）現在拒絕，原本會寫出 `#red`。
@@ -140,12 +150,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`classify_form`／`apply_form`：表單整理工具**（#300）。macdoc `word form classify|apply` 背後的函式庫 DocxForm 在 ooxml-swift 3.21.0 成為 library product（PsychQuant/ooxml-swift#238），這兩個工具是它的 MCP 介面，行為與 CLI 相同。兩者都直接以檔案路徑操作，不用 `doc_id`：DocxForm 只以字串修改 `word/document.xml` 裡被點名的元素，其他 part 逐位元組照抄，表單不經過 typed model 重新序列化。它們讀的是磁碟上的檔案，session 裡還沒存檔的編輯看不到。
-  - `classify_form`（`source_path`、`include_grid`）回傳 JSON：帶 `w14:paraId` 的段落的 `para_id`、`kind`、全文。`kind` 依序判定、先符合者為準：`list-checkbox`（段落自己的清單編號是方框）、`checkbox-line`（文字含方框字元）、`table-field`（在儲存格內）、`body`。沒有 `w14:paraId` 的段落不列出也不計數；paraId 不是 8 位十六進位的段落略過，數量記在 `skipped_invalid_para_ids`。`numbering_readable` 為 false 時表示 numbering part 無法解析、`list-checkbox` 沒有判定（CLI 對應的是 note 行；沒有這個 part 時為 true）。`include_grid` 為 true 時，表格內段落另附 `position`（例 `t1:r2c3`）與 `cell`，格線無法判讀的表格列在 `unreadable_tables`；表號在檢查 paraId 之前就記下，所以整張表都是無效 paraId 時也會列出（macdoc CLI 的 classify 會漏掉這種表）。
+- **`classify_form`／`apply_form`：表單整理工具**（#300）。macdoc `word form classify|apply` 背後的函式庫 DocxForm 在 ooxml-swift 3.21.0 成為 library product（PsychQuant/ooxml-swift#238），這兩個工具是它的 MCP 介面，整理的結果與 CLI 相同，介面上的差異列在下面。兩者都直接以檔案路徑操作，不用 `doc_id`：DocxForm 只以字串修改 `word/document.xml`，只動被點名的段落與所在的儲存格（`checkbox_font` 則是本文所有方框字元），其他 part 逐位元組照抄，表單不經過 typed model 重新序列化。它們讀的是磁碟上的檔案，session 裡還沒存檔的編輯看不到。
+  - `classify_form`（`source_path`、`include_grid`）回傳 JSON：帶 `w14:paraId` 的段落的 `para_id`、`kind`、全文。`kind` 依序判定、先符合者為準：`list-checkbox`（段落自己的清單編號是 □■☐☑☒ 之一）、`checkbox-line`（文字含這些方框字元）、`table-field`（在儲存格內）、`body`。沒有 `w14:paraId` 的段落不列出也不計數；paraId 不是 8 位十六進位的段落略過，數量記在 `skipped_invalid_para_ids`。`numbering_readable` 為 false 時表示 numbering part 無法解析、`list-checkbox` 沒有判定（CLI 對應的是 note 行；沒有這個 part 時為 true）。`include_grid` 為 true 時，表格內段落另附 `position`（例 `t1:r2c3`）與 `cell`，格線無法判讀的表格列在 `unreadable_tables`；表號在檢查 paraId 之前就記下，所以整張表都是無效 paraId 時也會列出（macdoc CLI 的 classify 會漏掉這種表，PsychQuant/macdoc#277）；整張表都沒有 `w14:paraId` 時列不出來。
   - `apply_form` 整理已填寫的表單，寫到 `output_path`：`fields` 統一儲存格裡填寫欄的格式（字級、靠左、所在儲存格垂直置中，去掉段落樣式、縮排與同格空段落；文字不變），`table_defaults` 以表格為單位點名填寫欄，`checkbox_font` 把本文所有方框字元改用同一字型（不限 paraId），`tick_list` 拿掉段落自己的清單編號並加上 ■，`insertions` 在錨點後插入沿用錨點格式的段落，`removals` 刪除段落，`removed_tables` 刪除整張表，`truncate_from` 從一段刪到本文結尾。任何一項不成立就整份拒絕、不寫出檔案；輸出已存在時要帶 `overwrite`。成功時回傳 JSON（`written`、只在有填寫欄時出現的 `field_size`、`field_size_derived`、`table_defaults` 每個錨點的 `fill_cells`／`partial_cells`／`skipped_cells`、`skipped_cleanups`、`skipped_checkbox_runs`、`added_final_paragraph`）。
-  - 參數名稱跟著函式庫 `FormPlan` 的欄位，不沿用 CLI 旗標；`table_defaults` 是 `{anchor, columns: [{from, to}], rows: [{from, to}]}` 物件陣列，不是 CLI 的字串語法，欄列範圍錯誤時拒絕訊息會寫出 `table_defaults` 與 `columns`／`rows`。`field_size` 是 JSON 數值（12、10.5）；省略時取指定欄位明確字級的眾數、同票取大，指定的欄位都沒有明確字級時才拒絕。布林與數值參數走 #232 的嚴格讀取，型別錯一律具名拒絕。拒絕訊息裡來自呼叫端或檔案的文字，控制字元與雙向排版字元換成空白（與 CLI 相同）。
+  - 參數名稱跟著函式庫 `FormPlan` 的欄位，不沿用 CLI 旗標；`table_defaults` 是 `{anchor, columns: [{from, to}], rows: [{from, to}]}` 物件陣列，不是 CLI 的字串語法，範圍寫法錯誤時拒絕訊息會寫出 `table_defaults` 與 `columns`／`rows`；超出表格欄列數的範圍由函式庫拒絕，訊息仍是 CLI 的 `--table-defaults` 寫法。`field_size` 是 JSON 數值（12、10.5）；省略時取指定欄位明確字級的眾數、同票取大，指定的欄位都沒有明確字級時才拒絕。布林與數值參數走 #232 的嚴格讀取，型別錯一律具名拒絕。拒絕訊息裡來自呼叫端或檔案的文字，控制字元與雙向排版字元換成空白（與 CLI 相同）。
   - **已知限制**：
-    - 拒絕訊息照錄函式庫 `FormError`／`DocxPackageError` 的原文，其中有些寫著 macdoc CLI 的旗標名稱，例如輸出檔已存在時寫「使用 --force 覆寫」（這裡對應 `overwrite`）、無法推得字級時寫「請用 --field-size 指定」（對應 `field_size`），另有 `--remove-table`、`--table-defaults`、`classify --grid` 等；旗標與參數的對照寫在 `apply_form` 的工具描述裡。訊息由函式庫產生，要改得在 ooxml-swift 讓訊息不綁定單一呼叫端的介面。
+    - 拒絕訊息照錄函式庫 `FormError`／`DocxPackageError` 的原文，其中有些寫著 macdoc CLI 的旗標名稱，例如輸出檔已存在時寫「使用 --force 覆寫」（這裡對應 `overwrite`）、無法推得字級時寫「請用 --field-size 指定」（對應 `field_size`），另有 `--remove-table`、`--table-defaults`、`classify --grid` 等；旗標與參數的對照寫在 `apply_form` 的工具描述裡。訊息由函式庫產生，要改得在 ooxml-swift 讓訊息不綁定單一呼叫端的介面（PsychQuant/ooxml-swift#240）。
     - `apply_form` 在輸出檔旁建立名為 `.macdoc-form-<UUID>` 的暫存目錄（寫完即刪，寫入中途被中止時會留下）；讀取上限是解壓後 512 MB，`apply_form` 無法調低。`classify_form` 也用同一個上限，回傳的全文沒有長度上限。
     - `output_path` 與 `source_path` 是同一個檔案且帶 `overwrite` 時，原檔會被取代（與 CLI `--force` 相同）。
 
@@ -172,8 +182,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **相依升到 ooxml-swift 3.21.0**（#300，為了 `DocxForm` product）。中間的 3.20.0 也一起帶進來，對既有工具可觀察的影響：
   - 任何編輯後存檔，`<w:color>` 的 `w:themeColor`／`w:themeTint`／`w:themeShade` 與 `<w:rFonts>` 的 theme 字型不再從整份文件消失（函式庫端修正，追蹤於 #274）。連帶影響：編輯過的 Word 文件保留這些屬性之後，`export_script`／`get_script_coverage` 對這類段落改走 raw channel，覆蓋率數字會比過去低（回到與未編輯原檔一致）。只有 theme 顏色、沒有明確 `w:val` 的 run，存檔一次後讀回的 `color` 是 `"auto"`。
   - `accept_revision`／`reject_revision` 依修訂 id 找目標，不再依記錄下來的段落索引與文字比對（函式庫端修正，追蹤於 #280）。讀檔時不同種類的修訂共用同一個 id 會被重新編號；已沒有任何段落帶著的孤兒修訂，接受或拒絕時只移除記錄、不動文字。
-  - 帶 `revision_id` 的 `reject_revision` 遇到還不支援的段落記號插入（段落裡有超連結、書籤、註解範圍、欄位、內容控制項或註腳參照，或沒有下一段可以併入）時改為回錯誤，不再悄悄刪除內容或變成接受（PsychQuant/ooxml-swift#230 追蹤實作 Word 的合併行為）。**`reject_revision(all: true)` 與 `reject_all_revisions` 不是這樣**：它們呼叫的批次拒絕會吞掉這個錯誤，修訂留在文件裡、工具仍回報全部拒絕。這是既有缺陷，尚未合併的 PR #281（#275）改成逐筆處理並列出留下的修訂。
-  - `insert_text_as_revision`／`delete_text_as_revision` 拒絕在另一筆追蹤插入的內部編輯（巢狀修訂見 #293）。
+  - 帶 `revision_id` 的 `reject_revision` 遇到還不支援的段落記號插入（段落裡有超連結、書籤、註解範圍、欄位、內容控制項、註腳參照或分頁符號，或沒有下一段可以併入）時改為回錯誤，不再悄悄刪除內容或變成接受（PsychQuant/ooxml-swift#230 追蹤實作 Word 的合併行為）。**`reject_revision(all: true)` 與 `reject_all_revisions` 不是這樣**：它們呼叫的批次拒絕會吞掉這個錯誤，修訂留在文件裡、工具仍回報全部拒絕。批次拒絕吞掉錯誤是原本就有的，這次升級因此讓這兩個工具多了一種不處理也不說明的情況；#275 改成逐筆處理並列出留下的修訂。
+  - `insert_text_as_revision`／`delete_text_as_revision` 拒絕在另一筆追蹤修訂的內部編輯，插入、搬移與先前的追蹤刪除都算（巢狀修訂見 #293）。
   - 3.20.0 帶進、仍開著的函式庫缺陷：Word 寫的段落記號插入從 model 重新輸出時遺失屬性與日期，並多列一筆沒有文字的修訂（PsychQuant/ooxml-swift#231）；accept-all／reject-all 改依 id 解析後慢 3 到 8 倍，處理期間會擋住其他工具呼叫（PsychQuant/ooxml-swift#233）。
   - 這次只升相依、補 #300 的工具；#274、#280 的 MCP 端回歸測試與結案在各自的 issue。
 

@@ -223,16 +223,6 @@ actor WordMCPServer {
         doc.enableTrackChanges(author: trackChangesAuthor[docId] ?? defaultRevisionAuthor)
     }
 
-    /// #275 round 4: the first character XML 1.0 cannot store (C0 controls
-    /// other than tab / LF / CR, U+FFFE, U+FFFF), or nil. Such an author made
-    /// the saved file unreadable.
-    static func firstXMLIllegalScalar(in string: String) -> Unicode.Scalar? {
-        string.unicodeScalars.first { scalar in
-            (scalar.value < 0x20 && scalar != "\t" && scalar != "\n" && scalar != "\r")
-                || scalar.value == 0xFFFE || scalar.value == 0xFFFF
-        }
-    }
-
     /// #275 round 4: accept / reject every revision one by one, keeping the
     /// ones a call refuses and why — the library's bulk calls drop refusals
     /// (`try?`), so the tools reported revisions rejected that were not.
@@ -1163,7 +1153,7 @@ actor WordMCPServer {
     ```
 
     ### Session Mode (doc_id)
-    Call `open_document` first, then use `doc_id` for subsequent operations. Required for any edits.
+    Call `open_document` first, then use `doc_id` for subsequent operations. Required for edits, except with the file-to-file tools below.
 
     ```
     open_document: { "path": "/path/to/file.docx", "doc_id": "mydoc" }
@@ -1911,7 +1901,7 @@ actor WordMCPServer {
             // 內容操作
             Tool(
                 name: "get_text",
-                description: "取得 .docx 檔案的純文字內容（Direct Mode, Tier 1）",
+                description: "取得 .docx 檔案的純文字內容（Direct Mode, Tier 1）。文件有待處理的修訂時，顯示的是全部接受後的文字，並附一則 Advisory 說明。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -1925,7 +1915,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "get_paragraphs",
-                description: "取得所有段落（含格式資訊）（支援 Direct Mode）。回傳順序是 get_paragraphs readback index：top-level paragraphs + block-level SDT 內段落；不含 table-cell paragraphs。不要直接當作 body.children 插入索引使用。",
+                description: "取得所有段落（含格式資訊）（支援 Direct Mode）。有待處理修訂的段落標註 [N pending revisions]，文字是全部接受後的樣子。回傳順序是 get_paragraphs readback index：top-level paragraphs + block-level SDT 內段落；不含 table-cell paragraphs。不要直接當作 body.children 插入索引使用。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -2119,7 +2109,7 @@ actor WordMCPServer {
             // 格式化
             Tool(
                 name: "format_text",
-                description: "格式化指定段落的文字（粗體、斜體、顏色等）（需先 open_document）",
+                description: "格式化指定段落的文字（粗體、斜體、顏色等）。預設改整個段落；給 find 時只改段落裡的那段文字，其餘文字的格式不變。（需先 open_document）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -2154,6 +2144,14 @@ actor WordMCPServer {
                         "color": .object([
                             "type": .string("string"),
                             "description": .string("文字顏色（RGB 十六進位，如 FF0000 表示紅色）")
+                        ]),
+                        "find": .object([
+                            "type": .string("string"),
+                            "description": .string("只格式化段落裡的這段文字（逐字比對，區分大小寫，可以跨 run）。連結、欄位、內容控制項與已刪除的文字不搜尋；找不到時拒絕，不改任何內容。不能和 run_index 同時給")
+                        ]),
+                        "text_instance": .object([
+                            "type": .string("integer"),
+                            "description": .string("（搭配 find）同一段文字出現多次時，選第幾個（從 1 起算，預設 1）")
                         ]),
                         "as_revision": .object([
                             "type": .string("boolean"),
@@ -5098,7 +5096,7 @@ actor WordMCPServer {
             // 9.2 get_document_text - get_text 的別名
             Tool(
                 name: "get_document_text",
-                description: "取得 .docx 檔案的完整純文字內容（get_text 的別名，Direct Mode, Tier 1）",
+                description: "取得 .docx 檔案的完整純文字內容（get_text 的別名，Direct Mode, Tier 1）。文件有待處理的修訂時，顯示的是全部接受後的文字，並附一則 Advisory 說明。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -5128,7 +5126,7 @@ actor WordMCPServer {
                         ]),
                         "query": .object([
                             "type": .string("string"),
-                            "description": .string("要搜尋的文字")
+                            "description": .string("要搜尋的文字。搜尋的是修訂全部接受後的文字；只出現在原文（已刪除的字）的地方，以及接受修訂後才成立的符合，另外列在 Advisory，附修訂 id")
                         ]),
                         "case_sensitive": .object([
                             "type": .string("boolean"),
@@ -5392,7 +5390,7 @@ actor WordMCPServer {
             // 9.12 get_paragraph_runs - 取得段落的 runs 及其格式
             Tool(
                 name: "get_paragraph_runs",
-                description: "取得指定段落的所有 runs（文字片段）及其格式資訊，包含顏色、粗體、斜體等",
+                description: "取得指定段落的所有 runs（文字片段）及其格式資訊，包含顏色、粗體、斜體等；屬於修訂的 run 附修訂 id、類型、作者、日期與被刪除的文字",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -7527,7 +7525,7 @@ actor WordMCPServer {
             // (the library behind `macdoc word form classify|apply`).
             Tool(
                 name: "classify_form",
-                description: "列出 .docx 表單裡帶 w14:paraId 的段落（paraId、類型、全文），供 apply_form 點名要整理的段落；同 macdoc word form classify。只讀磁碟上的檔案（source_path），不用 doc_id：session 裡還沒存檔的編輯看不到，要先 save_document。沒有 w14:paraId 的段落（非 Word 產生的檔案常見）不列出也不計數；paraId 不是 8 位十六進位的段落略過，數量記在 skipped_invalid_para_ids。類型只有四種，依下列順序判定、先符合者為準：list-checkbox（段落自己的清單編號是方框）、checkbox-line（文字含方框字元 □■☐☑☒）、table-field（在表格儲存格內）、body（其餘）；所以儲存格裡含方框的段落是 checkbox-line。回傳 JSON：paragraphs（para_id、kind、text）、skipped_invalid_para_ids、numbering_readable（false 表示 word/numbering.xml 無法解析，list-checkbox 沒有判定；沒有這個 part 時為 true）。include_grid 為 true 時，表格內段落另附 position（例 t1:r2c3，合併儲存格寫範圍）與 cell（table、rows、columns，rows 與 columns 是 [起, 迄]，從 1 起算；格線無法判讀的表格是 {table, unreadable: true}，position 為 t1:?），並回傳 unreadable_tables（無法判讀的表號）。apply_form 的 table_defaults 以 {from, to} 物件指定欄列。",
+                description: "列出 .docx 表單裡帶 w14:paraId 的段落（paraId、類型、全文），供 apply_form 點名要整理的段落；同 macdoc word form classify。只讀磁碟上的檔案（source_path），不用 doc_id：session 裡還沒存檔的編輯看不到，要先 save_document。沒有 w14:paraId 的段落（非 Word 產生的檔案常見）不列出也不計數；paraId 不是 8 位十六進位的段落略過，數量記在 skipped_invalid_para_ids。類型只有四種，依下列順序判定、先符合者為準：list-checkbox（段落自己的清單編號是方框字元 □■☐☑☒ 之一）、checkbox-line（文字含這些方框字元）、table-field（在表格儲存格內）、body（其餘）；所以儲存格裡含方框的段落是 checkbox-line。回傳 JSON：paragraphs（para_id、kind、text）、skipped_invalid_para_ids、numbering_readable（false 表示 word/numbering.xml 無法解析，list-checkbox 沒有判定；沒有這個 part 時為 true）。include_grid 為 true 時，表格內段落另附 position（例 t1:r2c3，合併儲存格寫範圍）與 cell（table、rows、columns，rows 與 columns 是 [起, 迄]，從 1 起算；格線無法判讀的表格是 {table, unreadable: true}，position 為 t1:?），並回傳 unreadable_tables（無法判讀的表號；整張表都沒有帶 w14:paraId 的段落時列不出來）。apply_form 的 table_defaults 以 {from, to} 物件指定欄列。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -7546,7 +7544,7 @@ actor WordMCPServer {
 
             Tool(
                 name: "apply_form",
-                description: "整理已填寫的 .docx 表單，同 macdoc word form apply：以 classify_form 列出的 paraId 點名段落，結果寫到 output_path。只讀寫磁碟上的檔案，不用 doc_id（session 裡還沒存檔的編輯看不到）。只以字串修改 word/document.xml，其他 part 逐位元組照抄。操作至少一項：fields（表格儲存格裡的填寫欄：統一字級、靠左，所在儲存格垂直置中，去掉段落樣式、縮排與同一格的空段落；文字不變；段落不在儲存格內時拒絕）、table_defaults（以表格為單位點名填寫欄，整格落在所選欄列內的儲存格照 fields 處理）、checkbox_font（本文所有方框字元改用此字型，不限 paraId）、tick_list（拿掉段落自己的清單編號、前面加 ■）、insertions（在錨點後插入段落，沿用錨點格式）、removals（刪除段落）、removed_tables（刪除段落所在的整張表格）、truncate_from（從這一段刪到本文結尾）。各參數的範圍與限制見參數說明。field_size 只能搭配 fields 或 table_defaults。任何一項不成立（paraId 找不到、範圍錯誤、會拆開欄位或讓註解失去引用等）就整份拒絕，不寫出檔案。原檔不動；但 output_path 與 source_path 是同一個檔案且帶 overwrite 時，原檔會被取代。成功回傳 JSON：written；field_size（實際使用的字級，字串如 \"12 pt\"，只在有 fields 或 table_defaults 時出現）；field_size_derived（字級是否由欄位推得）；table_defaults（每個錨點的 fill_cells、partial_cells、skipped_cells）；skipped_cleanups（同格空段落沒有刪的欄位：para_id 與造成略過的元素名）；skipped_checkbox_runs；added_final_paragraph（本文會以表格結尾時補上的空段落）。拒絕訊息照錄函式庫原文，可能寫 macdoc CLI 的旗標名稱，對照：--force→overwrite、--field→fields、--field-size→field_size、--table-defaults→table_defaults、--checkbox-font→checkbox_font、--tick-list→tick_list、--insert-after→insertions、--remove→removals、--remove-table→removed_tables、--truncate-from→truncate_from、classify --grid→classify_form 的 include_grid。",
+                description: "整理已填寫的 .docx 表單，同 macdoc word form apply：以 classify_form 列出的 paraId 點名段落，結果寫到 output_path。只讀寫磁碟上的檔案，不用 doc_id（session 裡還沒存檔的編輯看不到）。只以字串修改 word/document.xml，其他 part 逐位元組照抄。操作至少一項：fields（表格儲存格裡的填寫欄：統一字級、靠左，所在儲存格垂直置中，去掉段落樣式、縮排與同一格的空段落；文字不變；段落不在儲存格內時拒絕）、table_defaults（以表格為單位點名填寫欄，整格落在所選欄列內的儲存格照 fields 處理）、checkbox_font（本文所有方框字元改用此字型，不限 paraId）、tick_list（拿掉段落自己的清單編號、前面加 ■）、insertions（在錨點後插入段落，沿用錨點格式）、removals（刪除段落）、removed_tables（刪除段落所在的整張表格）、truncate_from（從這一段刪到本文結尾）。各參數的範圍與限制見參數說明。field_size 只能搭配 fields 或 table_defaults。任何一項不成立（paraId 找不到、範圍錯誤、會拆開欄位或讓註解失去引用等）就整份拒絕，不寫出檔案。原檔不動；但 output_path 與 source_path 是同一個檔案且帶 overwrite 時，原檔會被取代。不檢查 Word 是否正開著這個檔案：輸出到 Word 開著的檔案之前，請先在 Word 關閉它。成功回傳 JSON：written；field_size（實際使用的字級，字串如 \"12 pt\"，只在有 fields 或 table_defaults 時出現）；field_size_derived（字級是否由欄位推得）；table_defaults（每個錨點的 fill_cells、partial_cells、skipped_cells）；skipped_cleanups（同格空段落沒有刪的欄位：para_id 與造成略過的元素名）；skipped_invalid_para_ids（其中 paraId 不是 8 位十六進位、沒有列出的筆數）；skipped_checkbox_runs；added_final_paragraph（本文會以表格結尾時補上的空段落）。拒絕訊息照錄函式庫原文，可能寫 macdoc CLI 的旗標名稱，對照：--force→overwrite、--field→fields、--field-size→field_size、--table-defaults→table_defaults、--checkbox-font→checkbox_font、--tick-list→tick_list、--insert-after→insertions、--remove→removals、--remove-table→removed_tables、--truncate-from→truncate_from、classify --grid→classify_form 的 include_grid。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -7597,7 +7595,7 @@ actor WordMCPServer {
                         ]),
                         "checkbox_font": .object([
                             "type": .string("string"),
-                            "description": .string("本文（word/document.xml）所有方框字元（□■☐☑☒）改用的字型，不限 paraId，字級不變；頁首、頁尾、註腳不處理；同一個 run 還有其他內容或在原生核取方塊控制項裡的不動，數量記在 skipped_checkbox_runs")
+                            "description": .string("本文（word/document.xml）所有方框字元（□■☐☑☒）改用的字型，不限 paraId，字級不變；頁首、頁尾、註腳不處理；同一個 run 還有其他內容、在原生核取方塊控制項裡，或需要拆開但帶有格式修訂（w:rPrChange）的不動，數量記在 skipped_checkbox_runs")
                         ]),
                         "tick_list": .object([
                             "type": .string("array"),
@@ -7625,7 +7623,7 @@ actor WordMCPServer {
                         "removals": .object([
                             "type": .string("array"),
                             "items": .object(["type": .string("string")]),
-                            "description": .string("要刪除的段落 paraId。帶分節符、是儲存格或文字方塊唯一的段落、會拆開欄位或讓註解失去引用，或刪完後兩張表格會緊鄰時拒絕")
+                            "description": .string("要刪除的段落 paraId。帶分節符、是儲存格或文字方塊唯一的段落、會拆開欄位或讓註解失去引用、刪完後兩張表格會緊鄰等情況拒絕，訊息會說明原因")
                         ]),
                         "removed_tables": .object([
                             "type": .string("array"),
@@ -7634,7 +7632,7 @@ actor WordMCPServer {
                         ]),
                         "truncate_from": .object([
                             "type": .string("string"),
-                            "description": .string("從本文的這一段（paraId）刪到結尾；會拆開欄位、讓註解失去引用，或之前的內容全被 removals 刪掉時拒絕；保留內容會以表格結尾時補一個空段落")
+                            "description": .string("從本文的這一段（paraId）刪到結尾；會拆開欄位、讓註解失去引用、之前的內容全被 removals 刪掉等情況拒絕，訊息會說明原因；保留內容會以表格結尾時補一個空段落")
                         ])
                     ]),
                     "required": .array([.string("source_path"), .string("output_path")])
@@ -7717,6 +7715,7 @@ actor WordMCPServer {
     }
 
     private func executeToolTask(name: String, args: [String: Value]) async throws -> String {
+        if let refusal = XMLStorableText.refusal(tool: name, args: args) { throw refusal }
         switch name {
         // 文件管理
         case "create_document":
@@ -9338,6 +9337,7 @@ actor WordMCPServer {
             ("archive_temp_dir", document.archiveTempDir?.path ?? "nil"),
         ])
         document.close()
+        if let note = PendingRevisionHints.viewNote(for: document) { recordAdvisory(note) }
         return document.getText()
     }
 
@@ -9361,11 +9361,14 @@ actor WordMCPServer {
             return "No paragraphs in document"
         }
 
+        if let note = PendingRevisionHints.viewNote(for: doc) { recordAdvisory(note) }
         var result = "Paragraphs:\n"
         for (index, para) in paragraphs.enumerated() {
             let style = para.properties.style ?? "Normal"
+            let pending = PendingRevisionHints.count(in: para)
+            let flag = pending == 0 ? "" : " [\(pending) pending revision\(pending == 1 ? "" : "s")]"
             let text = truncateText(para.getText(), summarize: summarize)
-            result += "[\(index)] (\(style)) \(text)\n"
+            result += "[\(index)] (\(style))\(flag) \(text)\n"
         }
         return result
     }
@@ -9446,8 +9449,9 @@ actor WordMCPServer {
         if tracked {
             revisionAuthor = try Self.optionalStrictString(args, "author")
             let rawDate = try Self.optionalStrictString(args, "date")
-            if let revisionAuthor, let bad = Self.firstXMLIllegalScalar(in: revisionAuthor) {
-                throw ToolRefusal("insert_paragraph: author contains U+\(String(bad.value, radix: 16, uppercase: true)), which XML 1.0 cannot store")
+            if let revisionAuthor,
+               let refusal = XMLStorableText.refusal(tool: "insert_paragraph", name: "author", text: revisionAuthor) {
+                throw refusal
             }
             revisionDate = parseISODate(rawDate)
             if let rawDate, revisionDate == nil {
@@ -10385,11 +10389,62 @@ actor WordMCPServer {
         if let fontName = args["font_name"]?.stringValue { Self.setFont(fontName, on: &format) }
         if let color = args["color"]?.stringValue { format.color = color }
 
+        // The given parameters on top of what a run has: an omitted one leaves
+        // the run as it is, `underline: false` removes the underline.
+        func applyGivenFormat(_ properties: inout RunProperties) throws {
+            if let bold = try optionalBool(args, "bold") { properties.bold = bold }
+            if let italic = try optionalBool(args, "italic") { properties.italic = italic }
+            if let underline = try optionalBool(args, "underline") { properties.underline = underline ? .single : nil }
+            if let fontSize = format.fontSize { properties.fontSize = fontSize }
+            if let fontName = args["font_name"]?.stringValue { Self.setFont(fontName, on: &properties) }
+            if let color = args["color"]?.stringValue { properties.color = color }
+        }
+
         // v3.12.0+ (#45): per-call opt-in for revision-tracked formatting.
         let asRevision = try optionalBool(args, "as_revision") ?? false
         // #232 R4: parsed before the as_revision gate — a mistyped run_index
         // supplied without as_revision:true used to be silently ignored.
         let runIndexIfPresent = try optionalInt(args, "run_index")
+        let find = try Self.optionalStrictString(args, "find")
+        let textInstance = try optionalInt(args, "text_instance")
+        if find == nil, textInstance != nil {
+            throw ToolRefusal("format_text: text_instance is only used together with find")
+        }
+        if let find {
+            guard runIndexIfPresent == nil else {
+                throw ToolRefusal("format_text: find and run_index cannot be given together; find decides which runs are changed")
+            }
+            // The library's own format calls change whole runs, so the match is
+            // split off first (#324). `doc` is a copy until it is stored.
+            let paragraphPlaces = doc.body.children.indices.filter {
+                if case .paragraph = doc.body.children[$0] { return true }
+                return false
+            }
+            guard paragraphPlaces.indices.contains(paragraphIndex),
+                  case .paragraph(var paragraph) = doc.body.children[paragraphPlaces[paragraphIndex]] else {
+                throw WordError.invalidIndex(paragraphIndex)
+            }
+            let match = try FormatTextMatch.isolate(find, instance: textInstance ?? 1, in: &paragraph)
+            let place = "'\(find)' (match \(textInstance ?? 1) of \(match.occurrences)) in paragraph \(paragraphIndex)"
+            if asRevision {
+                doc.body.children[paragraphPlaces[paragraphIndex]] = .paragraph(paragraph)
+                var ids: [String] = []
+                for run in match.runs {
+                    var properties = paragraph.runs[run].properties
+                    try applyGivenFormat(&properties)
+                    ids.append(String(try doc.applyRunPropertiesAsRevision(
+                        atParagraph: paragraphIndex, atRunIndex: run, newProperties: properties,
+                        author: args["author"]?.stringValue, date: parseISODate(args["date"]?.stringValue))))
+                }
+                try await storeDocument(doc, for: docId)
+                return "Applied formatting to \(place) as revision \(ids.joined(separator: ", "))"
+            }
+            for run in match.runs { try applyGivenFormat(&paragraph.runs[run].properties) }
+            doc.body.children[paragraphPlaces[paragraphIndex]] = .paragraph(paragraph)
+            doc.markPartDirty("word/document.xml")
+            try await storeDocument(doc, for: docId)
+            return "Applied formatting to \(place)"
+        }
         if asRevision {
             let runIndex = runIndexIfPresent ?? 0
             let author = args["author"]?.stringValue
@@ -10413,33 +10468,7 @@ actor WordMCPServer {
             // Start from the existing run so omitted MCP arguments remain
             // unchanged; explicit false/nil assignments remain intentional.
             var replacement = runs[runIndex].properties
-            if let bold = try optionalBool(args, "bold") { replacement.bold = bold }
-            if let italic = try optionalBool(args, "italic") { replacement.italic = italic }
-            if let underline = try optionalBool(args, "underline") {
-                replacement.underline = underline ? .single : nil
-            }
-            // R8 (`rev232b` review of #234, LOW-1): this call is
-            // defense-in-depth, not an independently reachable second
-            // failure site. `font_size` was already read and validated
-            // UNCONDITIONALLY above (line ~8197) before this `asRevision`
-            // branch is even entered — `optionalInt`/`validatedScaledMeasurement`
-            // are pure functions of the same `args`, so if that earlier
-            // call didn't throw, this identical call can't throw either.
-            // #234's CHANGELOG describes 8 independently-triggerable sites
-            // including this one as a separate count; that overcounts by
-            // one — 7 sites are independently reachable, this is the 8th
-            // only in the sense that it duplicates the same validation
-            // logic, not a second exposure. Left in place (not deleted)
-            // because it costs nothing at runtime and keeps this branch
-            // safe on its own terms if the unconditional check above is
-            // ever made conditional by a future change.
-            if let fontSize = try optionalInt(args, "font_size") {
-                replacement.fontSize = try Self.validatedScaledMeasurement(fontSize, key: "font_size", range: Self.fontSizePointsRange, multiplier: 2)
-            }
-            if let fontName = args["font_name"]?.stringValue {
-                Self.setFont(fontName, on: &replacement)
-            }
-            if let color = args["color"]?.stringValue { replacement.color = color }
+            try applyGivenFormat(&replacement)
             let revId = try doc.applyRunPropertiesAsRevision(
                 atParagraph: paragraphIndex, atRunIndex: runIndex,
                 newProperties: replacement, author: author, date: date
@@ -12651,6 +12680,7 @@ actor WordMCPServer {
             ("archive_temp_dir", document.archiveTempDir?.path ?? "nil"),
         ])
         document.close()
+        if let note = PendingRevisionHints.viewNote(for: document) { recordAdvisory(note) }
 
         // 圖片輸出目錄：預設與 .md 同層的 figures/
         let figuresDir: URL
@@ -13130,10 +13160,6 @@ actor WordMCPServer {
         }
 
         let author = args["author"]?.stringValue ?? "Unknown"
-        // #275 round 4: insert_paragraph writes the session author by default.
-        if let bad = Self.firstXMLIllegalScalar(in: author) {
-            throw ToolRefusal("enable_track_changes: author contains U+\(String(bad.value, radix: 16, uppercase: true)), which XML 1.0 cannot store")
-        }
         let people = extractPeople(readArchivePart(docId: docId, partPath: "word/people.xml") ?? "").map(\.author)
         let known = people + doc.revisions.revisions.map(\.author)
         for existing in Self.sameNameSpelledDifferently(author, among: known) {
@@ -16122,6 +16148,9 @@ actor WordMCPServer {
             }
         }
 
+        if let note = PendingRevisionHints.searchNote(for: query, caseSensitive: caseSensitive, in: doc) {
+            recordAdvisory(note)
+        }
         if results.isEmpty {
             return "No matches found for '\(query)'"
         }
@@ -16619,7 +16648,9 @@ actor WordMCPServer {
             } else {
                 output += "    Format: \(formatParts.joined(separator: ", "))\n"
             }
+            output += PendingRevisionHints.runLines(run, in: para)
         }
+        output += PendingRevisionHints.unreadLines(in: para)
 
         // 也顯示超連結
         if !para.hyperlinks.isEmpty {
@@ -16642,6 +16673,7 @@ actor WordMCPServer {
         }
 
         let paragraphs = doc.getParagraphs()
+        if let note = PendingRevisionHints.viewNote(for: doc) { recordAdvisory(note) }
 
         // 如果指定了段落索引，只處理該段落
         if let paragraphIndex = try optionalInt(args, "paragraph_index") {

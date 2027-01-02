@@ -3641,6 +3641,44 @@ code:
 -->
 
 ---
+### Requirement: Read and search tools say that tracked changes are pending
+
+The text that the read tools return SHALL be the text with pending insertions kept and pending deletions left out. When the document body has pending tracked changes, `get_text`, `get_document_text`, `get_paragraphs`, `get_text_with_formatting` and `export_markdown` SHALL add one advisory that says so and gives the number of changes. The advisory SHALL also say when moved text appears in both places, and when a change holds content whose text the tools cannot read. Without pending changes the output SHALL be the same as if this requirement did not exist.
+
+`get_paragraphs` SHALL mark each paragraph that has pending changes with `[1 pending revision]` or `[N pending revisions]` before its text; a deleted or moved paragraph mark counts as one.
+
+`search_text` SHALL add an advisory that lists, with the location and the revision ids, the places where the query occurs only in the original text, and the matches that exist only once a pending change is accepted.
+
+`get_paragraph_runs` SHALL give, for each run that belongs to a tracked change, its id, type, author and date, and the deleted text of a deleted run.
+
+#### Scenario: A deletion that changes the meaning
+
+- **GIVEN** the paragraph "Four conditions were not ambiguous." in which "not " is a pending deletion with id 7
+- **WHEN** `search_text(query: "were ambiguous")` is called
+- **THEN** the result has one match, and an advisory says that it exists only if change [7] is accepted
+- **WHEN** `search_text(query: "were not ambiguous")` is called
+- **THEN** the result has no match, and an advisory says that the text occurs in the original text
+
+---
+### Requirement: format_text formats part of a paragraph
+
+The MCP tool `format_text` SHALL accept an optional `find` string. With it, only that text in the paragraph SHALL get the given formatting; every other character SHALL keep its formatting. A run that is only partly inside the match SHALL be split, and each piece SHALL keep the run's other properties. `text_instance` (from 1, default 1) SHALL choose the occurrence when the text occurs more than once, and the result text SHALL say which of how many it was. With `as_revision: true` each changed run SHALL carry its own `<w:rPrChange>`.
+
+The search SHALL cover the text of the paragraph's own runs, compared literally. Text in links, fields and content controls, and text that is pending deletion, SHALL NOT be searched, and a match SHALL NOT reach across a link, a field, a tab or a line break.
+
+The tool SHALL return an error and leave the document unchanged when `find` is empty or does not occur, when `text_instance` is out of range or is given without `find`, when `find` and `run_index` are both given, and when a run that would have to be split also holds a tab, a line break, a reference or a pending format change.
+
+#### Scenario: Italic for a few words
+
+- **WHEN** `format_text(paragraph_index: 0, find: "Journal Name, 12", italic: true)` is called on a paragraph with one bold run "Author. Title. Journal Name, 12(3)."
+- **THEN** the saved paragraph has three bold runs, and only "Journal Name, 12" is italic
+
+#### Scenario: Text that is not there
+
+- **WHEN** `find` names a text that the paragraph has only inside a link
+- **THEN** the tool returns an error that says where it looked, and the document is unchanged
+
+---
 ### Requirement: insert_paragraph writes a tracked insertion in a session that opted in to track changes
 
 A session opts in to track changes through `open_document` or `create_document` with `track_changes: true`, or through `enable_track_changes`; `disable_track_changes` ends the opt-in. The review-mode setting stored in the file does not count as opting in.

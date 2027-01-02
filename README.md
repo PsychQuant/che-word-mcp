@@ -197,7 +197,7 @@ get_document_info: { "source_path": "/path/to/file.docx" }
 
 ### Session Mode (`doc_id`) — Full read/write lifecycle
 
-Call `open_document` first, then use `doc_id` for all subsequent operations. Required for editing.
+Call `open_document` first, then use `doc_id` for all subsequent operations. Required for editing, except with the file-to-file form tools below.
 
 ```
 open_document: { "path": "/path/to/file.docx", "doc_id": "mydoc" }
@@ -210,7 +210,7 @@ close_document: { "doc_id": "mydoc" }
 
 ### File-to-file form tools (`source_path` → `output_path`)
 
-`classify_form` and `apply_form` (#300) tidy a filled-in form with ooxml-swift's DocxForm, the library behind `macdoc word form classify|apply`. They take paths only, never `doc_id`: DocxForm edits the named elements of `word/document.xml` as strings and copies every other part byte for byte, so the document never goes through the typed model a session holds. They read the file on disk, so save a session's edits before calling them.
+`classify_form` and `apply_form` (#300) tidy a filled-in form with ooxml-swift's DocxForm, the library behind `macdoc word form classify|apply`. They take paths only, never `doc_id`: DocxForm edits `word/document.xml` as a string, touching only the named paragraphs and their cells (and, with `checkbox_font`, every checkbox character in the body), and copies every other part byte for byte, so the document never goes through the typed model a session holds. They read the file on disk, so save a session's edits before calling them.
 
 ```
 classify_form: { "source_path": "/path/to/form.docx", "include_grid": true }
@@ -308,7 +308,7 @@ for the per-tool inventory before reusing an index across tools.
 | `get_text` | Get plain text content (Direct Mode) |
 | `get_paragraphs` | Get all paragraphs with formatting (Direct Mode) |
 | `get_document_text` | Full plain text of a .docx (alias of `get_text`; Direct Mode) |
-| `get_paragraph_runs` | Runs of one paragraph with their formatting (colour, bold, italic, …) |
+| `get_paragraph_runs` | Runs of one paragraph with their formatting (colour, bold, italic, …) and the tracked change each belongs to |
 | `get_text_with_formatting` | Document text with formatting written as Markdown marks (`**bold**`, `*italic*`, `{{color:red}}`) |
 | `estimate_paragraph_for_page` | **v3.18.0+** — estimate a Word UI page number to a `get_paragraphs` candidate range (heuristic JSON with confidence + warning). See [docs/estimate-paragraph-for-page.md](docs/estimate-paragraph-for-page.md) for the `chars_per_page` derivation formula, confidence-tier table, and known limitations. `page` takes 1 to 100000, `chars_per_page` 1 to 200000 and `context_paragraphs` 0 to 1024 (Direct Mode). |
 | `insert_paragraph` | Insert a new paragraph. A tracked insertion (optional `author`, `date`; the result names the revision id) when this session turned track changes on. With `after_text` / `before_text` and no `style` it takes the formatting Word's Enter would give it; `inherit_format: false` turns that off |
@@ -334,7 +334,7 @@ for the per-tool inventory before reusing an index across tools.
 
 | Tool | Description |
 |------|-------------|
-| `format_text` | Apply text formatting (bold, italic, color, font) |
+| `format_text` | Apply text formatting (bold, italic, color, font) to a paragraph, or with `find` to part of it |
 | `set_paragraph_format` | Set paragraph formatting (alignment, spacing, indentation) |
 | `apply_style` | Apply built-in or custom styles |
 | `set_language` | Set the proofing language of text (spell check) — not implemented: returns isError naming the missing OOXML (#310) |
