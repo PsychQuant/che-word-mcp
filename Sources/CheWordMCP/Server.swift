@@ -1185,7 +1185,7 @@ actor WordMCPServer {
     ## Direct Mode Tools (source_path in place of doc_id)
 
     **Read content**: `get_text`, `get_document_text`, `get_paragraphs`, `get_document_info`, `get_cell_paragraphs`, `search_text`, `search_text_batch`, `find_inline_math_gaps`, `estimate_paragraph_for_page`
-    **List elements**: `list_images`, `list_styles`, `get_tables`, `list_comments`, `find_unresolved_comments`, `list_hyperlinks`, `list_bookmarks`, `list_footnotes`, `list_endnotes`, `get_revisions`, `list_content_controls`, `get_content_control`, `list_numbering_definitions`, `get_style_inheritance_chain`
+    **List elements**: `list_images`, `list_styles`, `get_tables`, `list_comments`, `find_unresolved_comments`, `list_hyperlinks`, `list_bookmarks`, `list_footnotes`, `list_endnotes`, `get_revisions`, `list_content_controls`, `get_content_control`, `list_custom_xml_parts`, `list_numbering_definitions`, `get_numbering_definition`, `get_style_inheritance_chain`
     **Properties**: `get_document_properties`, `get_section_properties`, `get_all_sections`, `get_section_header_map`, `get_word_count_by_section`
     **Export**: `export_markdown`, `export_script`, `get_script_coverage`, `export_revision_summary_markdown`, `export_comment_threads_markdown`
 
@@ -4601,12 +4601,12 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "list_custom_xml_parts",
-                description: "列出文件的 CustomXml parts（store_item_id / target_namespaces / root_element）— 目前回傳空陣列，待 Change B 實作",
+                description: "列出文件的 CustomXml parts（word/document.xml 以 customXml 關係指到的資料部件），回傳 JSON 陣列：part（套件內路徑）、store_item_id（itemProps 的 ds:itemID）、target_namespaces（ds:schemaRef 的 uri）、root_element（根元素名稱，含前綴）。讀不到的欄位是 null。支援 doc_id 或 source_path",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
                         "doc_id": .object(["type": .string("string"), "description": .string("文件識別碼（session 模式）")]),
-                        "source_path": .object(["type": .string("string"), "description": .string("文件路徑。工具尚未實作，目前不會讀取它")])
+                        "source_path": .object(["type": .string("string"), "description": .string("文件路徑（direct 模式）")])
                     ])
                 ])
             ),
@@ -4694,14 +4694,15 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "get_numbering_definition",
-                description: "依 numId 取得單一 numbering 定義（含 abstractNumId 與 levels）",
+                description: "依 numId 取得單一 numbering 定義（含 abstractNumId 與 levels）。支援 doc_id 或 source_path",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
                         "doc_id": .object(["type": .string("string")]),
+                        "source_path": .object(["type": .string("string")]),
                         "num_id": .object(["type": .string("integer")])
                     ]),
-                    "required": .array([.string("doc_id"), .string("num_id")])
+                    "required": .array([.string("num_id")])
                 ])
             ),
             Tool(
@@ -15623,20 +15624,27 @@ actor WordMCPServer {
         return "Updated repeating section parent_id=\(parentId) item_index=\(itemIndex)"
     }
 
-    // MARK: - #44 Phase 8.1: list_custom_xml_parts stub
-    // TODO: replace with real implementation in Change B
-    // (`che-word-mcp-customxml-databinding`).
-    // When it reads the document, remove it from the Direct Mode exceptions in the
-    // spec (che-word-mcp-tool-count-docs) and from `excludedTools` in
-    // Issue308DirectModeListTests, and add it back to both Direct Mode lists (#321).
+    // MARK: - list_custom_xml_parts (#321)
 
     private func listCustomXmlParts(args: [String: Value]) async throws -> String {
-        // Validate doc_id / source_path is at least present (so we surface
-        // bad-path errors consistently with future implementation).
-        if args["doc_id"] == nil && args["source_path"] == nil {
+        let packageRoot: URL?
+        var opened: WordDocument?
+        defer { opened?.close() }
+        // The same order as `loadDocumentFromArgs`, which cannot be used here: it
+        // closes the document, and with it the unzipped package, before returning.
+        if let docId = args["doc_id"]?.stringValue {
+            guard let doc = openDocuments[docId] else { throw WordError.documentNotFound(docId) }
+            // A document made with create_document has no package, and no custom XML.
+            packageRoot = doc.archiveTempDir
+        } else if let path = args["source_path"]?.stringValue {
+            guard FileManager.default.fileExists(atPath: path) else { throw WordError.fileNotFound(path) }
+            let doc = try DocxReader.read(from: URL(fileURLWithPath: path))
+            opened = doc
+            packageRoot = doc.archiveTempDir
+        } else {
             throw WordError.missingParameter("doc_id or source_path")
         }
-        return "[]"
+        return CustomXmlParts.json(packageRoot.map(CustomXmlParts.entries(in:)) ?? [])
     }
 
     // MARK: - SDT helpers
@@ -22145,8 +22153,6 @@ actor WordMCPServer {
         return Self.renderNumberingDefinitionsJSON(doc.numbering, scope: nil)
     }
 
-    // `loadDocumentFromArgs` would take a `source_path` too; the schema does not
-    // offer it, so this is a session tool and not in the Direct Mode lists (#321).
     private func getNumberingDefinition(args: [String: Value]) async throws -> String {
         let doc = try await loadDocumentFromArgs(args)
         guard let numId = try optionalInt(args, "num_id") else { throw WordError.missingParameter("num_id") }

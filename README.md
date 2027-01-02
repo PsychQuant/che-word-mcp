@@ -186,12 +186,12 @@ search_text: { "source_path": "/path/to/file.docx", "query": "keyword" }
 get_document_info: { "source_path": "/path/to/file.docx" }
 ```
 
-**33 tools support Direct Mode:**
+**35 tools support Direct Mode:**
 
 | Category | Tools |
 |----------|-------|
 | Read content | `get_text`, `get_document_text`, `get_paragraphs`, `get_document_info`, `get_cell_paragraphs`, `search_text`, `search_text_batch`, `find_inline_math_gaps`, `estimate_paragraph_for_page` |
-| List elements | `list_images`, `list_styles`, `get_tables`, `list_comments`, `find_unresolved_comments`, `list_hyperlinks`, `list_bookmarks`, `list_footnotes`, `list_endnotes`, `get_revisions`, `list_content_controls`, `get_content_control`, `list_numbering_definitions`, `get_style_inheritance_chain` |
+| List elements | `list_images`, `list_styles`, `get_tables`, `list_comments`, `find_unresolved_comments`, `list_hyperlinks`, `list_bookmarks`, `list_footnotes`, `list_endnotes`, `get_revisions`, `list_content_controls`, `get_content_control`, `list_custom_xml_parts`, `list_numbering_definitions`, `get_numbering_definition`, `get_style_inheritance_chain` |
 | Properties | `get_document_properties`, `get_section_properties`, `get_all_sections`, `get_section_header_map`, `get_word_count_by_section` |
 | Export | `export_markdown`, `export_script`, `get_script_coverage`, `export_revision_summary_markdown`, `export_comment_threads_markdown` |
 
@@ -417,7 +417,7 @@ Definition CRUD (8, **v3.10.0**):
 | Tool | Description |
 |------|-------------|
 | `list_numbering_definitions` | Enumerate every abstractNum + num pair (Direct Mode) |
-| `get_numbering_definition` | Fetch single num by id |
+| `get_numbering_definition` | Fetch single num by id (Direct Mode) |
 | `create_numbering_definition` | New abstractNum + paired num (max 9 levels) |
 | `override_numbering_level` | `<w:lvlOverride>` for per-level start values |
 | `assign_numbering_to_paragraph` | `<w:numPr>` attachment by paragraph index |
@@ -687,7 +687,7 @@ Read tools (4):
 | `list_content_controls` | Enumerate every SDT, flat (default) or nested tree mode (Direct Mode supported) |
 | `get_content_control` | Fetch single SDT by `id`, `tag`, or `alias`. Returns full metadata + `<w:sdtContent>` XML. Surfaces `not_found` / `multiple_matches` errors (Direct Mode). |
 | `list_repeating_section_items` | Enumerate items inside a repeating-section SDT in document order |
-| `list_custom_xml_parts` | List CustomXml parts — not implemented yet: always returns an empty list |
+| `list_custom_xml_parts` | List the CustomXml parts the document refers to: `part`, `store_item_id`, `target_namespaces`, `root_element` (Direct Mode supported) |
 
 Modify tools (4):
 | Tool | Description |
@@ -697,7 +697,7 @@ Modify tools (4):
 | `delete_content_control` | Remove SDT, optionally unwrapping children (`keep_content: true` default) |
 | `update_repeating_section_item` | Replace text of single item by index (`out_of_bounds` for invalid index) |
 
-SDT id allocation uses deterministic max+1 (was random in pre-v3.9.0). `list_custom_xml_parts` ships as empty-list stub for forward compat (real impl in `che-word-mcp-customxml-databinding` Change B).
+SDT id allocation uses deterministic max+1 (was random in pre-v3.9.0).
 
 ### Forms (2 tools)
 

@@ -17876,16 +17876,32 @@ code:
 -->
 
 ---
-### Requirement: list_custom_xml_parts returns empty stub
+### Requirement: list_custom_xml_parts lists the custom XML parts of the document
 
-The MCP tool `list_custom_xml_parts` SHALL return an empty array for all inputs until Change B (`che-word-mcp-customxml-databinding`) implements real support.
+The MCP tool `list_custom_xml_parts` SHALL accept `doc_id` or `source_path` and return a JSON array with one object for each relationship of type `customXml` of `word/document.xml`, in the order of its relationships part. Each object SHALL have these fields:
 
-The tool's schema SHALL declare the eventual return type: array of objects with `store_item_id`, `target_namespaces`, and `root_element` fields.
+- `part`: the path of the part in the package; the relationship's `Target` as written when the relationship is external or names nothing inside the package.
+- `store_item_id`: the `ds:itemID` of the part's properties part (its relationship of type `customXmlProps`), as written; `null` when there is none.
+- `target_namespaces`: the `ds:uri` of every `ds:schemaRef` of the properties part; an empty array when there is none.
+- `root_element`: the name of the part's root element as written, prefix included; `null` when the part is missing or is not XML.
 
-#### Scenario: Stub returns empty list on any document
+A file that no such relationship names SHALL NOT be listed, and no file outside the package SHALL be read. A document without such a relationship SHALL give `[]`. A `source_path` that names no file SHALL be an error.
 
-- **WHEN** the tool is invoked on any valid document
+#### Scenario: A document without custom XML
+
+- **WHEN** the tool is invoked on a document without custom XML parts
 - **THEN** the response is `[]`
+
+#### Scenario: A document with custom XML
+
+- **WHEN** the tool is invoked on a document that refers to custom XML parts
+- **THEN** the response has one object per relationship
+
+##### Example: Parts with and without properties
+
+- **GIVEN** a document that refers to `../customXml/item1.xml`, with root element `f:form` and a properties part with the item id `{00000000-0000-0000-0000-000000000001}` and two schema references, to `/customXml/item2.xml`, with root element `plain` and no properties part, and to `../../outside.xml`, and that holds a `customXml/item3.xml` it does not refer to
+- **WHEN** the tool is invoked with its path, with the document open, and after saving it
+- **THEN** each time the response has three objects: `customXml/item1.xml` with that id, both namespaces and `f:form`; `customXml/item2.xml` with a null id, no namespaces and `plain`; `../../outside.xml` with a null id, no namespaces and a null root element
 
 <!-- @trace
 source: che-word-mcp-content-controls-read-write

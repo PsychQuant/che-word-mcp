@@ -647,7 +647,7 @@ The server instructions returned at MCP `initialize` (`WordMCPServer.serverInstr
 ---
 ### Requirement: Direct Mode lists match the tools using source_path instead of doc_id
 
-A tool is a Direct Mode tool when it is registered by `allTools`, its input schema has a `source_path` property, and its input schema does not list `doc_id` as required, so that `source_path` names the document in place of `doc_id` without an open session; the tool's other required parameters still apply. The following tools are not Direct Mode tools, and this list of exceptions is closed: `classify_form` and `apply_form`, which the server instructions describe in their own file-to-file section, and `list_custom_xml_parts`, whose handler returns an empty list without reading the document until it is implemented. The section of the server instructions (`WordMCPServer.serverInstructions`) that begins with `## Direct Mode Tools` SHALL name, as backticked identifiers, every Direct Mode tool exactly once and no other tool. A count line of `README.md` is a line that begins with `**N tools support Direct Mode:**`, N being one or more of the digits `0` to `9`, and a line ending at a line feed, at a carriage return and a line feed, or at the end of the file; other lines may use the same words. `README.md` SHALL have exactly one count line, that line SHALL hold no character after those (a line separator such as U+2028 included), and its N SHALL be the number of Direct Mode tools written without a leading zero. The first non-blank lines after it SHALL be a Markdown table that ends at a blank line or at the end of the file: a header row whose two cells are `Category` and `Tools`, a separator row, and one row per category with each category named once, every row written, after at most three leading spaces, between a leading and a trailing `|` with exactly two cells, a `|` directly after a `\` being part of its cell. No row of that table SHALL contain an HTML comment (`<!--`). The count line SHALL NOT stand inside a fenced code block or an HTML comment that the lines of `README.md` before it leave open, the two being read as follows. A fenced code block opens at a line that, after at most three spaces, starts with three or more backticks and has no other backtick, or starts with three or more tildes; it closes at the next line that, after at most three spaces, has at least as many of the same character and nothing else but spaces or tabs. Outside a fenced code block, each line is read from left to right: a code span runs from a run of backticks to the next run of exactly as many backticks on the line (backticks with no such closing run are plain text), and an HTML comment runs from a `<!--` outside a code span to the next `-->`, which may stand on a later line. Other ways of hiding text from a reader, such as an indented code block or an HTML block, are not checked by this requirement; the requirement "A Markdown parser reads the README sections as the line rules do" covers them. The backticked identifiers in the `Tools` cells of the category rows SHALL name every Direct Mode tool exactly once and no other tool. The server instructions SHALL NOT state the number of Direct Mode tools as a number followed by `tools`, because the only tool total they may state is the number of tools in `allTools`.
+A tool is a Direct Mode tool when it is registered by `allTools`, its input schema has a `source_path` property, and its input schema does not list `doc_id` as required, so that `source_path` names the document in place of `doc_id` without an open session; the tool's other required parameters still apply. The following tools are not Direct Mode tools, and this list of exceptions is closed: `classify_form` and `apply_form`, which the server instructions describe in their own file-to-file section. The section of the server instructions (`WordMCPServer.serverInstructions`) that begins with `## Direct Mode Tools` SHALL name, as backticked identifiers, every Direct Mode tool exactly once and no other tool. A count line of `README.md` is a line that begins with `**N tools support Direct Mode:**`, N being one or more of the digits `0` to `9`, and a line ending at a line feed, at a carriage return and a line feed, or at the end of the file; other lines may use the same words. `README.md` SHALL have exactly one count line, that line SHALL hold no character after those (a line separator such as U+2028 included), and its N SHALL be the number of Direct Mode tools written without a leading zero. The first non-blank lines after it SHALL be a Markdown table that ends at a blank line or at the end of the file: a header row whose two cells are `Category` and `Tools`, a separator row, and one row per category with each category named once, every row written, after at most three leading spaces, between a leading and a trailing `|` with exactly two cells, a `|` directly after a `\` being part of its cell. No row of that table SHALL contain an HTML comment (`<!--`). The count line SHALL NOT stand inside a fenced code block or an HTML comment that the lines of `README.md` before it leave open, the two being read as follows. A fenced code block opens at a line that, after at most three spaces, starts with three or more backticks and has no other backtick, or starts with three or more tildes; it closes at the next line that, after at most three spaces, has at least as many of the same character and nothing else but spaces or tabs. Outside a fenced code block, each line is read from left to right: a code span runs from a run of backticks to the next run of exactly as many backticks on the line (backticks with no such closing run are plain text), and an HTML comment runs from a `<!--` outside a code span to the next `-->`, which may stand on a later line. Other ways of hiding text from a reader, such as an indented code block or an HTML block, are not checked by this requirement; the requirement "A Markdown parser reads the README sections as the line rules do" covers them. The backticked identifiers in the `Tools` cells of the category rows SHALL name every Direct Mode tool exactly once and no other tool. The server instructions SHALL NOT state the number of Direct Mode tools as a number followed by `tools`, because the only tool total they may state is the number of tools in `allTools`.
 
 #### Scenario: A tool using source_path instead of doc_id is missing from a list
 
@@ -666,10 +666,10 @@ A tool is a Direct Mode tool when it is registered by `allTools`, its input sche
 - **WHEN** the line `**N tools support Direct Mode:**` is found and the table under it is split into cells
 - **THEN** N equals the number of Direct Mode tools, the header cells are `Category` and `Tools`, every row has two cells, and the backticked identifiers in the `Tools` cells equal the set of Direct Mode tools, each named once
 
-#### Scenario: A stub is listed as a Direct Mode tool
+#### Scenario: A file-to-file tool is listed as a Direct Mode tool
 
-- **WHEN** either list names `list_custom_xml_parts`
-- **THEN** the documentation test fails and names `list_custom_xml_parts` as a tool that is not a Direct Mode tool
+- **WHEN** either list names `classify_form`
+- **THEN** the documentation test fails and names `classify_form` as a tool that is not a Direct Mode tool
 
 #### Scenario: A row of the README table does not have two cells
 
@@ -906,6 +906,22 @@ The documentation tests SHALL read the tool section and the version history sect
 - **THEN** in each case the line rules report no problem and the parser reports exactly one, which names that label
 
 ---
+### Requirement: Direct Mode tools need no session and do not change the source file
+
+Every Direct Mode tool, as the requirement "Direct Mode lists match the tools using source_path instead of doc_id" defines it, SHALL answer a call that gives `source_path` and its other required parameters, without `doc_id`, while no document is open, and SHALL NOT change the file that `source_path` names. Writing another file, as `export_markdown` and `export_script` do, is allowed.
+
+#### Scenario: The handler of a Direct Mode tool needs a session
+
+- **WHEN** the schema of a tool makes it a Direct Mode tool, and its handler refuses a call without `doc_id`
+- **THEN** the handler test fails and names the tool
+
+##### Example: Every Direct Mode tool answers without a session
+
+- **GIVEN** a document on disk that holds a heading, a table, a content control and a numbering definition, and for each Direct Mode tool a server without open documents
+- **WHEN** the tool is called with `source_path` and its other required parameters
+- **THEN** the result is not an error, and the bytes of the document are what they were
+
+---
 ### Requirement: Direct Mode marks and the two-mode guide match the Direct Mode tools
 
 A Direct Mode tool is what the requirement "Direct Mode lists match the tools using source_path instead of doc_id" says it is, its closed list of exceptions included. In `README.md` and `README_zh-TW.md`, a table row whose first cell is one backticked identifier and nothing else is the row of that tool, and it is marked when a later cell of it contains the text `Direct Mode`. In each of the two files, the marked rows SHALL name every Direct Mode tool exactly once and no other tool. `docs/two_mode.md` SHALL have exactly one line that reads `### 支援 Direct Mode 的工具`; the table rows between that line and the next line that starts with `#` SHALL be one table with the header cells `分類` and `工具` and exactly two cells in every row, and the backticked identifiers in the last cells of its rows below the separator row SHALL name every Direct Mode tool exactly once and no other tool.
@@ -917,8 +933,8 @@ A Direct Mode tool is what the requirement "Direct Mode lists match the tools us
 
 #### Scenario: The row of another tool is marked
 
-- **WHEN** the row of `list_custom_xml_parts`, which is not a Direct Mode tool, contains `Direct Mode`
-- **THEN** the documentation test fails and names `list_custom_xml_parts` and the file
+- **WHEN** the row of `classify_form`, which is not a Direct Mode tool, contains `Direct Mode`
+- **THEN** the documentation test fails and names `classify_form` and the file
 
 ##### Example: Marks of both READMEs
 
@@ -946,7 +962,7 @@ A Direct Mode tool is what the requirement "Direct Mode lists match the tools us
 ---
 ### Requirement: Server instructions state the track-changes default of open_document
 
-The server instructions SHALL NOT state that `open_document` enables track changes by default. Where the instructions describe opening a document for editing, they SHALL say that `open_document` turns track changes on only when `track_changes: true` is passed, and that a document that already has track changes on keeps them on, because the default of the `track_changes` parameter is false and `open_document` never turns track changes off.
+The server instructions SHALL NOT state that `open_document` enables track changes by default. The line of their Common Workflows section that contains `` `open_document` → get doc_id `` SHALL say that `open_document` turns track changes on only when `track_changes: true` is passed, and that a document that already has track changes on keeps them on, because the default of the `track_changes` parameter is false and `open_document` never turns track changes off.
 
 #### Scenario: The instructions claim track changes are on by default
 
