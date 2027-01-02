@@ -195,11 +195,17 @@ extension WordMCPServer {
         // endnotes) gets independent SEQ counter dicts.
         let isolatePerContainer = try optionalBool(args, "isolate_per_container") ?? false
 
-        let result = doc.updateAllFields(isolatePerContainer: isolatePerContainer)
+        var stale: [String] = []
+        let result = doc.updateAllFields(isolatePerContainer: isolatePerContainer) { stale.append($0.message) }
         try await storeDocument(doc, for: docId)
 
+        // ooxml-swift#56: the fields that still show their old number.
+        let notUpdated = stale.isEmpty ? "" : "NOT updated (\(stale.count)); update these in Word:\n"
+            + stale.map { "  \($0)\n" }.joined()
         if result.isEmpty {
-            return "update_all_fields completed: no SEQ fields found."
+            return stale.isEmpty
+                ? "update_all_fields completed: no SEQ fields found."
+                : "update_all_fields completed: no SEQ field could be updated.\n" + notUpdated
         }
         let modeNote = isolatePerContainer ? " (isolation mode — per-container counters)" : ""
         var out = "update_all_fields completed\(modeNote). Updated \(result.values.reduce(0, +)) SEQ field(s) in body:\n"
@@ -209,7 +215,7 @@ extension WordMCPServer {
         if isolatePerContainer {
             out += "Note: header/footer/footnote/endnote container families have independent counters; inspect their SEQ runs' rawXML for cached values.\n"
         }
-        return out
+        return out + notUpdated
     }
 
     // MARK: - Equation helpers

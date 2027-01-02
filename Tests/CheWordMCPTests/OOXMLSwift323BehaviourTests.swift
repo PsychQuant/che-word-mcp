@@ -388,6 +388,23 @@ final class OOXMLSwift323BehaviourTests: XCTestCase {
         XCTAssertTrue(plain.hasSuffix("seelink.NEW"), plain)
     }
 
+    // MARK: - ooxml-swift#56: fields that keep their old number
+
+    func testUpdateAllFieldsNamesTheFieldsItDidNotUpdate() async throws {
+        let caption = { (number: Int) in
+            #"<w:p><w:r><w:t xml:space="preserve">Figure </w:t></w:r><w:fldSimple w:instr=" SEQ Figure \* ARABIC "><w:r><w:t>\#(number)</w:t></w:r></w:fldSimple></w:p>"#
+        }
+        let held = #"<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:sdt><w:sdtPr/><w:sdtContent>\#(caption(8))</w:sdtContent></w:sdt><w:p/></w:tc></w:tr></w:tbl>"#
+        let (mixed, replies) = try await run(caption(7) + held + Self.tail, [("update_all_fields", [:])])
+        XCTAssertTrue(replies[0].contains("Figure: 1") && replies[0].contains("NOT updated (1)"), replies[0])
+        XCTAssertTrue(mixed.contains("<w:t>1</w:t>") && mixed.contains("<w:t>8</w:t>"), mixed)
+        let (_, only) = try await run(held + Self.tail, [("update_all_fields", [:])])
+        XCTAssertFalse(only[0].contains("no SEQ fields found"), only[0])
+        XCTAssertTrue(only[0].contains("NOT updated (1)"), only[0])
+        let (_, none) = try await run(Self.tail, [("update_all_fields", [:])])
+        XCTAssertEqual(none[0], "update_all_fields completed: no SEQ fields found.")
+    }
+
     // MARK: - #303: deleting a header or footer
 
     func testDeletingAHeaderOrFooterRemovesEveryReference() async throws {
