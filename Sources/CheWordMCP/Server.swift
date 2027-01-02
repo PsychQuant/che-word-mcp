@@ -18455,6 +18455,16 @@ actor WordMCPServer {
             .replacingOccurrences(of: "'", with: "&apos;")
     }
 
+    /// The five predefined entities back to their characters (`&amp;` last, so
+    /// `&amp;lt;` stays `&lt;`).
+    private static func xmlAttributeUnescape(_ s: String) -> String {
+        s.replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&apos;", with: "'")
+            .replacingOccurrences(of: "&amp;", with: "&")
+    }
+
     /// A paragraph this section itself inserted, and only such a paragraph:
     /// every run carries nothing but a watermark `<w:pict>` rawElement. Used
     /// both to make insert idempotent (replace, not accumulate) and to find
@@ -21098,6 +21108,8 @@ actor WordMCPServer {
         guard let archiveTempDir = doc.archiveTempDir else {
             throw WordError.parseError("文件無 preserved archive (initializer-built doc)")
         }
+        // #359: a part Word cannot find through the package files does not exist for it.
+        try ArchivePartRegistration.known[partPath]?.register(in: archiveTempDir)
         let url = archiveTempDir.appendingPathComponent(partPath)
         let dir = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -21207,6 +21219,7 @@ actor WordMCPServer {
     /// with v3.4.0 callers.
     struct ParsedPerson {
         let author: String          // = display_name_id (v3.4.0 legacy identifier)
+        let rawAuthor: String       // the attribute as written, entities included
         let providerId: String?     // e.g., "AD", "None"
         let userId: String?         // raw `S::email::guid` value
         let email: String?          // middle segment of userId triple
@@ -21235,7 +21248,7 @@ actor WordMCPServer {
             } else {
                 inner = ""
             }
-            guard let author = extractAttribute(openAttrs, name: "w15:author") else { continue }
+            guard let rawAuthor = extractAttribute(openAttrs, name: "w15:author") else { continue }
             // presenceInfo attributes — providerId / userId / color (color rare but valid)
             let providerId = extractAttribute(inner, prefix: "<w15:presenceInfo", name: "w15:providerId")
             let userId = extractAttribute(inner, prefix: "<w15:presenceInfo", name: "w15:userId")
@@ -21254,7 +21267,7 @@ actor WordMCPServer {
                 }
             }
             people.append(ParsedPerson(
-                author: author, providerId: providerId,
+                author: Self.xmlAttributeUnescape(rawAuthor), rawAuthor: rawAuthor, providerId: providerId,
                 userId: userId, email: email, guid: guid, color: color
             ))
         }
@@ -21317,7 +21330,8 @@ actor WordMCPServer {
             assignedId = "\(displayName)_\(n)"
         }
         // Inject new <w15:person> entry before </w15:people>
-        let entry = "<w15:person w15:author=\"\(jsonEscape(assignedId))\"><w15:presenceInfo w15:providerId=\"None\" w15:userId=\"\(jsonEscape(assignedId))\"/></w15:person>"
+        let author = Self.vmlAttributeEscape(assignedId)
+        let entry = "<w15:person w15:author=\"\(author)\"><w15:presenceInfo w15:providerId=\"None\" w15:userId=\"\(author)\"/></w15:person>"
         if xml.contains("</w15:people>") {
             xml = xml.replacingOccurrences(of: "</w15:people>", with: "\(entry)</w15:people>")
         } else {
@@ -21336,14 +21350,8 @@ actor WordMCPServer {
     /// (per #34): caller may pass EITHER the GUID (preferred, stable across
     /// rename) OR the legacy display_name_id (= author). We try GUID first,
     /// then fall back to author.
-    private func resolveAuthor(in people: [ParsedPerson], for identifier: String) -> String? {
-        if let byGuid = people.first(where: { $0.personId == identifier }) {
-            return byGuid.author
-        }
-        if let byAuthor = people.first(where: { $0.author == identifier }) {
-            return byAuthor.author
-        }
-        return nil
+    private func resolvePerson(in people: [ParsedPerson], for identifier: String) -> ParsedPerson? {
+        people.first(where: { $0.personId == identifier }) ?? people.first(where: { $0.author == identifier })
     }
 
     private func updatePerson(args: [String: Value]) async throws -> String {
@@ -21354,19 +21362,19 @@ actor WordMCPServer {
             throw WordError.missingParameter("person_id")
         }
         var xml = readArchivePart(docId: docId, partPath: "word/people.xml") ?? ""
-        guard let actualAuthor = resolveAuthor(in: extractPeople(xml), for: personId) else {
+        guard let person = resolvePerson(in: extractPeople(xml), for: personId) else {
             throw ToolRefusal("person_id not found: \(personId)")
         }
         // For MVP: only display_name update is supported via author attribute swap.
         if let newName = args["display_name"]?.stringValue {
             // Replace the matching <w15:person w15:author="OLD"> with new name.
-            let pattern = #"(<w15:person\s+[^>]*\bw15:author=")\#(NSRegularExpression.escapedPattern(for: actualAuthor))""#
+            let pattern = #"(<w15:person\s+[^>]*\bw15:author=")\#(NSRegularExpression.escapedPattern(for: person.rawAuthor))""#
             if let regex = try? NSRegularExpression(pattern: pattern) {
                 let nsString = xml as NSString
                 xml = regex.stringByReplacingMatches(
                     in: xml,
                     range: NSRange(location: 0, length: nsString.length),
-                    withTemplate: "$1\(jsonEscape(newName))\""
+                    withTemplate: "$1" + NSRegularExpression.escapedTemplate(for: Self.vmlAttributeEscape(newName)) + "\""
                 )
             }
         }
@@ -21382,16 +21390,16 @@ actor WordMCPServer {
             throw WordError.missingParameter("person_id")
         }
         var xml = readArchivePart(docId: docId, partPath: "word/people.xml") ?? ""
-        guard let actualAuthor = resolveAuthor(in: extractPeople(xml), for: personId) else {
+        guard let person = resolvePerson(in: extractPeople(xml), for: personId) else {
             throw ToolRefusal("person_id not found: \(personId)")
         }
         // Count comments that reference this author
         var orphaned = 0
         if let doc = openDocuments[docId] {
-            orphaned = doc.comments.comments.filter { $0.author == actualAuthor }.count
+            orphaned = doc.comments.comments.filter { $0.author == person.author }.count
         }
         // Remove the <w15:person> entry
-        let pattern = #"<w15:person\s+[^>]*\bw15:author="\#(NSRegularExpression.escapedPattern(for: actualAuthor))"[^>]*>[\s\S]*?</w15:person>"#
+        let pattern = #"<w15:person\s+[^>]*\bw15:author="\#(NSRegularExpression.escapedPattern(for: person.rawAuthor))"[^>]*>[\s\S]*?</w15:person>"#
         if let regex = try? NSRegularExpression(pattern: pattern) {
             let nsString = xml as NSString
             xml = regex.stringByReplacingMatches(
@@ -21401,7 +21409,7 @@ actor WordMCPServer {
             )
         } else {
             // Self-closing variant
-            let altPattern = #"<w15:person\s+[^>]*\bw15:author="\#(NSRegularExpression.escapedPattern(for: actualAuthor))"[^>]*/>"#
+            let altPattern = #"<w15:person\s+[^>]*\bw15:author="\#(NSRegularExpression.escapedPattern(for: person.rawAuthor))"[^>]*/>"#
             if let regex = try? NSRegularExpression(pattern: altPattern) {
                 let nsString = xml as NSString
                 xml = regex.stringByReplacingMatches(
@@ -21552,12 +21560,21 @@ actor WordMCPServer {
         }
         // Insert new element before </w:webSettings>
         if value {
+            // CT_WebSettings is a sequence: the element goes before the first
+            // one that must follow it.
+            let order = ["optimizeForBrowser", "relyOnVML", "allowPNG", "doNotRelyOnCSS",
+                         "doNotSaveAsSingleFile", "doNotOrganizeInFolder", "doNotUseLongFileNames",
+                         "pixelsPerInch", "targetScreenSz", "saveSmartTagsAsXml"]
             let element = "<w:\(name)/>"
-            if result.contains("</w:webSettings>") {
+            let later = order.drop { $0 != name }.dropFirst()
+            let next = later.compactMap { result.range(of: "<w:\($0)\\b", options: .regularExpression)?.lowerBound }.min()
+            if let next {
+                result.insert(contentsOf: element, at: next)
+            } else if result.contains("</w:webSettings>") {
                 result = result.replacingOccurrences(of: "</w:webSettings>", with: "\(element)</w:webSettings>")
             } else {
                 // Self-closing root variant — convert to open/close
-                result = result.replacingOccurrences(of: "/>", with: "><w:\(name)/></w:webSettings>")
+                result = result.replacingOccurrences(of: "/>", with: ">\(element)</w:webSettings>")
             }
         }
         return result
