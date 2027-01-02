@@ -190,7 +190,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 
 | 工具 | 說明 |
 |------|------|
-| `get_document_info` | 取得文件資訊（段落數、字數、圖片等） |
+| `get_document_info` | 取得文件資訊（段落數、字數、圖片等）（支援 Direct Mode） |
 | `get_document_properties` | 取得文件屬性（標題、作者、建立日期等）（支援 Direct Mode） |
 | `set_document_properties` | 設定文件屬性（標題、作者、主旨、關鍵字等） |
 | `get_word_count_by_section` | 按區段統計字數，可自訂分隔標記（如 References）並排除特定區段（支援 Direct Mode） |
@@ -211,12 +211,12 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 
 | 工具 | 說明 |
 |------|------|
-| `get_text` | 取得純文字內容 |
-| `get_paragraphs` | 取得所有段落（含格式資訊）|
+| `get_text` | 取得純文字內容（支援 Direct Mode） |
+| `get_paragraphs` | 取得所有段落（含格式資訊）（支援 Direct Mode） |
 | `get_document_text` | 取得 .docx 檔案的完整純文字內容（get_text 的別名，Direct Mode, Tier 1） |
 | `get_paragraph_runs` | 取得指定段落的所有 runs（文字片段）及其格式資訊，包含顏色、粗體、斜體等 |
 | `get_text_with_formatting` | 取得文件文字，格式以 Markdown 記號標出（粗體、斜體、`{{color:red}}`） |
-| `estimate_paragraph_for_page` | 估算 Word UI 第 N 頁大約落在哪些 get_paragraphs 段落索引 |
+| `estimate_paragraph_for_page` | 估算 Word UI 第 N 頁大約落在哪些 get_paragraphs 段落索引。`page` 為 1 到 100000，`chars_per_page` 為 1 到 200000，`context_paragraphs` 為 0 到 1024；每頁字元數的預設公式與限制見 [docs/estimate-paragraph-for-page.md](docs/estimate-paragraph-for-page.md)（支援 Direct Mode） |
 | `insert_paragraph` | 插入新段落。本 session 開啟修訂時以追蹤修訂插入（可帶 `author`、`date`，結果附修訂 id）；以 `after_text`／`before_text` 定位且沒給 `style` 時，照 Word 按 Enter 的規則沿用格式，`inherit_format: false` 可關閉 |
 | `insert_text` | 在指定段落的指定位置插入文字 |
 | `update_paragraph` | 更新段落內容 |
@@ -229,17 +229,19 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | 工具 | 說明 |
 |------|------|
 | `search_text` | 在文件中搜尋指定文字，返回所有符合的位置（支援 Direct Mode） |
-| `search_text_batch` | **v2.2.0** — 多 query 聚合搜尋，支援 Direct + Session Mode |
+| `search_text_batch` | **v2.2.0** — 多 query 聚合搜尋（支援 Direct Mode） |
 | `search_text_with_formatting` | 搜尋文字並返回匹配位置及其格式標記（粗體、斜體、顏色等） |
 | `search_by_formatting` | 搜尋具有特定格式的文字（如紅色、粗體） |
 | `list_all_formatted_text` | 列出所有具有特定格式的文字 |
+
+**比對數學符號**：`match_options: { "math_script_insensitive": true }` 在比對文字時忽略 Unicode 上下標與組合重音符號，`H₀` 可以對到 `H0`，`X̄` 可以對到 `X`。預設關閉；`match_options` 裡有其他 key 會拒絕。`insert_paragraph`、`insert_equation`、`insert_image_from_path`、`insert_caption` 用在 `after_text`／`before_text` 定位，`search_text`、`search_text_batch`、`search_text_with_formatting` 用在查詢文字，`replace_text`、`replace_text_batch` 用在要尋找的文字；兩個方向都能對到。
 
 ### 格式化 (4 個)
 
 | 工具 | 說明 |
 |------|------|
 | `format_text` | 設定文字格式（粗體、斜體、顏色、字型）|
-| `set_paragraph_format` | 設定段落格式（對齊、間距）|
+| `set_paragraph_format` | 設定段落格式（對齊、間距、縮排）|
 | `apply_style` | 套用內建或自訂樣式 |
 | `set_language` | 設定文字的校訂語言（用於拼字檢查）——尚未實作，呼叫會回 isError（#310） |
 
@@ -260,7 +262,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | 工具 | 說明 |
 |------|------|
 | `insert_table` | 插入表格（可含資料）|
-| `get_tables` | 取得所有表格資訊 |
+| `get_tables` | 取得所有表格資訊（支援 Direct Mode） |
 | `update_cell` | 更新儲存格內容 |
 | `delete_table` | 刪除表格 |
 | `merge_cells` | 合併儲存格（水平或垂直）|
@@ -294,7 +296,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 基本 (4)：
 | 工具 | 說明 |
 |------|------|
-| `list_styles` | 列出所有可用樣式 |
+| `list_styles` | 列出所有可用樣式（支援 Direct Mode） |
 | `create_style` | 建立自訂樣式 |
 | `update_style` | 更新樣式定義 |
 | `delete_style` | 刪除自訂樣式 |
@@ -302,7 +304,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 繼承與連結 (4，**v3.10.0**)：
 | 工具 | 說明 |
 |------|------|
-| `get_style_inheritance_chain` | 回傳樣式繼承鏈（從查詢樣式向上沿 basedOn 至根） |
+| `get_style_inheritance_chain` | 回傳樣式繼承鏈（從查詢樣式向上沿 basedOn 至根）（支援 Direct Mode） |
 | `link_styles` | 雙向連結 paragraph 與 character 樣式（emit `<w:link>`） |
 | `set_latent_styles` | 設定 `<w:latentStyles>` block — 控制 Quick Style Gallery 中內建樣式的可見性 |
 | `add_style_name_alias` | 為樣式加入本地化名稱別名（同 lang 已存在則替換） |
@@ -320,7 +322,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 編號定義 CRUD (8，**v3.10.0**)：
 | 工具 | 說明 |
 |------|------|
-| `list_numbering_definitions` | 列出 numbering.xml 所有 abstractNum + num 定義 |
+| `list_numbering_definitions` | 列出 numbering.xml 所有 abstractNum + num 定義（支援 Direct Mode） |
 | `get_numbering_definition` | 依 numId 取得單一 numbering 定義（含 abstractNumId 與 levels） |
 | `create_numbering_definition` | 建立新的 abstractNum + 配對 num（最多 9 層），回傳新 numId |
 | `override_numbering_level` | 為 num 加 lvlOverride，覆寫指定 level 的起始值 |
@@ -350,7 +352,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 分節屬性 (7，**v3.10.0**)：
 | 工具 | 說明 |
 |------|------|
-| `get_all_sections` | 回傳每個 section 的完整屬性摘要（page_size / margins / orientation / line_numbers / vertical_alignment / page_number_format / break_type / titlePg / header+footer refs） |
+| `get_all_sections` | 回傳每個 section 的完整屬性摘要（page_size / margins / orientation / line_numbers / vertical_alignment / page_number_format / break_type / titlePg / header+footer refs）（支援 Direct Mode） |
 | `set_section_break_type` | 切換分節符類型（emit `<w:type>`） |
 | `set_section_vertical_alignment` | 設定 section 內容垂直對齊（emit `<w:vAlign>`） |
 | `set_page_number_format` | 設定頁碼格式與起始值（emit `<w:pgNumType>`） |
@@ -390,7 +392,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `enable_even_odd_headers` | 切換文件級 `<w:evenAndOddHeaders/>` flag（settings.xml） |
 | `link_section_header_to_previous` | 讓 section 共用前一 section 的 header XML part（共用 rId） |
 | `unlink_section_header_from_previous` | 為 section 建立獨立 header XML part（複製當前共用的 part） |
-| `get_section_header_map` | 回傳每個 section 的 header / footer 檔案對應（哪個 section 用哪個 headerN.xml） |
+| `get_section_header_map` | 回傳每個 section 的 header / footer 檔案對應（哪個 section 用哪個 headerN.xml）（支援 Direct Mode） |
 
 ### Theme 編輯 (4 個，**v3.3.0+**，closes #28)
 
@@ -410,7 +412,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `insert_floating_image` | 插入浮動圖片（文繞圖）|
 | `update_image` | 更新圖片屬性 |
 | `delete_image` | 刪除圖片 |
-| `list_images` | 列出所有圖片 |
+| `list_images` | 列出圖片：本文、頁首頁尾與圖表，每張標明有沒有被引用（`referenced: yes`／`NO (orphan)`／`unknown`）、是否缺檔或為外部連結（[#199](https://github.com/PsychQuant/che-word-mcp/issues/199)、[#353](https://github.com/PsychQuant/che-word-mcp/issues/353)）（支援 Direct Mode） |
 | `set_image_style` | 設定圖片邊框和效果 |
 | `export_image` | 匯出單一圖片到檔案（會在內文、頁首頁尾與圖表的圖片中查找） |
 | `export_all_images` | 匯出所有圖片（內文、頁首頁尾、圖表）到目錄；同名檔案加上 `_2`、`_3` 等後綴 |
@@ -444,18 +446,18 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | 工具 | 說明 |
 |------|------|
 | `export_text` | 匯出為純文字 |
-| `export_markdown` | 匯出為 Markdown（內嵌 `word-to-md-swift`）|
-| `export_revision_summary_markdown` | **v1.19.0** — 單一文件的修訂時間軸（論文審閱）|
+| `export_markdown` | 匯出為 Markdown（內嵌 `word-to-md-swift`）（支援 Direct Mode） |
+| `export_revision_summary_markdown` | **v1.19.0** — 單一文件的修訂時間軸（論文審閱）（支援 Direct Mode） |
 | `compare_documents_markdown` | **v1.19.0** — 多文件累積修訂時間軸 |
 | `compare_documents` | 比對兩個 Word 文件的差異（段落層級），只回傳差異部分。表格儲存格內的段落也納入比對，以 table／row／col 標示位置；頁首、頁尾、註腳、尾註、文字方塊不比對，表格裡包住整個段落、巢狀表格、整格或整列的內容控制項（SDT），其中的文字也不比對 |
-| `export_comment_threads_markdown` | **v1.19.0** — 註解對話串，含 author 別名正規化 |
+| `export_comment_threads_markdown` | **v1.19.0** — 註解對話串，含 author 別名正規化（支援 Direct Mode） |
 
 ### 腳本管線 (3 個)
 
 | 工具 | 說明 |
 |------|------|
-| `export_script` | docx → full-fidelity .mdocx.swift 重建腳本（與 macdoc word reverse 同一條 transcoder code path：raw byte-equal floor + typed DSL 升級） |
-| `get_script_coverage` | docx 的 dual-track 覆蓋率報告（與 macdoc word reverse --coverage 同數字）：每個 XML part 的 DSL/raw channel、位元組數、DSL ratio，加 aggregate |
+| `export_script` | docx → full-fidelity .mdocx.swift 重建腳本（與 macdoc word reverse 同一條 transcoder code path：raw byte-equal floor + typed DSL 升級）（支援 Direct Mode） |
+| `get_script_coverage` | docx 的 dual-track 覆蓋率報告（與 macdoc word reverse --coverage 同數字）：每個 XML part 的 DSL/raw channel、位元組數、DSL ratio，加 aggregate（支援 Direct Mode） |
 | `execute_script` | `.mdocx.swift` 重建腳本 → docx；`slot_values` 填入腳本的 slot；`output_path` 已存在時預設拒絕，要帶 `overwrite: true`；可選擇對照參考檔做 byte-equal 驗證 |
 
 ### 超連結與書籤 (12 個，**v3.11.0+ 分型變體** [#50](https://github.com/PsychQuant/che-word-mcp/issues/50))
@@ -488,7 +490,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `insert_comment` | 插入註解 |
 | `update_comment` | 更新註解文字 |
 | `delete_comment` | 刪除註解 |
-| `list_comments` | 列出所有註解 |
+| `list_comments` | 列出所有註解（支援 Direct Mode） |
 | `reply_to_comment` | 回覆現有註解 |
 | `resolve_comment` | 標記註解為已解決 |
 | `add_comment_reply` | 回覆 thread root 註解，可用 template/vars，並可在同一次呼叫標記 resolved |
@@ -507,7 +509,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 |------|------|
 | `enable_track_changes` | 啟用追蹤修訂；之後的 `insert_paragraph` 以追蹤修訂插入 |
 | `disable_track_changes` | 停用追蹤修訂 |
-| `get_revisions` | 取得文件中所有的修訂追蹤記錄 |
+| `get_revisions` | 取得文件中所有的修訂追蹤記錄（支援 Direct Mode） |
 | `accept_revision` | 接受修訂 |
 | `reject_revision` | 拒絕修訂 |
 | `accept_all_revisions` | 逐筆接受文件中所有的修訂；無法接受的會列出 id 與原因 |
@@ -582,8 +584,8 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 讀取工具 (4)：
 | 工具 | 說明 |
 |------|------|
-| `list_content_controls` | 列出文件中所有的內容控制項（SDT），支援巢狀展開 |
-| `get_content_control` | 依 id / tag / alias 取得單一內容控制項，含完整 metadata 與內容 XML |
+| `list_content_controls` | 列出文件中所有的內容控制項（SDT），支援巢狀展開（支援 Direct Mode） |
+| `get_content_control` | 依 id / tag / alias 取得單一內容控制項，含完整 metadata 與內容 XML（支援 Direct Mode） |
 | `list_repeating_section_items` | 列出指定重複區段 SDT 內所有項目（順序、id、文字內容） |
 | `list_custom_xml_parts` | 列出文件的 CustomXml parts——尚未實作，目前一律回傳空陣列 |
 

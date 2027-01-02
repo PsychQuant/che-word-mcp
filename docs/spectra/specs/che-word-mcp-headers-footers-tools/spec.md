@@ -12209,6 +12209,32 @@ code:
 -->
 
 ---
+### Requirement: insert_image_watermark names the steps that give a new document a package archive
+
+`insert_image_watermark` writes the image into the package the document was read from. When the document has no such package, because it was made with `create_document` and has not been read back from disk, the tool SHALL return an error and change nothing. The text of that error SHALL name `save_document` followed by `reload_from_disk` for the same `doc_id`, and `close_document` followed by `open_document` as the other way, because `open_document` refuses a `doc_id` that is still open. It SHALL also name `insert_watermark`, which has no such requirement.
+
+#### Scenario: Image watermark on a document that was never read from disk
+
+- **WHEN** `insert_image_watermark` is called for a document made with `create_document`
+- **THEN** the result is an error whose text contains `save_document`, `reload_from_disk`, `close_document`, `open_document` and `insert_watermark`
+
+##### Example: The named steps work
+
+- **GIVEN** a document made with `create_document` under the `doc_id` `scratch` and saved with `save_document`
+- **WHEN** `open_document` is called with the saved path and `scratch`, then `reload_from_disk` with `scratch`, then `insert_image_watermark` with `scratch` and a PNG file
+- **THEN** the call of `open_document` is refused and the other two succeed
+
+
+<!-- @trace
+source: che-word-mcp#337
+updated: 2027-01-02
+code:
+  - Sources/CheWordMCP/Server.swift
+tests:
+  - Tests/CheWordMCPTests/WatermarkToolsHonestFailureTests.swift
+-->
+
+---
 ### Requirement: insert_watermark discriminates text vs image variant
 
 The MCP tool `insert_watermark` SHALL accept either `text` (string for text watermark via `<v:textpath>`) or `image_path` (string for image watermark via anchored shape with `wrapNone behindDoc='1'`).

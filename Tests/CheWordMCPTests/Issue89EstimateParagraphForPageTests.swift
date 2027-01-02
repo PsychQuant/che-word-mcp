@@ -171,6 +171,26 @@ final class Issue89EstimateParagraphForPageTests: XCTestCase {
         XCTAssertTrue(source.contains("context_paragraphs"))
     }
 
+    /// #355: a caller reads the limits in the schema, the same ones the refusals state.
+    func testEstimateParagraphForPageSchemaStatesTheLimitsOfItsParameters() async throws {
+        let fixture = try docxWithFixedParagraphs(count: 3, charsPerParagraphBeforeBreak: 20)
+        defer { try? FileManager.default.removeItem(at: fixture) }
+        let server = await WordMCPServer()
+        let tools = await server.toolsForTesting()
+        let schema = tools.first { $0.name == "estimate_paragraph_for_page" }?.inputSchema.objectValue
+        let limits = [("page", 1, 100_000), ("chars_per_page", 1, 200_000), ("context_paragraphs", 0, 1024)]
+        for (name, low, high) in limits {
+            let description = schema?["properties"]?.objectValue?[name]?.objectValue?["description"]?.stringValue ?? ""
+            XCTAssertTrue(description.contains("\(low) 到 \(high)"), "\(name): \(description)")
+            for (value, accepted) in [(low - 1, false), (low, true), (high, true), (high + 1, false)] {
+                var arguments: [String: Value] = ["source_path": .string(fixture.path), "page": .int(1)]
+                arguments[name] = .int(value)
+                let result = await server.invokeToolForTesting(name: "estimate_paragraph_for_page", arguments: arguments)
+                XCTAssertEqual(result.isError != true, accepted, "\(name) = \(value): \(textOf(result))")
+            }
+        }
+    }
+
     private func docxWithFixedParagraphs(count: Int, charsPerParagraphBeforeBreak: Int) throws -> URL {
         var doc = WordDocument()
         let text = String(repeating: "x", count: charsPerParagraphBeforeBreak)

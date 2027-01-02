@@ -8,7 +8,7 @@ This directory contains the MCPB (MCP Bundle) package files for distribution.
 mcpb/
 ├── manifest.json    # Package metadata
 ├── server/          # Binary files (Universal Binary)
-│   └── CheWordMCP   # The MCP server executable
+│   └── CheWordMCP   # The MCP server executable (build output, not in git)
 └── README.md        # This file
 ```
 

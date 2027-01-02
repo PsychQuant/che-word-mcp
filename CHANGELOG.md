@@ -15,7 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`export_script` 的 slot 可以只取代標籤之後的文字，也可以收一串段落**（PsychQuant/macdoc#326、PsychQuant/macdoc#327）：
   `slots` 的每一項新增選填的 `after`（標籤文字）與 `list`（布林值），兩者不能並用，只適用 `word/document.xml`
   走 raw channel 的文件。
-
+- **`set_paragraph_format` 可以設定縮排**（#278）：新參數 `first_line_indent`、`hanging_indent`、`left_indent`、`right_indent`，單位 twips，也可以搭配 `as_revision: true`。首行縮排與凸排不能同時給；設定其中一個會清掉段落原有的另一個。
+  - **行為改變**：這個工具現在只改有給的參數。原本只給段前距離時，段落原有的行距與段後距離會消失；`as_revision: true` 時，樣式、編號等其他段落格式也會消失。
+- **`enable_track_changes` 遇到只差大小寫或前後空白的既有作者時會說明**（#287）：作者和 `word/people.xml` 裡的人、或既有修訂的作者，是同一個名字的不同寫法時，回覆附上 Advisory 並寫出既有的寫法。Word 把兩種寫法當成兩個人。名字照呼叫端給的使用，不自動改。
 
 ### Fixed
 
@@ -23,12 +25,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `insert_comment` 寫出的 `word/comments.xml` 以前沒有列進 `[Content_Types].xml` 與 `word/_rels/document.xml.rels`，
   Word 顯示空白的註解。修正在 ooxml-swift 3.23.0；這裡加上從開檔到存檔的測試，並移除 #134 為
   `commentsExtended.xml` 自行標記那兩個檔的作法。
-  - `add_person` 與 `update_web_settings` 第一次建立 `word/people.xml`、`word/webSettings.xml` 時也一樣沒有登記，
-    這兩個 part 由這裡寫出，所以在這裡補上。說明以前就寫會建立 Override 與 Relationship，實際上沒有。
 - **編輯帶有分節設定的段落，該節的版面設定不再遺失**（PsychQuant/ooxml-swift#228）：`w:pPr` 裡的 `w:sectPr` 以前
   在任何段落工具改過那一段之後消失，紙張方向、邊界與頁首頁尾參照併入下一節。
 - **Word 存成審閱模式的文件，開檔後回報追蹤修訂是開著的**（#320，PsychQuant/ooxml-swift#227）：Word 寫的是
   `<w:trackRevisions/>`，以前讀不到，`open_document` 回報 disabled、`get_session_state` 回報 false。
+- **文字浮水印的四個問題**（#354）：
+  - `insert_watermark` 的 `size` 現在會改變大小：文字撐滿外框，所以外框依 `size` 等比例縮放，預設值 72 的外框不變。**行為改變**：以前給了別的 `size`，畫面都和 72 一樣大；超過 1638 的值現在拒絕。
+  - `color` 接受有 `#` 與沒有 `#` 的六位十六進位色碼，寫進檔案時只有一個 `#`。**行為改變**：其他寫法（例如 `red`）現在拒絕，原本會寫出 `#red`。
+  - 浮水印和頁首文字在同一段、或包在 Word 圖庫的內容控制項裡時，`remove_watermark` 只拿掉浮水印，文字保留；再插入一次是取代，不會變成兩個。
+  - 文件只有首頁或偶數頁頁首時，文字與圖片浮水印都會補一個 default 頁首，讓一般頁也有浮水印。已有分節的文件補在最後一節。
+- **`list_images`（與 `get_document_info` 的圖片列）五種錯的狀態**（#353）：
+  - 開檔時就有的孤兒不再說成會擋存檔，和這次編輯新增的分開列；以 `source_path` 讀檔時不預告存檔結果。
+  - id 與檔名裡的換行與控制字元先跳脫，不能在清單裡多出一列。
+  - 讀不到的 part 裡的圖片標 `unknown`，不再標 `yes`。
+  - `word/document.xml` 宣告、但套件裡沒有圖檔的圖片列在它自己的 part 下，註明缺檔或外部連結，以及有沒有被引用。
+  - 開啟中的文件用存檔會寫出的內容檢查，圖表 part 裡的孤兒現在認得出來。
+- **字形提醒與 `update_cell` 的字型繼承認得佈景主題字型**（#286、#255）。同一軸有佈景主題字型時，它優先於旁邊寫的字型名稱（ECMA-376 §17.3.2.26）；原本查的是被蓋掉的那個名稱。
+  - `replace_text` 的字形提醒現在依文件佈景主題查出實際字型，並一路查到 `<w:docDefaults>`。佈景主題沒有寫出字型（東亞字型常是空的）時不提醒，也不改查別的字型。
+  - `update_cell` 填入沒有文字的儲存格時，只有佈景主題字型的鄰格也算有宣告字型。
+- **`format_text` 與 `update_style` 的 `font_name` 對已有 `<w:rFonts>` 的文字與樣式有效**（#285）。原本回報成功卻沒有變，因為存檔時既有的 `rFonts` 優先於新的字型；Word 產生的文件裡幾乎每個 run 都有它，只寫 `w:hint` 也算。現在四個軸（ascii、hAnsi、eastAsia、cs）都設成指定的字型，蓋住它的佈景主題字型一併移除；`as_revision: true` 也一樣，原本的字型記在 `w:rPrChange`。
+- **`add_person` 與 `update_web_settings` 第一次建立的 part 會登記進套件**（#359）。原本只把 `word/people.xml`、`word/webSettings.xml` 放進套件，`[Content_Types].xml` 沒有 Override，`word/_rels/document.xml.rels` 沒有 relationship，Word 看不到它們。兩個檔的其他位元組不變；舊版存出的檔案在下一次編輯同一個 part 時補上登記。
+  - `add_person`／`update_person` 的名字含 `&`、`<`、`"` 時先跳脫再寫入，之後也找得到同一個人；原本會寫出壞掉的 XML。
+  - `update_web_settings` 依 schema 的順序放元素。
+  - 還沒處理：`docProps/core.xml`、`word/settings.xml`、`word/styles.xml` 由 ooxml-swift 寫出，登記也要在那裡做。
 - **11 個編輯工具在開啟既有檔案後的改動會寫進存檔**（#357）。原本工具與存檔都回報成功，存出的檔案卻沒有變：`add_row_to_table`、`add_column_to_table`、`delete_row_from_table`、`delete_column_from_table`、`insert_symbol`、`insert_horizontal_line`、`insert_continuous_section_break`、`set_keep_with_next`、`set_keep_lines`、`set_page_break_before`、`set_widow_orphan`。原因與 #245 相同；加了一個測試，直接改本文而沒有標記的 handler 會讓它失敗。
 - **`set_widow_orphan` 寫的是 `<w:widowControl>`**（#357）。原本設定的是「段落中不分頁」（`keepLines`），`enable: false` 還會把既有的 `keepLines` 拿掉；現在不再碰 `keepLines`。
 - **上面這些工具的改動開始寫進存檔後，另外四處會寫錯的地方**（#357）：`insert_symbol` 的 `position: "start"` 在開啟的檔案上把符號放到段尾；`insert_horizontal_line` 蓋掉段落原有的上、左、右等邊框，現在只設下邊框；`delete_row_from_table` 刪掉最後一列、`delete_column_from_table` 刪掉某一列的最後一格，會留下不合規格的空表格，現在回 `isError` 並指向 `delete_table`。
@@ -68,6 +87,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   （#275）。過去重新讀檔就回到檔案本身的設定。
 - 補上 #280 的 MCP 端回歸測試：在修訂上方插入段落後，`accept_revision`／`reject_revision` 仍作用在同一筆修訂。
   修正本身在 4.10.0（函式庫端）。
+- **`insert_image_watermark` 的拒絕訊息改寫成做得到的步驟**（#337，**行為改變**：只有訊息文字）。以 `create_document` 新建、還沒從磁碟讀回的文件，訊息原本叫人存檔後用 `open_document` 重新開啟，但同一個 `doc_id` 還開著時 `open_document` 會拒絕；現在寫 `save_document` 之後對同一個 `doc_id` 呼叫 `reload_from_disk`，或 `close_document` 之後再 `open_document`。規格同時補上這一條，並訂正 `replace_content_control_content`（不檢查 SDT 的類型）與文件測試規格的措辭。
+- **`search_text`／`search_text_batch` 開啟 `match_options.math_script_insensitive` 時，查詢 `H0` 找得到文件裡的 `H₀`**（#355，**行為改變**）。原本查詢文字本身沒有上下標字元時，不會再做正規化比對，只有 `H₀` 找 `H0` 這個方向有效；定位文字與 `search_text_with_formatting` 本來就兩個方向都能對到。
+- **`export_script` 讀到損毀的 oplog sidecar 時，錯誤會寫出檔案與行號**（#346）：過去只回通用文字。行號是檔案裡的實際行號（含空行）；`from_oplog` 與 `paragraphs_only` 都適用。
+- **只接受固定值的字串參數，值或型別不合時回 `isError` 並寫出參數名稱**（#253，**行為改變**）。過去會安靜套用別的值並回報成功的有：`set_paragraph_format`／`create_style`／`update_style` 的 `alignment`、`set_table_style` 的 `border_style`、`set_paragraph_shading` 的 `pattern`、`insert_if_field` 的 `operator`（未知的運算子寫成 `=`）、`list_all_formatted_text` 的 `format_type`（回報找不到文字）、`create_numbering_definition` 的 `num_format`（寫成 `decimal`）、`insert_page_number` 的 `format`，以及 `restrict_editing_region` 的 `editor`／`editor_group`（型別不對時開放給所有人）。
+- **說明裡寫了、實際卻不能用的值改為可用**（#253）：`set_table_style` 的 `border_style: "none"`（過去畫成單線）、`set_paragraph_border` 的 `border_type`（過去只讀沒有寫在 schema 裡的 `type`，兩個名稱現在都接受）、`insert_content_control` 的 `type: "plainText"` 與 `lock_type: "unlocked"`、`set_table_conditional_style` 的 `bandedRows`／`bandedCols`。
+- **過去被忽略的參數改為回 `isError` 並寫出參數名稱**（#261，**行為改變**）。逐一檢查 `scripts/fuzz-extreme-params.py` 走不到的參數時發現，下列呼叫沒有照要求做，卻回報成功：
+  - `insert_hyperlink`、`insert_internal_link` 的 `paragraph_index` 指到不存在的段落：連結沒有寫入。
+  - `add_row_to_table` 的 `position: "after_row"`、`add_column_to_table` 的 `position: "after_col"` 沒有給 `row_index`／`col_index`，或超出範圍：加到最後。
+  - `update_cell` 只給 `nested_row`／`nested_col`、沒有 `nested_table_index`：改到外層儲存格。
+  - `set_table_style` 的 `cell_row`、`cell_col`、`shading_color` 沒有給齊，同時又設定邊框：略過底色。
+  - `insert_dropdown` 的 `selected_index` 不在選項之內；`insert_sequence_field` 的 `reset_level` 不在 1 到 9 之間。
+  - `set_paragraph_border` 的 `size`、`set_table_style` 的 `border_size`、`set_page_number_format` 與 `set_line_numbers_for_section` 的 `start`：寫入超出該屬性型別的數值。
+- **`merge_cells` 的起點與終點相同，或直向合併的 `col` 是負數時，不再讓伺服器當掉**（#261，**行為改變**）。原本整個程序停止，所有開啟中的文件都會消失；現在回 `isError` 並寫出參數名稱。直向合併的範圍裡有某一列沒有 `col` 這一欄時也拒絕，原本會略過那一列並回報成功。
+- **`insert_if_field` 用 `<`、`<=`、`<>`、`!=` 之後文件可以存檔**（#253）。原本欄位指令沒有跳脫就寫進 `<w:instrText>`，`word/document.xml` 因此壞掉，這份文件之後每次存檔都失敗。六個欄位工具都改了，文字裡的 `&` 也一樣處理。
 
 ### Changed
 
@@ -89,6 +122,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   其中一種。搜尋回報的位置與文字改為文件原文的，以前是轉換後字串的座標；和查詢字面不同的命中仍標註
   `matched_form: math_script_normalized`。沒有開啟時結果不變。
   - 比對的成本隨 ooxml-swift 下降（PsychQuant/ooxml-swift#207）；`Issue153` 的基準測試與說明改為新的量測。
+- **`tools/list` 對只接受固定值的字串參數一律列出 `enum`**（#253，60 個參數），並補上 `set_paragraph_shading` 的 `pattern` 與 `insert_content_control` 的 `lock_type`。測試會逐一呼叫每個列出的值，也會檢查程式裡拿來和固定值比對的參數都有列出。
+- **`source_path` 的說明**（#321）：伺服器說明與 README 寫明 `source_path` 與 `doc_id` 只給一個，兩個都給時各工具的取捨不同；`splice_omath_from_source`、`splice_paragraph_omath_from_source` 的參數說明不再寫「Direct mode」；`list_custom_xml_parts` 的參數說明寫明尚未實作。沒有工具的行為改變。
 - **`insert_paragraph` 以 `after_text`／`before_text` 定位且未給 `style` 時，照 Word 按 Enter 的
   規則沿用 anchor 格式**（#275）。`after_text`（在段尾按 Enter）：anchor 樣式有 `w:next`（例如
   標題 1 → 內文）時改用該樣式，不帶 anchor 的直接格式；否則沿用段落屬性（編號、大綱層級延續）。
@@ -98,6 +133,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   內文中間時缺首行縮排等。給了 `style` 時只套用該樣式；`inherit_format: false` 取回舊行為；
   `index`／`into_table_cell`／`after_image_id`／附加到最後的定位方式不受影響；anchor 文字在表格或
   內容控制項裡時，新段落落在它旁邊，也不沿用格式。此預設也適用於未開修訂的呼叫。縮排參數另見 #278。
+- **兩份 README 的工具表與 `docs/two_mode.md` 的 Direct Mode 說明和 33 個工具一致**（#319）。沒有工具的行為改變。
+  - 支援 Direct Mode 的工具，在兩份 README 的工具表裡都寫上 `Direct Mode`（英文版補 17 列，中文版補 21 列）；測試從 schema 推導工具清單，比對每一列有沒有標、有沒有標錯。
+  - `docs/two_mode.md` 不再說每個工具只屬於一種模式，工具表改成和 `README.md` 相同的分組清單，也有測試比對。`compare_documents` 移到 Memory Mode：它要 `doc_id_a` 與 `doc_id_b`，不接受檔案路徑。
+- **文件測試規格補齊**（#339）。沒有工具的行為改變。
+  - 規格寫進「用 Markdown parser 再讀一次 README」這一條（測試已經在做，規格原本沒有寫），並把放錯 Scenario 的 Example 移到正確的地方，補上漏寫的 Tab、檔案結尾與全形數字。
+  - Direct Mode 計數行打錯字時，少了粗體記號或大小寫寫錯也會指向那一行，不再指向別處用到同樣字眼的粗體說明。
+- **停止追蹤 `mcpb/server/CheWordMCP` 與 `mcpb/che-word-mcp.mcpb`**（#309）。兩個都是建置產物，`.gitignore` 早就列了，但它們在規則加進來之前已被追蹤，一直停在 v3.18.0。發版腳本重新編譯 binary，不讀這兩個檔案；有測試擋住再把建置產物加進版控。既有的 clone 下次 `git pull` 會刪掉這兩個檔案，需要時照 `CLAUDE.md` 的步驟重新編譯。
+- **`match_options` 與 `estimate_paragraph_for_page` 的說明補齊**（#355）。
+  - 兩份 README 說明 `match_options.math_script_insensitive`：哪些工具支援、兩個方向都能對到的是哪些，以及 `replace_text`／`replace_text_batch` 只轉換要尋找的文字。
+  - `estimate_paragraph_for_page` 的參數說明寫出範圍：`page` 1 到 100000、`chars_per_page` 1 到 200000、`context_paragraphs` 0 到 1024，並寫出英文單欄等版面怎麼量 `chars_per_page`。
 
 ## [5.0.0] - 2026-12-26
 

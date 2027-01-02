@@ -145,10 +145,13 @@ final class Issue308DirectModeListTests: XCTestCase {
             // `**33.5 tools …**` is reported as written (#308 round 2). The line directly above
             // the table comes first if it names Direct Mode: a remark elsewhere may use the words of
             // the count line when the count line itself is misspelt (#339).
-            let aboveTable = lines.indices.filter { lines[$0].hasPrefix("**") && lines[$0].contains("Direct Mode") }.first { index in
-                let next = lines[(index + 1)...].first { !$0.trimmingCharacters(in: spaceAndTab).isEmpty }
-                return next.flatMap { Self.cells(of: $0) } == ["Category", "Tools"]
-            }
+            // Whether that line kept its `**` does not matter: losing them is a way to misspell it.
+            let header = lines.firstIndex { Self.cells(of: $0) == ["Category", "Tools"] } ?? lines.startIndex
+            let aboveTable = lines[..<header].lastIndex { !$0.trimmingCharacters(in: spaceAndTab).isEmpty }
+                .flatMap { index -> Int? in
+                    let line = lines[index]
+                    return !line.hasPrefix("#") && line.lowercased().contains("direct mode") ? index : nil
+                }
             if let near = aboveTable ?? phraseLines.first(where: { lines[$0].hasPrefix("**") }) {
                 return (nil, [], ["the count line is `\(lines[near])`, not `**N tools support Direct Mode:**`"])
             }
@@ -470,9 +473,11 @@ final class Issue308DirectModeListTests: XCTestCase {
 
     /// The message names the misspelt line above the table, not a remark that uses the words of
     /// the count line (#339).
+    // spec-example: che-word-mcp-tool-count-docs / Misspelt count line next to a bold remark
     func testReadmeCheckNamesTheLineAboveTheTableWhenTheCountLineIsMisspelt() {
         let remark = "**Some tools support Direct Mode and take a path.**"
-        for line in ["**1 tool supports Direct Mode:**", "**l tools support Direct Mode:**"] {
+        for line in ["**1 tool supports Direct Mode:**", "**l tools support Direct Mode:**",
+                     "1 tools support Direct Mode:", "**1 tools support direct mode:**"] {
             let readme = ([remark, "", line] + Self.directModeHead.dropFirst() + ["| Read content | `get_text` |"])
                 .joined(separator: "\n")
             XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems,
@@ -535,6 +540,61 @@ final class Issue308DirectModeListTests: XCTestCase {
                       "| Read content | `get_text` |", "| Read content | `get_paragraphs` |"].joined(separator: "\n")
         let problems = Self.checkDirectModeTable(in: readme).problems
         XCTAssertEqual(problems, ["the category `Read content` is named more than once in the Direct Mode table"])
+    }
+
+    // MARK: - Requirement: Direct Mode marks and the two-mode guide match the Direct Mode tools
+
+    /// The tools named in the first cell of a table row of `readme`, split by whether the rest
+    /// of that row contains the words `Direct Mode` (#319).
+    static func directModeMarks(in readme: String) -> (marked: [String], unmarked: [String]) {
+        var marked: [String] = []
+        var unmarked: [String] = []
+        for line in Self.lines(of: readme) {
+            guard let row = Self.cells(of: line), let first = row.first else { continue }
+            let names = Self.backticked(in: first)
+            guard names.count == 1, let name = names.first, first == "`\(name)`" else { continue }
+            if row.dropFirst().contains(where: { $0.contains("Direct Mode") }) {
+                marked.append(name)
+            } else {
+                unmarked.append(name)
+            }
+        }
+        return (marked, unmarked)
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Marks of both READMEs
+    func testReadmeRowsMarkEveryDirectModeTool() async throws {
+        let expected = await directModeTools()
+        for file in ["README.md", "README_zh-TW.md"] {
+            let readme = try String(contentsOf: Self.repoRoot.appendingPathComponent(file), encoding: .utf8)
+            assertListMatches(Self.directModeMarks(in: readme).marked, expected: expected,
+                              where: "the rows of \(file) marked `Direct Mode`")
+        }
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Row with and without the mark
+    func testDirectModeMarksAreReadFromTheRowOfTheTool() {
+        let readme = ["Direct Mode", "", "| Tool | Description |", "|---|---|", "| `get_text` | Read text (Direct Mode) |",
+                      "| `insert_table` | Insert a table |", "", "| Category | Tools |", "|---|---|",
+                      "| Direct Mode | `list_images` |"].joined(separator: "\n")
+        let marks = Self.directModeMarks(in: readme)
+        XCTAssertEqual(marks.marked, ["get_text"])
+        XCTAssertEqual(marks.unmarked, ["insert_table"])
+    }
+
+    // spec-example: che-word-mcp-tool-count-docs / Two-mode guide lists every Direct Mode tool
+    func testTwoModeGuideListsEveryDirectModeTool() async throws {
+        let expected = await directModeTools()
+        let guide = try String(contentsOf: Self.repoRoot.appendingPathComponent("docs/two_mode.md"), encoding: .utf8)
+        let lines = Self.lines(of: guide)
+        let headings = lines.indices.filter { lines[$0] == "### 支援 Direct Mode 的工具" }
+        XCTAssertEqual(headings.count, 1, "docs/two_mode.md must have exactly one section `### 支援 Direct Mode 的工具`")
+        let heading = try XCTUnwrap(headings.first)
+        let table = lines[(heading + 1)...].prefix { !$0.hasPrefix("#") }.compactMap { Self.cells(of: $0) }
+        XCTAssertEqual(table.first, ["分類", "工具"], "the header row of the Direct Mode table of docs/two_mode.md")
+        XCTAssertTrue(table.allSatisfy { $0.count == 2 }, "every row of that table has two cells: \(table)")
+        let listed = table.dropFirst(2).flatMap { Self.backticked(in: $0.last ?? "") }
+        assertListMatches(listed, expected: expected, where: "the Direct Mode table of docs/two_mode.md")
     }
 
     // MARK: - Requirement: Server instructions state the track-changes default of open_document

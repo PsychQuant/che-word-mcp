@@ -18,9 +18,9 @@ import XCTest
 /// (including the save after each probe), every "(must reject)" probe
 /// rejected, the largest legal table under the memory ceiling (measured at
 /// its PEAK, not just when the sequence finishes — #239), and at least
-/// `FUZZ_MIN_COVERAGE` (default 0.80 as of #239 — see that variable's own
-/// comment in `scripts/fuzz-extreme-params.py` for why it moved down from
-/// 0.97) of the schema's integer/number parameters actually reached (see the
+/// `FUZZ_MIN_COVERAGE` (default 0.90 as of #261 — see that variable's own
+/// comment in `scripts/fuzz-extreme-params.py` for where the number comes
+/// from) of the schema's integer/number parameters actually reached (see the
 /// script's docstring).
 ///
 /// When to run this: before any release that touches integer/number

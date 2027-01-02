@@ -595,6 +595,68 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
         }
     }
 
+    /// #280, the delete direction: removing a paragraph above shifts every
+    /// stored index the other way.
+    func testAcceptAndRejectFindTheRevisionAfterADeleteAbove() async throws {
+        let body = """
+            <w:p><w:r><w:t>Alpha paragraph.</w:t></w:r></w:p>\
+            <w:p><w:r><w:t xml:space="preserve">Beta </w:t></w:r><w:ins w:id="1" w:author="Reviewer A" w:date="2026-10-01T00:00:00Z"><w:r><w:t>added</w:t></w:r></w:ins></w:p>\
+            <w:p><w:r><w:t>Gamma paragraph.</w:t></w:r></w:p>
+            """
+        for (tool, addedStays) in [("accept_revision", true), ("reject_revision", false)] {
+            let path = try makeFixture(body: body)
+            let server = await session(path, trackChanges: false)
+            let deleted = await call(server, "delete_paragraph", ["index": .int(0)])
+            XCTAssertNotEqual(deleted.isError, true, text(deleted))
+            let r = await call(server, tool, ["revision_id": .int(1)])
+            XCTAssertNotEqual(r.isError, true, text(r))
+            _ = await call(server, "save_document", [:])
+            let xml = try unzipDocumentXML(at: path)
+            XCTAssertFalse(xml.contains("<w:ins"), "\(tool): got: \(xml)")
+            XCTAssertEqual(xml.contains("added"), addedStays, "\(tool): got: \(xml)")
+            XCTAssertNotNil(paragraph(containing: "Gamma paragraph.", in: xml), "\(tool): got: \(xml)")
+        }
+    }
+
+    /// #280: revisions the tools create themselves recorded no paragraph and
+    /// always resolved to the first one.
+    func testRejectFindsARevisionATrackedToolMade() async throws {
+        let path = try makeFixture()
+        let server = await session(path, trackChanges: true)
+        let inserted = await call(server, "insert_text_as_revision", [
+            "paragraph_index": .int(1), "position": .int(4), "text": .string("XYZ")])
+        XCTAssertNotEqual(inserted.isError, true, text(inserted))
+        let id = try XCTUnwrap(
+            text(inserted).split(whereSeparator: { !$0.isNumber }).first.flatMap { Int($0) }, text(inserted))
+        _ = await call(server, "insert_paragraph", ["index": .int(0), "text": .string("Zero.")])
+        let rejected = await call(server, "reject_revision", ["revision_id": .int(id)])
+        XCTAssertNotEqual(rejected.isError, true, text(rejected))
+        _ = await call(server, "save_document", [:])
+        let xml = try unzipDocumentXML(at: path)
+        XCTAssertFalse(xml.contains("XYZ"), "got: \(xml)")
+        XCTAssertNotNil(paragraph(containing: "Alpha paragraph.", in: xml), "got: \(xml)")
+    }
+
+    /// #274: one body edit rewrote every paragraph without its theme colour
+    /// and theme font. The fixture is the one in the issue.
+    func testThemeAttributesSurviveABodyEdit() async throws {
+        let rPr = "<w:rPr><w:rFonts w:eastAsiaTheme=\"minorEastAsia\"/><w:color w:val=\"000000\" w:themeColor=\"text1\"/><w:lang w:eastAsia=\"ja-JP\"/></w:rPr>"
+        func para(_ content: String, _ extra: String = "") -> String {
+            "<w:p><w:pPr><w:ind w:firstLine=\"720\"/>\(rPr)</w:pPr><w:r>\(rPr)<w:t>\(content)</w:t></w:r>\(extra)</w:p>"
+        }
+        let ins = "<w:ins w:id=\"1\" w:author=\"Reviewer\" w:date=\"2026-10-01T00:00:00Z\"><w:r>\(rPr)<w:t>inserted</w:t></w:r></w:ins>"
+        let path = try makeFixture(body: para("Alpha paragraph.", ins) + para("Beta paragraph.") + para("Gamma paragraph."))
+        let server = await session(path, trackChanges: true)
+        let r = await call(server, "insert_paragraph", [
+            "after_text": .string("Alpha paragraph."), "text": .string("New paragraph."), "inherit_format": .bool(false)])
+        XCTAssertNotEqual(r.isError, true, text(r))
+        _ = await call(server, "save_document", [:])
+        let xml = try unzipDocumentXML(at: path)
+        XCTAssertNotNil(paragraph(containing: "New paragraph.", in: xml), "got: \(xml)")
+        XCTAssertEqual(xml.components(separatedBy: "w:themeColor=\"text1\"").count - 1, 7, "got: \(xml)")
+        XCTAssertEqual(xml.components(separatedBy: "w:eastAsiaTheme=\"minorEastAsia\"").count - 1, 7, "got: \(xml)")
+    }
+
     // spec-example: che-word-mcp-session-state-api / Opt-in after reload_from_disk
     func testSessionOptInSurvivesReloadFromDisk() async throws {
         let path = try makeFixture()
