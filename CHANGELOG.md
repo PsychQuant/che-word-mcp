@@ -42,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
       插入或刪除的表格列（`w:trPr` 裡的 `<w:ins/>`、`<w:del/>`）。
 - **`open_document(track_changes: true)` 開啟本身已在修訂模式的文件時，作者不再是 "Unknown"**（#275）：
   檔案不帶作者（Word 依使用者記錄），過去因為文件已啟用就略過設定作者；現在補上預設作者。
+- **`disable_track_changes` 對以 `track_changes: true` 開啟或新建的文件有效**（#275）：過去它回報「Track changes
+  disabled」，但同一次呼叫存回文件時又被自動開啟，存檔仍是修訂模式。
 - **`revert_to_disk`／`reload_from_disk`／`recover_from_autosave` 之後，session 開啟的修訂與作者仍然有效**
   （#275）。過去重新讀檔就回到檔案本身的設定。
 - 補上 #280 的 MCP 端回歸測試：在修訂上方插入段落後，`accept_revision`／`reject_revision` 仍作用在同一筆修訂。

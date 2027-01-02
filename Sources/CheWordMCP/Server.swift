@@ -12834,6 +12834,9 @@ actor WordMCPServer {
 
         doc.disableTrackChanges()
         trackChangesOptedIn[docId] = false
+        // #275: a session opened with `track_changes: true` enforces tracking on
+        // every store, so without this the next line turned it straight back on.
+        documentTrackChangesEnforced[docId] = false
         try await storeDocument(doc, for: docId)
 
         return "Track changes disabled"

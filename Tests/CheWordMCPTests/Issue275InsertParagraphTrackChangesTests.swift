@@ -621,6 +621,26 @@ final class Issue275InsertParagraphTrackChangesTests: XCTestCase {
         }
     }
 
+    /// The session opened with `track_changes: true` enforced tracking on every
+    /// store, so `disable_track_changes` was undone by its own store.
+    func testDisableTrackChangesStaysOffInASessionOpenedWithTracking() async throws {
+        let server = await WordMCPServer()
+        _ = await server.invokeToolForTesting(name: "open_document", arguments: [
+            "path": .string(try makeFixture()), "doc_id": .string("d"), "track_changes": .bool(true),
+        ])
+        _ = await server.invokeToolForTesting(name: "disable_track_changes", arguments: ["doc_id": .string("d")])
+        let off = await server.isTrackChangesEnabledForTesting("d")
+        XCTAssertEqual(off, false)
+        _ = await server.invokeToolForTesting(name: "insert_paragraph", arguments: [
+            "doc_id": .string("d"), "text": .string("Plain.")])
+        let afterAnEdit = await server.isTrackChangesEnabledForTesting("d")
+        XCTAssertEqual(afterAnEdit, false, "an edit must not turn tracking back on")
+        _ = await server.invokeToolForTesting(name: "enable_track_changes", arguments: [
+            "doc_id": .string("d"), "author": .string("Editor B")])
+        let on = await server.isTrackChangesEnabledForTesting("d")
+        XCTAssertEqual(on, true)
+    }
+
     /// `create_document(track_changes: true)` opts in as `open_document` does;
     /// `after_image_id` is the anchor kind no other test tracks.
     // spec-example: che-word-mcp-tracked-changes-tools / Paragraph after an image in a new document
