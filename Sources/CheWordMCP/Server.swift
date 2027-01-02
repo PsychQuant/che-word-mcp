@@ -10168,6 +10168,17 @@ actor WordMCPServer {
 
     // MARK: - Formatting
 
+    /// #285: names one font on all four axes. ooxml-swift writes `rFonts` and
+    /// ignores `fontName` when both are set, and a run or style read from a
+    /// file nearly always has `rFonts`, so `fontName` alone changes nothing
+    /// there. The new value has no theme fonts: a theme font on an axis
+    /// overrides the named one.
+    static func setFont(_ fontName: String, on properties: inout RunProperties) {
+        properties.fontName = fontName
+        properties.rFonts = RFontsProperties(
+            ascii: fontName, hAnsi: fontName, eastAsia: fontName, cs: fontName)
+    }
+
     private func formatText(args: [String: Value]) async throws -> String {
         guard let docId = args["doc_id"]?.stringValue else {
             throw WordError.missingParameter("doc_id")
@@ -10187,7 +10198,7 @@ actor WordMCPServer {
         if let fontSize = try optionalInt(args, "font_size") {
             format.fontSize = try Self.validatedScaledMeasurement(fontSize, key: "font_size", range: Self.fontSizePointsRange, multiplier: 2)
         }
-        if let fontName = args["font_name"]?.stringValue { format.fontName = fontName }
+        if let fontName = args["font_name"]?.stringValue { Self.setFont(fontName, on: &format) }
         if let color = args["color"]?.stringValue { format.color = color }
 
         // v3.12.0+ (#45): per-call opt-in for revision-tracked formatting.
@@ -10242,7 +10253,7 @@ actor WordMCPServer {
                 replacement.fontSize = try Self.validatedScaledMeasurement(fontSize, key: "font_size", range: Self.fontSizePointsRange, multiplier: 2)
             }
             if let fontName = args["font_name"]?.stringValue {
-                replacement.fontName = fontName
+                Self.setFont(fontName, on: &replacement)
             }
             if let color = args["color"]?.stringValue { replacement.color = color }
             let revId = try doc.applyRunPropertiesAsRevision(
@@ -11285,7 +11296,11 @@ actor WordMCPServer {
         if args["font_name"] != nil || args["font_size"] != nil ||
            args["bold"] != nil || args["italic"] != nil || args["color"] != nil {
             runProps = RunProperties()
-            if let fontName = args["font_name"]?.stringValue { runProps?.fontName = fontName }
+            if let fontName = args["font_name"]?.stringValue {
+                var withFont = runProps ?? RunProperties()
+                Self.setFont(fontName, on: &withFont)
+                runProps = withFont
+            }
             // #234: validate before ×2 (points→half-points); Int*Int overflow traps the process.
             if let fontSize = try optionalInt(args, "font_size") {
                 runProps?.fontSize = try Self.validatedScaledMeasurement(fontSize, key: "font_size", range: Self.fontSizePointsRange, multiplier: 2)

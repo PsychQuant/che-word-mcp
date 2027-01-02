@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`format_text` 與 `update_style` 的 `font_name` 對已有 `<w:rFonts>` 的文字與樣式有效**（#285）。原本回報成功卻沒有變，因為存檔時既有的 `rFonts` 優先於新的字型；Word 產生的文件裡幾乎每個 run 都有它，只寫 `w:hint` 也算。現在四個軸（ascii、hAnsi、eastAsia、cs）都設成指定的字型，蓋住它的佈景主題字型一併移除；`as_revision: true` 也一樣，原本的字型記在 `w:rPrChange`。
 - **`add_person` 與 `update_web_settings` 第一次建立的 part 會登記進套件**（#359）。原本只把 `word/people.xml`、`word/webSettings.xml` 放進套件，`[Content_Types].xml` 沒有 Override，`word/_rels/document.xml.rels` 沒有 relationship，Word 看不到它們。兩個檔的其他位元組不變；舊版存出的檔案在下一次編輯同一個 part 時補上登記。
   - `add_person`／`update_person` 的名字含 `&`、`<`、`"` 時先跳脫再寫入，之後也找得到同一個人；原本會寫出壞掉的 XML。
   - `update_web_settings` 依 schema 的順序放元素。
