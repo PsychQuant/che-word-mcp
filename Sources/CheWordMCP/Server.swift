@@ -14084,7 +14084,7 @@ actor WordMCPServer {
             doc.comments.markAsDone(commentId, done: true)
         }
         doc.markPartDirty("word/comments.xml")
-        markCommentsExtendedDirtyIfNeeded(&doc)
+        markCommentsExtendedDirty(&doc)
 
         try await storeDocument(doc, for: docId)
         let resolvedSuffix = shouldResolve ? " and resolved comment \(commentId)" : ""
@@ -14124,7 +14124,7 @@ actor WordMCPServer {
 
         // 使用 CommentsCollection.markAsDone 方法
         doc.comments.markAsDone(commentId, done: resolved)
-        markCommentsExtendedDirtyIfNeeded(&doc)
+        markCommentsExtendedDirty(&doc)
         try await storeDocument(doc, for: docId)
 
         return "Comment \(commentId) \(resolved ? "resolved" : "reopened")"
@@ -14132,9 +14132,11 @@ actor WordMCPServer {
 
     /// #134: `CommentsCollection` is a value the tools edit directly, so the
     /// document does not see that the done and reply state changed. Declaring
-    /// the part in the package is the writer's job (ooxml-swift#203).
-    private func markCommentsExtendedDirtyIfNeeded(_ doc: inout WordDocument) {
-        guard doc.comments.hasExtendedComments else { return }
+    /// the part in the package is the writer's job (ooxml-swift#203), and so
+    /// is leaving it out when no comment needs it. Always marked: reopening
+    /// the only resolved comment leaves nothing extended, and the part in the
+    /// file would keep it resolved.
+    private func markCommentsExtendedDirty(_ doc: inout WordDocument) {
         doc.markPartDirty("word/commentsExtended.xml")
     }
 
@@ -14240,7 +14242,7 @@ actor WordMCPServer {
         }
 
         if resolvedCount > 0 {
-            markCommentsExtendedDirtyIfNeeded(&doc)
+            markCommentsExtendedDirty(&doc)
             try await storeDocument(doc, for: docId)
         }
 

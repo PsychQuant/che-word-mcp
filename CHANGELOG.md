@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **把最後一個已解決的註解改回未解決，存檔後不再變回已解決**：`resolve_comment(resolved: false)` 之後沒有任何回覆或
+  已解決的註解時，以前不標記 `word/commentsExtended.xml`，舊檔原樣留下。現在每次都標記，由 ooxml-swift 3.23.0 決定要不要重寫。
 - **別人的修訂與格式在編輯後留得住，拒絕也真的還原**（ooxml-swift 3.23.0）。修正在函式庫，這裡加上從開檔到存檔的測試：
   - Word 寫的格式變更紀錄（`w:rPrChange`、`w:pPrChange`），在編輯同一段之後仍在（#279、#284）。
   - 拒絕格式變更時恢復原來的格式（#288）；拒絕從檔案讀入的刪除時，文字恢復成 `<w:t>`（#291）。

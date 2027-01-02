@@ -260,6 +260,28 @@ final class OOXMLSwift323BehaviourTests: XCTestCase {
         }
     }
 
+    // MARK: - Reopening the last resolved comment
+
+    func testReopeningTheLastResolvedCommentReachesTheFile() async throws {
+        _ = try await run(Self.tail, [
+            ("insert_comment", ["paragraph_index": .int(0), "text": .string("note"), "author": .string("R")]),
+            ("insert_comment", ["paragraph_index": .int(0), "text": .string("more"), "author": .string("R")]),
+        ])
+        let plain = try XCTUnwrap(lastOutput)
+        let comments = try packagePart("word/comments.xml", of: plain)
+        let first = try XCTUnwrap(comments.range(of: #"(?<=w:id=")\d+"#, options: .regularExpression)).lowerBound
+        let commentId = try XCTUnwrap(Int(comments[first...].prefix { $0.isNumber }))
+
+        _ = try await run(at: plain, [("resolve_comment", ["comment_id": .int(commentId)])])
+        let resolved = try XCTUnwrap(lastOutput)
+        XCTAssertTrue(try packagePart("word/commentsExtended.xml", of: resolved).contains(#"w15:done="1""#))
+        let (_, replies) = try await run(at: resolved, [
+            ("resolve_comment", ["comment_id": .int(commentId), "resolved": .bool(false)])])
+        XCTAssertEqual(replies, ["Comment \(commentId) reopened"])
+        let reopened = try packagePart("word/commentsExtended.xml", of: XCTUnwrap(lastOutput))
+        XCTAssertFalse(reopened.contains(#"w15:done="1""#), reopened)
+    }
+
     // MARK: - export_script / execute_script: what the library added
 
     private func script(_ name: String, _ arguments: [String: Value]) async throws -> (json: [String: Any], reply: String, isError: Bool) {
