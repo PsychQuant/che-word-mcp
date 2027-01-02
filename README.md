@@ -197,7 +197,7 @@ get_document_info: { "source_path": "/path/to/file.docx" }
 
 ### Session Mode (`doc_id`) — Full read/write lifecycle
 
-Call `open_document` first, then use `doc_id` for all subsequent operations. Required for editing.
+Call `open_document` first, then use `doc_id` for all subsequent operations. Required for editing, except with the file-to-file form tools below.
 
 ```
 open_document: { "path": "/path/to/file.docx", "doc_id": "mydoc" }
@@ -210,7 +210,7 @@ close_document: { "doc_id": "mydoc" }
 
 ### File-to-file form tools (`source_path` → `output_path`)
 
-`classify_form` and `apply_form` (#300) tidy a filled-in form with ooxml-swift's DocxForm, the library behind `macdoc word form classify|apply`. They take paths only, never `doc_id`: DocxForm edits the named elements of `word/document.xml` as strings and copies every other part byte for byte, so the document never goes through the typed model a session holds. They read the file on disk, so save a session's edits before calling them.
+`classify_form` and `apply_form` (#300) tidy a filled-in form with ooxml-swift's DocxForm, the library behind `macdoc word form classify|apply`. They take paths only, never `doc_id`: DocxForm edits `word/document.xml` as a string, touching only the named paragraphs and their cells (and, with `checkbox_font`, every checkbox character in the body), and copies every other part byte for byte, so the document never goes through the typed model a session holds. They read the file on disk, so save a session's edits before calling them.
 
 ```
 classify_form: { "source_path": "/path/to/form.docx", "include_grid": true }

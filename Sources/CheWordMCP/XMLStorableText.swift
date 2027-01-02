@@ -24,6 +24,8 @@ enum XMLStorableText {
             // insert_paragraph reads these only for a tracked insertion, and
             // checks the author itself (#275).
             if tool == "insert_paragraph", name == "author" || name == "date" { continue }
+            // apply_form's other strings are paraIds to look up.
+            if tool == "apply_form", name != "insertions", name != "checkbox_font" { continue }
             if let found = refusal(tool: tool, name: name, leaf: name, value: value) { return found }
         }
         return nil

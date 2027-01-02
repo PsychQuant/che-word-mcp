@@ -86,6 +86,7 @@ import sys
 import time
 import select
 import base64
+import zipfile
 import zlib
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -401,6 +402,15 @@ for t in tools:
 # above can't see (they're inside `array`/`object`-typed properties), plus
 # a few tools whose required-parameter shapes `base_args` can't guess well
 # enough to reach the target parameter on its own.
+# #302: apply_form finds its table by a paragraph's w14:paraId, which the
+# fixture's table cells do not have.
+FORM = os.path.join(WORK, "form.docx")
+with zipfile.ZipFile(FORM, "w") as package:
+    package.writestr("word/document.xml", (
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+        ' xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"><w:body><w:tbl><w:tblPr/>'
+        '<w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:p w14:paraId="0000A001"><w:r><w:t>x</w:t>'
+        '</w:r></w:p></w:tc></w:tr></w:tbl><w:p/><w:sectPr/></w:body></w:document>'))
 extra = [
     ("create_numbering_definition", {"levels": [{"ilvl": X, "num_format": "decimal", "lvl_text": "%1."}]}, "levels[].ilvl=Int.max"),
     ("create_numbering_definition", {"levels": [{"ilvl": 4611686018427387904, "num_format": "decimal", "lvl_text": "%1."}]}, "levels[].ilvl=2^62"),
@@ -442,6 +452,11 @@ extra = [
     ("insert_nested_table", {"parent_table_index": 0, "row_index": 0, "col_index": 0, "rows": 1, "cols": 64}, "nested cols=64 (must reject)"),
     ("insert_table", {"rows": 2000, "cols": 63}, "table over cell budget (must reject)"),
     ("bulk_resolve_comments", {"comment_ids": [X, N]}, "comment_ids extremes"),
+    *[("apply_form", {"source_path": FORM, "output_path": os.path.join(WORK, "form-out.docx"), "overwrite": True,
+                      "field_size": 12, "table_defaults": [{"anchor": "0000A001", axis: [grid_range]}]},
+       f"table_defaults[].{axis}={grid_range}")
+      for axis in ("columns", "rows")
+      for grid_range in ({"from": X}, {"from": N}, {"from": 1e300}, {"from": 1, "to": X}, {"from": 1, "to": N}, {"from": 1, "to": 1e300})],
     ("insert_image_from_path", {"path": PNG, "width": X}, "img width=Int.max only"),
     ("insert_image_from_path", {"path": PNG, "height": X}, "img height=Int.max only"),
     ("insert_image_from_path", {"path": PNG, "width": 100, "height": X}, "img wide-aspect height=Int.max only"),

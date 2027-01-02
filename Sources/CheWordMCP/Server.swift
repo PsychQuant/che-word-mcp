@@ -1153,7 +1153,7 @@ actor WordMCPServer {
     ```
 
     ### Session Mode (doc_id)
-    Call `open_document` first, then use `doc_id` for subsequent operations. Required for any edits.
+    Call `open_document` first, then use `doc_id` for subsequent operations. Required for edits, except with the file-to-file tools below.
 
     ```
     open_document: { "path": "/path/to/file.docx", "doc_id": "mydoc" }
@@ -7525,7 +7525,7 @@ actor WordMCPServer {
             // (the library behind `macdoc word form classify|apply`).
             Tool(
                 name: "classify_form",
-                description: "列出 .docx 表單裡帶 w14:paraId 的段落（paraId、類型、全文），供 apply_form 點名要整理的段落；同 macdoc word form classify。只讀磁碟上的檔案（source_path），不用 doc_id：session 裡還沒存檔的編輯看不到，要先 save_document。沒有 w14:paraId 的段落（非 Word 產生的檔案常見）不列出也不計數；paraId 不是 8 位十六進位的段落略過，數量記在 skipped_invalid_para_ids。類型只有四種，依下列順序判定、先符合者為準：list-checkbox（段落自己的清單編號是方框）、checkbox-line（文字含方框字元 □■☐☑☒）、table-field（在表格儲存格內）、body（其餘）；所以儲存格裡含方框的段落是 checkbox-line。回傳 JSON：paragraphs（para_id、kind、text）、skipped_invalid_para_ids、numbering_readable（false 表示 word/numbering.xml 無法解析，list-checkbox 沒有判定；沒有這個 part 時為 true）。include_grid 為 true 時，表格內段落另附 position（例 t1:r2c3，合併儲存格寫範圍）與 cell（table、rows、columns，rows 與 columns 是 [起, 迄]，從 1 起算；格線無法判讀的表格是 {table, unreadable: true}，position 為 t1:?），並回傳 unreadable_tables（無法判讀的表號）。apply_form 的 table_defaults 以 {from, to} 物件指定欄列。",
+                description: "列出 .docx 表單裡帶 w14:paraId 的段落（paraId、類型、全文），供 apply_form 點名要整理的段落；同 macdoc word form classify。只讀磁碟上的檔案（source_path），不用 doc_id：session 裡還沒存檔的編輯看不到，要先 save_document。沒有 w14:paraId 的段落（非 Word 產生的檔案常見）不列出也不計數；paraId 不是 8 位十六進位的段落略過，數量記在 skipped_invalid_para_ids。類型只有四種，依下列順序判定、先符合者為準：list-checkbox（段落自己的清單編號是方框字元 □■☐☑☒ 之一）、checkbox-line（文字含這些方框字元）、table-field（在表格儲存格內）、body（其餘）；所以儲存格裡含方框的段落是 checkbox-line。回傳 JSON：paragraphs（para_id、kind、text）、skipped_invalid_para_ids、numbering_readable（false 表示 word/numbering.xml 無法解析，list-checkbox 沒有判定；沒有這個 part 時為 true）。include_grid 為 true 時，表格內段落另附 position（例 t1:r2c3，合併儲存格寫範圍）與 cell（table、rows、columns，rows 與 columns 是 [起, 迄]，從 1 起算；格線無法判讀的表格是 {table, unreadable: true}，position 為 t1:?），並回傳 unreadable_tables（無法判讀的表號；整張表都沒有帶 w14:paraId 的段落時列不出來）。apply_form 的 table_defaults 以 {from, to} 物件指定欄列。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -7544,7 +7544,7 @@ actor WordMCPServer {
 
             Tool(
                 name: "apply_form",
-                description: "整理已填寫的 .docx 表單，同 macdoc word form apply：以 classify_form 列出的 paraId 點名段落，結果寫到 output_path。只讀寫磁碟上的檔案，不用 doc_id（session 裡還沒存檔的編輯看不到）。只以字串修改 word/document.xml，其他 part 逐位元組照抄。操作至少一項：fields（表格儲存格裡的填寫欄：統一字級、靠左，所在儲存格垂直置中，去掉段落樣式、縮排與同一格的空段落；文字不變；段落不在儲存格內時拒絕）、table_defaults（以表格為單位點名填寫欄，整格落在所選欄列內的儲存格照 fields 處理）、checkbox_font（本文所有方框字元改用此字型，不限 paraId）、tick_list（拿掉段落自己的清單編號、前面加 ■）、insertions（在錨點後插入段落，沿用錨點格式）、removals（刪除段落）、removed_tables（刪除段落所在的整張表格）、truncate_from（從這一段刪到本文結尾）。各參數的範圍與限制見參數說明。field_size 只能搭配 fields 或 table_defaults。任何一項不成立（paraId 找不到、範圍錯誤、會拆開欄位或讓註解失去引用等）就整份拒絕，不寫出檔案。原檔不動；但 output_path 與 source_path 是同一個檔案且帶 overwrite 時，原檔會被取代。成功回傳 JSON：written；field_size（實際使用的字級，字串如 \"12 pt\"，只在有 fields 或 table_defaults 時出現）；field_size_derived（字級是否由欄位推得）；table_defaults（每個錨點的 fill_cells、partial_cells、skipped_cells）；skipped_cleanups（同格空段落沒有刪的欄位：para_id 與造成略過的元素名）；skipped_checkbox_runs；added_final_paragraph（本文會以表格結尾時補上的空段落）。拒絕訊息照錄函式庫原文，可能寫 macdoc CLI 的旗標名稱，對照：--force→overwrite、--field→fields、--field-size→field_size、--table-defaults→table_defaults、--checkbox-font→checkbox_font、--tick-list→tick_list、--insert-after→insertions、--remove→removals、--remove-table→removed_tables、--truncate-from→truncate_from、classify --grid→classify_form 的 include_grid。",
+                description: "整理已填寫的 .docx 表單，同 macdoc word form apply：以 classify_form 列出的 paraId 點名段落，結果寫到 output_path。只讀寫磁碟上的檔案，不用 doc_id（session 裡還沒存檔的編輯看不到）。只以字串修改 word/document.xml，其他 part 逐位元組照抄。操作至少一項：fields（表格儲存格裡的填寫欄：統一字級、靠左，所在儲存格垂直置中，去掉段落樣式、縮排與同一格的空段落；文字不變；段落不在儲存格內時拒絕）、table_defaults（以表格為單位點名填寫欄，整格落在所選欄列內的儲存格照 fields 處理）、checkbox_font（本文所有方框字元改用此字型，不限 paraId）、tick_list（拿掉段落自己的清單編號、前面加 ■）、insertions（在錨點後插入段落，沿用錨點格式）、removals（刪除段落）、removed_tables（刪除段落所在的整張表格）、truncate_from（從這一段刪到本文結尾）。各參數的範圍與限制見參數說明。field_size 只能搭配 fields 或 table_defaults。任何一項不成立（paraId 找不到、範圍錯誤、會拆開欄位或讓註解失去引用等）就整份拒絕，不寫出檔案。原檔不動；但 output_path 與 source_path 是同一個檔案且帶 overwrite 時，原檔會被取代。不檢查 Word 是否正開著這個檔案：輸出到 Word 開著的檔案之前，請先在 Word 關閉它。成功回傳 JSON：written；field_size（實際使用的字級，字串如 \"12 pt\"，只在有 fields 或 table_defaults 時出現）；field_size_derived（字級是否由欄位推得）；table_defaults（每個錨點的 fill_cells、partial_cells、skipped_cells）；skipped_cleanups（同格空段落沒有刪的欄位：para_id 與造成略過的元素名）；skipped_invalid_para_ids（其中 paraId 不是 8 位十六進位、沒有列出的筆數）；skipped_checkbox_runs；added_final_paragraph（本文會以表格結尾時補上的空段落）。拒絕訊息照錄函式庫原文，可能寫 macdoc CLI 的旗標名稱，對照：--force→overwrite、--field→fields、--field-size→field_size、--table-defaults→table_defaults、--checkbox-font→checkbox_font、--tick-list→tick_list、--insert-after→insertions、--remove→removals、--remove-table→removed_tables、--truncate-from→truncate_from、classify --grid→classify_form 的 include_grid。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -7595,7 +7595,7 @@ actor WordMCPServer {
                         ]),
                         "checkbox_font": .object([
                             "type": .string("string"),
-                            "description": .string("本文（word/document.xml）所有方框字元（□■☐☑☒）改用的字型，不限 paraId，字級不變；頁首、頁尾、註腳不處理；同一個 run 還有其他內容或在原生核取方塊控制項裡的不動，數量記在 skipped_checkbox_runs")
+                            "description": .string("本文（word/document.xml）所有方框字元（□■☐☑☒）改用的字型，不限 paraId，字級不變；頁首、頁尾、註腳不處理；同一個 run 還有其他內容、在原生核取方塊控制項裡，或需要拆開但帶有格式修訂（w:rPrChange）的不動，數量記在 skipped_checkbox_runs")
                         ]),
                         "tick_list": .object([
                             "type": .string("array"),
@@ -7623,7 +7623,7 @@ actor WordMCPServer {
                         "removals": .object([
                             "type": .string("array"),
                             "items": .object(["type": .string("string")]),
-                            "description": .string("要刪除的段落 paraId。帶分節符、是儲存格或文字方塊唯一的段落、會拆開欄位或讓註解失去引用，或刪完後兩張表格會緊鄰時拒絕")
+                            "description": .string("要刪除的段落 paraId。帶分節符、是儲存格或文字方塊唯一的段落、會拆開欄位或讓註解失去引用、刪完後兩張表格會緊鄰等情況拒絕，訊息會說明原因")
                         ]),
                         "removed_tables": .object([
                             "type": .string("array"),
@@ -7632,7 +7632,7 @@ actor WordMCPServer {
                         ]),
                         "truncate_from": .object([
                             "type": .string("string"),
-                            "description": .string("從本文的這一段（paraId）刪到結尾；會拆開欄位、讓註解失去引用，或之前的內容全被 removals 刪掉時拒絕；保留內容會以表格結尾時補一個空段落")
+                            "description": .string("從本文的這一段（paraId）刪到結尾；會拆開欄位、讓註解失去引用、之前的內容全被 removals 刪掉等情況拒絕，訊息會說明原因；保留內容會以表格結尾時補一個空段落")
                         ])
                     ]),
                     "required": .array([.string("source_path"), .string("output_path")])

@@ -25103,7 +25103,7 @@ code:
 
 Every tool that writes to a document or a file SHALL return an error when a string argument, or a string inside an array or object argument, contains a character outside XML 1.0's `Char` production: a control character below U+0020 other than tab, line feed and carriage return, U+FFFE or U+FFFF. The error SHALL name the argument (with its place, such as `replacements[1].replace`) and the code point, and the document SHALL be unchanged.
 
-The check SHALL NOT apply to tools that only read or export, to text that is only searched for (`find`), to document ids, to base64 data, or to a path, except the path of an image that is inserted, whose file name is written to the document. `insert_paragraph`'s `author` and `date` are checked only when the insertion is tracked.
+The check SHALL NOT apply to tools that only read or export, to text that is only looked for (`find`, and the paragraph ids given to `apply_form`), to document ids, to base64 data, or to a path, except the path of an image that is inserted, whose file name is written to the document. `insert_paragraph`'s `author` and `date` are checked only when the insertion is tracked.
 
 #### Scenario: Control character in a paragraph's text
 
