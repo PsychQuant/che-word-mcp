@@ -31,24 +31,43 @@ enum XMLStorableText {
         return nil
     }
 
+    /// Walks the value with a list of its own, not by recursion: this runs
+    /// before the handlers and their depth limits (#116), so a deeply nested
+    /// argument must not use up the call stack here.
     private static func refusal(tool: String, name: String, leaf: String, value: Value) -> ToolRefusal? {
-        switch value {
-        case .string(let string):
-            // An inserted image takes its name from the file; elsewhere a path
-            // only opens or saves a file.
-            let isPath = leaf == "path" || leaf.hasSuffix("_path")
-            if neverWritten.contains(leaf) || (isPath && !tool.hasPrefix("insert_")) { return nil }
-            return refusal(tool: tool, name: name, text: string)
-        case .array(let items):
-            for (index, item) in items.enumerated() {
-                if let found = refusal(tool: tool, name: "\(name)[\(index)]", leaf: leaf, value: item) { return found }
+        // Each step of a path once, with the step above it: the name is only
+        // put together for a refusal.
+        var steps: [(parent: Int, text: String)] = [(-1, name)]
+        var pending: [(step: Int, leaf: String, value: Value)] = [(0, leaf, value)]
+        while let next = pending.popLast() {
+            switch next.value {
+            case .string(let string):
+                // An inserted image takes its name from the file; elsewhere a path
+                // only opens or saves a file.
+                let isPath = next.leaf == "path" || next.leaf.hasSuffix("_path")
+                if neverWritten.contains(next.leaf) || (isPath && !tool.hasPrefix("insert_")) { continue }
+                guard firstIllegalScalar(in: string) != nil else { continue }
+                var path: [String] = []
+                var step = next.step
+                while step >= 0 {
+                    path.append(steps[step].text)
+                    step = steps[step].parent
+                }
+                return refusal(tool: tool, name: path.reversed().joined(), text: string)
+            case .array(let items):
+                // Last one first, so that they are taken in order.
+                for (index, item) in items.enumerated().reversed() {
+                    steps.append((next.step, "[\(index)]"))
+                    pending.append((steps.count - 1, next.leaf, item))
+                }
+            case .object(let object):
+                for (key, item) in object.sorted(by: { $0.key > $1.key }) {
+                    steps.append((next.step, ".\(key)"))
+                    pending.append((steps.count - 1, key, item))
+                }
+            default:
+                break
             }
-        case .object(let object):
-            for (key, item) in object.sorted(by: { $0.key < $1.key }) {
-                if let found = refusal(tool: tool, name: "\(name).\(key)", leaf: key, value: item) { return found }
-            }
-        default:
-            break
         }
         return nil
     }

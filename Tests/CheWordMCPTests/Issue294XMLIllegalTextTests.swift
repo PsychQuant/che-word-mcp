@@ -76,4 +76,32 @@ final class Issue294XMLIllegalTextTests: XCTestCase {
         let searched = await call(server, "search_text", ["query": .string("a\u{01}b")])
         XCTAssertNotEqual(searched.isError, true, text(searched))
     }
+
+    /// The check runs before the handlers and their depth limits (#116), so a
+    /// deeply nested argument must not use up the call stack. The small stack
+    /// is the one a task has on macOS.
+    func testADeeplyNestedArgumentIsCheckedWithoutRecursion() {
+        func nested(_ text: String) -> Value {
+            var value: Value = .object(["type": .string("run"), "text": .string(text)])
+            for _ in 0..<2_000 { value = .object(["radicand": .array([value])]) }
+            return value
+        }
+        let clean = nested("x"), illegal = nested("a\u{1}")
+        nonisolated(unsafe) var refusals: [ToolRefusal?] = []
+        let done = DispatchSemaphore(value: 0)
+        let thread = Thread {
+            refusals = [clean, illegal].map {
+                XMLStorableText.refusal(tool: "insert_equation", args: ["components": $0])
+            }
+            done.signal()
+        }
+        thread.stackSize = 512 * 1024
+        thread.start()
+        done.wait()
+        XCTAssertEqual(refusals.count, 2)
+        XCTAssertNil(refusals.first ?? nil)
+        let message = refusals.last??.message ?? ""
+        XCTAssertTrue(message.hasPrefix("insert_equation: components.radicand[0].radicand[0]."), String(message.prefix(80)))
+        XCTAssertTrue(message.contains("[0].text contains U+0001"), String(message.suffix(120)))
+    }
 }
