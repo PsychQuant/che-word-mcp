@@ -101,22 +101,79 @@ private func isComplexScriptScalar(_ v: UInt32) -> Bool {
     }
 }
 
-/// Resolves the font name declared for `slot` on `run`, walking the same
+/// What one rPr says about one `<w:rFonts>` axis.
+private enum FontDeclaration {
+    case named(String)
+    /// An `ST_Theme` value, e.g. `minorEastAsia`.
+    case theme(String)
+}
+
+/// The document theme's major and minor fonts (#286).
+struct ThemeFontTable {
+    private var typefaces: [String: String] = [:]
+
+    init(doc: WordDocument) {
+        self.init(themeXML: (try? doc.effectiveThemeData()) ?? Data())
+    }
+
+    init(themeXML: Data) {
+        guard let root = try? XmlTreeReader.parse(themeXML).root,
+              let elements = Self.child("themeElements", of: root),
+              let scheme = Self.child("fontScheme", of: elements) else { return }
+        for group in ["major", "minor"] {
+            guard let fonts = Self.child(group + "Font", of: scheme) else { continue }
+            for slot in ["latin", "ea", "cs"] {
+                typefaces[group + slot] = Self.child(slot, of: fonts)?
+                    .attributeValue(prefix: nil, localName: "typeface")
+            }
+        }
+    }
+
+    /// The typeface an `ST_Theme` value stands for, or `nil` when the theme
+    /// names none. An empty `<a:ea typeface=""/>` is usual: Word then picks
+    /// the font by the document's theme language, which is not followed here.
+    func typeface(for themeValue: String) -> String? {
+        let slots = ["Ascii": "latin", "HAnsi": "latin", "EastAsia": "ea", "Bidi": "cs"]
+        guard let slot = slots[String(themeValue.dropFirst(5))] else { return nil }
+        guard let typeface = typefaces[String(themeValue.prefix(5)) + slot], !typeface.isEmpty else { return nil }
+        return typeface
+    }
+
+    private static func child(_ name: String, of node: XmlNode) -> XmlNode? {
+        node.children.first { $0.kind == .element && $0.localName == name }
+    }
+}
+
+/// Resolves the font name that applies to `slot` on `run`, walking the same
 /// cascade Word itself resolves formatting through: direct run formatting,
 /// then the run's character style (`rStyle`) chain, then the enclosing
 /// paragraph's style chain, then the document's default paragraph style
-/// (conventionally "Normal", identified here by `Style.isDefault`).
+/// (conventionally "Normal", identified here by `Style.isDefault`), then
+/// `<w:docDefaults>`.
 ///
-/// Theme font references (`w:asciiTheme` / `w:hAnsiTheme` / …) are out of
-/// scope: `OOXMLSwift.RFontsProperties` has no field for them at all, so a
-/// run naming a font only via a theme reference resolves to `nil` here —
-/// which this file treats as "nothing declared" (§ `glyphCoverageAdvisories`
-/// skips it), never as a false claim about a font that was never measured.
+/// The nearest level that says anything about the axis decides. Where it has a
+/// theme font (`w:asciiTheme` / `w:hAnsiTheme` / …), that one applies and the
+/// named font beside it is ignored (ECMA-376 §17.3.2.26, #286).
 ///
-/// Returns `nil` when no font is declared anywhere in the cascade.
+/// Returns `nil` when no font is declared anywhere in the cascade, or when the
+/// theme does not name the font. `glyphCoverageAdvisories` skips both: never a
+/// claim about a font that was not measured.
 func resolveDeclaredFont(
-    run: Run, paragraphStyleId: String?, doc: WordDocument, slot: FontSlot
+    run: Run, paragraphStyleId: String?, doc: WordDocument, slot: FontSlot,
+    themeFonts: ThemeFontTable? = nil
 ) -> String? {
+    guard let declaration = fontDeclaration(run: run, paragraphStyleId: paragraphStyleId, doc: doc, slot: slot) else {
+        return nil
+    }
+    switch declaration {
+    case .named(let name): return name
+    case .theme(let value): return (themeFonts ?? ThemeFontTable(doc: doc)).typeface(for: value)
+    }
+}
+
+private func fontDeclaration(
+    run: Run, paragraphStyleId: String?, doc: WordDocument, slot: FontSlot
+) -> FontDeclaration? {
     if let v = declaredFont(in: run.properties, slot: slot) { return v }
 
     if let rStyleId = run.properties.rStyle {
@@ -137,24 +194,44 @@ func resolveDeclaredFont(
         }
     }
 
-    return nil
+    return documentDefaultFont(doc: doc, slot: slot)
 }
 
-private func declaredFont(in props: RunProperties?, slot: FontSlot) -> String? {
+private func declaredFont(in props: RunProperties?, slot: FontSlot) -> FontDeclaration? {
     guard let props else { return nil }
-    if let rFonts = props.rFonts {
-        let axisValue: String?
-        switch slot {
-        case .ascii: axisValue = rFonts.ascii
-        case .hAnsi: axisValue = rFonts.hAnsi
-        case .eastAsia: axisValue = rFonts.eastAsia
-        case .cs: axisValue = rFonts.cs
-        }
-        if let axisValue { return axisValue }
+    guard let rFonts = props.rFonts else {
+        // Legacy single-axis field mirrors to all four axes when written
+        // (`RunProperties.toXML()`), so it answers for any slot equally.
+        // With `rFonts` present it is not written at all.
+        return props.fontName.map { .named($0) }
     }
-    // Legacy single-axis field mirrors to all four axes when written
-    // (`RunProperties.toXML()`), so it answers for any slot equally.
-    return props.fontName
+    let theme: String?
+    let named: String?
+    switch slot {
+    case .ascii: (theme, named) = (rFonts.asciiTheme, rFonts.ascii)
+    case .hAnsi: (theme, named) = (rFonts.hAnsiTheme, rFonts.hAnsi)
+    case .eastAsia: (theme, named) = (rFonts.eastAsiaTheme, rFonts.eastAsia)
+    case .cs: (theme, named) = (rFonts.csTheme, rFonts.cs)
+    }
+    if let theme { return .theme(theme) }
+    return named.map { .named($0) }
+}
+
+/// `<w:docDefaults>` has no typed field; it is read from the tree of the
+/// source's `word/styles.xml`. A document built in this session has none.
+private func documentDefaultFont(doc: WordDocument, slot: FontSlot) -> FontDeclaration? {
+    var node = doc.xmlTrees["word/styles.xml"]?.root
+    for name in ["docDefaults", "rPrDefault", "rPr", "rFonts"] {
+        node = node?.children.first { $0.kind == .element && $0.localName == name }
+    }
+    guard let fonts = node else { return nil }
+    func attribute(_ name: String) -> String? {
+        fonts.attributes.first { $0.localName == name }?.value
+    }
+    // The schema spells the complex-script one `cstheme`.
+    let themeName = slot == .cs ? "cstheme" : slot.rawValue + "Theme"
+    if let theme = attribute(themeName) { return .theme(theme) }
+    return attribute(slot.rawValue).map { .named($0) }
 }
 
 private func defaultParagraphStyleId(doc: WordDocument) -> String? {
@@ -185,6 +262,7 @@ func glyphCoverageAdvisories(doc: WordDocument, replacement: String, scope: Repl
     let scalars = Array(Set(replacement.unicodeScalars))
     guard !scalars.isEmpty else { return [] }
 
+    let themeFonts = ThemeFontTable(doc: doc)
     var seenKeys = Set<String>()
     var advisories: [String] = []
 
@@ -197,7 +275,7 @@ func glyphCoverageAdvisories(doc: WordDocument, replacement: String, scope: Repl
         for scalar in scalars {
             let slot = effectiveFontSlot(for: scalar)
             guard let declared = resolveDeclaredFont(
-                run: run, paragraphStyleId: paragraphStyleId, doc: doc, slot: slot
+                run: run, paragraphStyleId: paragraphStyleId, doc: doc, slot: slot, themeFonts: themeFonts
             ), !declared.isEmpty else { continue }
 
             let key = "\(scalar.value)|\(slot.rawValue)|\(declared)"

@@ -14199,7 +14199,7 @@ code:
 ---
 ### Requirement: replace_content_control_content replaces rich-text SDT content
 
-The MCP tool `replace_content_control_content` SHALL replace the full XML content of a rich-text or group SDT identified by id. The tool accepts `doc_id`, `id`, and `content_xml` arguments.
+The MCP tool `replace_content_control_content` SHALL replace the full XML content of the SDT identified by id. The tool accepts `doc_id`, `id`, and `content_xml` arguments. It does not check the type of the SDT: it is meant for rich-text and group SDTs, and choosing one whose type can hold the supplied content is the caller's responsibility.
 
 The tool SHALL reject `content_xml` in exactly these four cases, and this list is closed: with leading and trailing whitespace removed it begins with `<?xml`; it contains the text `<w:sdt`; it contains the text `<w:body`; it contains the text `<w:sectPr`. The tool applies no other check to `content_xml`: it does not check that the fragment is well-formed, or that it contains only runs, paragraphs or tables. Supplying such a fragment is the caller's responsibility. The checks are a deny list, not an allow list: the description of the tool in `allTools` SHALL call them `禁止清單`, and SHALL NOT contain `白名單`, `whitelist` or `allowlist` in any letter case.
 
@@ -14238,6 +14238,17 @@ When `content_xml` is rejected, the tool SHALL return an error `disallowed_eleme
 - **GIVEN** the description of the tool `replace_content_control_content` registered by `allTools`
 - **WHEN** it is read
 - **THEN** it contains `禁止清單` and contains none of `白名單`, `whitelist` and `allowlist` in any letter case
+
+
+<!-- @trace
+source: idd-312-doc-accuracy
+updated: 2027-01-02
+code:
+  - Sources/CheWordMCP/Server.swift
+tests:
+  - Tests/CheWordMCPTests/ContentControlToolsTests.swift
+  - Tests/CheWordMCPTests/Issue312DocAccuracyTests.swift
+-->
 
 ---
 ### Requirement: delete_content_control removes SDT with optional content preservation

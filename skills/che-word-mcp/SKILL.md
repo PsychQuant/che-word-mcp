@@ -90,7 +90,7 @@ export_markdown(documentId: "...")
 ### Formatting
 
 - `format_text` - Bold, italic, color, font
-- `set_paragraph_format` - Alignment, spacing
+- `set_paragraph_format` - Alignment, spacing, indentation (twips)
 - `apply_style` - Apply Word styles
 - `set_character_spacing` - Letter spacing
 - `set_text_effect` - Text effects
@@ -110,7 +110,7 @@ export_markdown(documentId: "...")
 - `insert_floating_image` - With text wrap
 - `update_image` - Modify properties
 - `delete_image` - Remove image
-- `list_images` - List all images
+- `list_images` - List images (body, headers, footers, charts), each marked `referenced: yes` / `NO (orphan)` / `unknown`, and whether its file is missing
 - `set_image_style` - Border, effects
 
 ### Headers & Footers

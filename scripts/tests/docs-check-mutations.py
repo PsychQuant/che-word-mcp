@@ -57,6 +57,8 @@ MUTATIONS = [
     ("version-nested-quotes", COUNTS, 'while body.hasPrefix(">")', 'if body.hasPrefix(">")'),
     # Items 8, 15, 16 and 17.
     ("near-line-above-table", DIRECT, "aboveTable ?? phraseLines", "phraseLines"),
+    ("near-line-letter-case", DIRECT, 'line.lowercased().contains("direct mode")', 'line.contains("Direct Mode")'),
+    ("direct-mode-mark", DIRECT, 'if row.dropFirst().contains(where: { $0.contains("Direct Mode") }) {', "if !row.isEmpty {"),
     ("label-under-table", COUNTS, "continue  // refused: not read as a label either", ""),
     ("stale-total-as-written", COUNTS,
      "statedTotalsAsWritten(in: text).filter { $0.number != count }.map(\\.text)",

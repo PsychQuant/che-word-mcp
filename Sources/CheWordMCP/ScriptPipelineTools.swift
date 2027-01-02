@@ -126,6 +126,21 @@ struct OplogSidecarMissing: LocalizedError {
     }
 }
 
+/// An oplog sidecar exists but cannot be parsed (#346). The library's error
+/// is not a `LocalizedError` and counts only non-empty lines, so it reached
+/// callers as a generic text with neither the file nor a usable line number.
+struct OplogSidecarMalformed: LocalizedError {
+    let sidecarPath: String
+    /// 1-based line number as a text editor shows it. nil when no single
+    /// line can be blamed.
+    let line: Int?
+
+    var errorDescription: String? {
+        let place = line.map { "第 \($0) 行" } ?? "內容"
+        return "oplog sidecar 損毀：\(sidecarPath) \(place)不是有效的操作紀錄，未寫出任何檔案。請修復或移開這個 sidecar。"
+    }
+}
+
 /// `from_oplog: true` and `paragraphs_only: true` were both given (#169).
 /// The two paths disagree about what a sidecar means: paragraphs-only
 /// REFUSES when one exists (`ParagraphsOnlySidecarConflict` — it cannot
@@ -220,6 +235,27 @@ func oplogSidecarCandidatePaths(for docxURL: URL) -> [String] {
     ]
 }
 
+/// `SidecarStore.loadLog`, with a parse failure reported as the sidecar's path
+/// and line (#346). Failing to read the file at all (permissions) stays the
+/// system error, which already names the file.
+func loadOplogSidecar(for docxURL: URL) throws -> OperationLog? {
+    do {
+        return try SidecarStore.loadLog(alongside: docxURL)
+    } catch {
+        // Same pick as `loadLog`: the canonical name wins when it exists.
+        let candidates = oplogSidecarCandidatePaths(for: docxURL)
+        guard let path = candidates.first(where: { FileManager.default.fileExists(atPath: $0) }),
+              let data = FileManager.default.contents(atPath: path) else { throw error }
+        // Entries decode independently, so the first line that fails alone is
+        // the line `loadLog` stopped at.
+        let lines = data.split(separator: 0x0A, omittingEmptySubsequences: false)
+        let badIndex = lines.firstIndex { line in
+            (try? OperationLog.decodeJSONL(Data(line))) == nil
+        }
+        throw OplogSidecarMalformed(sidecarPath: path, line: badIndex.map { $0 + 1 })
+    }
+}
+
 // MARK: - Handlers (pure functions; MCP plumbing stays in Server.swift)
 
 /// docx → full-fidelity `.mdocx.swift` rebuild script. Strict mode: slot
@@ -293,7 +329,7 @@ func scriptPipelineExportParagraphsOnly(
     try refuseOutputOverSource(
         outputPath: outputPath, outputParameter: "output_path", sourcePath: sourcePath)
     // Same lookup the CLI uses to decide it will export the sidecar instead.
-    if try SidecarStore.loadLog(alongside: sourceURL) != nil {
+    if try loadOplogSidecar(for: sourceURL) != nil {
         throw ParagraphsOnlySidecarConflict(
             sidecarPath: SidecarStore.oplogURL(for: sourceURL).path)
     }
@@ -337,7 +373,7 @@ func scriptPipelineExportFromOplog(
             sourcePath: sidecarPath,
             sourceDescription: "source_path 的 oplog sidecar")
     }
-    guard let log = try SidecarStore.loadLog(alongside: sourceURL) else {
+    guard let log = try loadOplogSidecar(for: sourceURL) else {
         throw OplogSidecarMissing(sidecarPath: SidecarStore.oplogURL(for: sourceURL).path)
     }
     let source = try ScriptExporter.exportSwift(log: log, slots: slots)

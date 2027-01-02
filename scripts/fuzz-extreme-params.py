@@ -43,8 +43,8 @@ Exit code is 0 only when ALL of these hold (R9):
     read once after the last step finished — a single post-hoc reading can
     miss a peak that happened mid-save) — "legal but exhausts the host" is a
     failure too;
-  - at least FUZZ_MIN_COVERAGE (default 0.80 — see that variable's own
-    comment near the bottom of this file for why it moved down from 0.97)
+  - at least FUZZ_MIN_COVERAGE (default 0.90 — see that variable's own
+    comment near the bottom of this file for where the number comes from)
     of the schema's integer/number parameters were REACHED, where "reached"
     requires positive evidence the server actually looked at THIS
     parameter's value — the response names the parameter or echoes its
@@ -257,8 +257,8 @@ OV = {
  "set_table_layout": {"table_index": 0, "type": "fixed"},
  "set_text_direction": {"direction": "lrTb", "paragraph_index": 0},
  "set_text_effect": {"paragraph_index": 0, "effect": "shimmer"},
- "splice_omath_from_source": {"source_paragraph_index": 2, "target_paragraph_index": 0, "position": "atEnd", "source_path": "@DOC@"},
- "splice_paragraph_omath_from_source": {"source_paragraph_index": 2, "target_paragraph_index": 0, "source_path": "@DOC@"},
+ "splice_omath_from_source": {"source_paragraph_index": 4, "target_paragraph_index": 0, "position": "atEnd", "source_path": "@DOC@"},
+ "splice_paragraph_omath_from_source": {"source_paragraph_index": 4, "target_paragraph_index": 0, "source_path": "@DOC@"},
  "update_caption": {"index": 0, "new_caption_text": "n"},
  "insert_caption": {"after_text": "Anchor"},
  "set_columns": {"columns": 2},
@@ -271,12 +271,34 @@ OV = {
  # start_new_list probe was rejected with "not_found" before ever
  # reaching its OWN target parameter (paragraph_index)'s validation.
  "start_new_list": {"abstract_num_id": 0},
+ # #261: these parameters only act together with the others given here.
+ "add_row_to_table": {"table_index": 0, "position": "after_row"},
+ "add_column_to_table": {"table_index": 0, "position": "after_col"},
+ "set_table_style": {"table_index": 0, "border_style": "single"},
 }
+# #261: for one parameter, in place of the tool's OV entry.
+OV_PARAM = {
+ ("merge_cells", "end_row"): {"table_index": 0, "direction": "vertical", "row": 0, "col": 0},
+ ("set_table_style", "cell_row"): {"table_index": 0, "cell_col": 0, "shading_color": "FFFF00"},
+ ("set_table_style", "cell_col"): {"table_index": 0, "cell_row": 0, "shading_color": "FFFF00"},
+ ("format_text", "run_index"): {"paragraph_index": 0, "bold": True, "as_revision": True},
+ ("add_comment_reply", "parent_comment_id"): {"text": "r"},
+ # The fixture has one content control (id 1), so PRE's section gets id 2.
+ ("update_repeating_section_item", "item_index"): {"parent_id": 2, "text": "n"},
+}
+for nested in ("nested_table_index", "nested_row", "nested_col"):
+    OV_PARAM[("update_cell", nested)] = {
+        "table_index": 0, "row": 0, "col": 0, "text": "n",
+        "nested_table_index": 0, "nested_row": 0, "nested_col": 0}
 PRE = {
  "delete_text_as_revision": [("enable_track_changes", {"doc_id": "d"})],
  "insert_text_as_revision": [("enable_track_changes", {"doc_id": "d"})],
  "move_text_as_revision": [("enable_track_changes", {"doc_id": "d"})],
  "compare_documents": [("open_document", {"doc_id": "e", "path": "@DOC2@"})],
+ "format_text": [("enable_track_changes", {"doc_id": "d"})],
+ "unlink_section_header_from_previous": [("add_header", {"doc_id": "d", "text": "h", "type": "default"})],
+ "update_repeating_section_item": [("insert_repeating_section", {"doc_id": "d", "tag": "rs", "items": ["a", "b"]})],
+ "update_cell": [("insert_nested_table", {"doc_id": "d", "parent_table_index": 0, "row_index": 0, "col_index": 0, "rows": 1, "cols": 1})],
  "set_list_level": [("assign_numbering_to_paragraph", {"doc_id": "d", "paragraph_index": 0, "num_id": 1, "level": 0})],
 }
 
@@ -366,7 +388,7 @@ for t in tools:
     for k, p in props.items():
         ty = p.get("type")
         types = ty if isinstance(ty, list) else [ty]
-        ov = OV.get(t["name"], {})
+        ov = OV_PARAM.get((t["name"], k), OV.get(t["name"], {}))
         if "integer" in types:
             for v in INT_VALUES:
                 probes.append((t, dict(ov, **{k: v}), f"{k}={v}"))
@@ -706,11 +728,16 @@ def parameter_reached(key, val, out):
     )
 
 
-seen, reached, blockers = set(), set(), {}
+# #261: a tool that answers "not implemented" has nothing to reach; its
+# parameters are listed apart and count neither way.
+seen, reached, blockers, unimplemented = set(), set(), {}, set()
 for status, tool, label, out in results:
     if tool == "SEQ" or label.startswith("EXTRA") or "=" not in label:
         continue
     key, val = label.split("=", 1)
+    if f"{tool} is not implemented" in out and not parameter_reached(key, val, out.split("||")[0]):
+        unimplemented.add((tool, key))
+        continue
     seen.add((tool, key))
     if parameter_reached(key, val, out):
         reached.add((tool, key))
@@ -718,23 +745,20 @@ for status, tool, label, out in results:
         blockers.setdefault((tool, key), out[:100])
 unreached = sorted(seen - reached)
 ratio = (len(seen) - len(unreached)) / max(len(seen), 1)
-# #239: 0.97 was calibrated against the OLD (over-counting) criterion, which
-# is why it could ever be met — measured under the fixed `parameter_reached`
-# criterion above, this run's honest baseline is ~85% (217/255): most of the
-# gap is tools that legitimately reach their target and accept the extreme
-# value but reply with a message that doesn't happen to echo the parameter's
-# name or value (e.g. `set_columns` clamps to a max and reports the CLAMPED
-# count, not the fuzzed one) — not a precondition bug `OV`/`PRE` can fix, and
-# not something this script can resolve without either deeper per-tool
-# response-parsing knowledge or changing what each tool's success message
-# says. 0.80 leaves margin below the measured floor for run-to-run probe
-# ordering / thread-timing variance while still catching a REAL coverage
-# collapse (a probe silently stopping short of its target across many
-# parameters at once, the failure mode #239 was about in the first place).
-# Raise this back toward 0.97 as individual tools' response shapes or this
-# script's `OV`/`PRE` gain the ability to prove more of the honest gap.
-MIN_COVERAGE = float(os.environ.get("FUZZ_MIN_COVERAGE", "0.80"))
+# #239 made `parameter_reached` honest and lowered this from 0.97 to 0.80
+# (217/255 measured). #261 then went through every unreached parameter: some
+# needed another argument before they act (`OV`, `OV_PARAM`, `PRE`), some were
+# ignored by the tool and are now refused by name, and the ones of tools that
+# are not implemented no longer count. That measures 239/255 (93.7%).
+# The 16 left accept the value and say nothing about it: excerpt lengths and
+# result limits where any number is legal, a rotation angle, autosave_every,
+# and insertion indexes (and a column count) that are clamped into range.
+# 0.90 leaves room for a few new parameters of that kind while still failing
+# when probes stop reaching their targets.
+MIN_COVERAGE = float(os.environ.get("FUZZ_MIN_COVERAGE", "0.90"))
 print(f"coverage: {len(seen) - len(unreached)}/{len(seen)} parameters reached ({ratio:.1%}; minimum {MIN_COVERAGE:.0%})")
+for tool, key in sorted(unimplemented - seen):
+    print(f"  not implemented {tool}.{key}")
 for tool, key in unreached:
     print(f"  unreached {tool}.{key} | {blockers.get((tool, key), '')}")
 

@@ -147,8 +147,8 @@ Exit code is 0 only when there is no crash or hang (including the save
 that follows every probe), every "(must reject)" probe was rejected, the
 **peak** resident memory during the largest-legal-table probe (sampled
 throughout the sequence, not read once when it finishes — #239) stays
-under a ceiling, and at least `FUZZ_MIN_COVERAGE` (default **0.80**, down
-from 0.97 — see below) of the schema's integer/number parameters were
+under a ceiling, and at least `FUZZ_MIN_COVERAGE` (default **0.90**
+— see below) of the schema's integer/number parameters were
 judged **reached** — a probe stopped by an unrelated precondition proves
 nothing, so a fuzzer that stops reaching its targets fails instead of
 reporting zero crashes. "Reached" requires positive evidence (the response
@@ -156,11 +156,11 @@ names the parameter or echoes its value, or is an index/not-found error
 addressed at it); a bare successful response is no longer enough by itself
 ([#239](https://github.com/PsychQuant/che-word-mcp/issues/239) — the old
 criterion counted 241/245 on 4.4.0 while an independent audit found about
-227/245 actually reached). The honest criterion measures lower coverage
-than the old one ever did (~85% against the current, larger parameter
-set), which is why the default moved from 0.97 to 0.80: 0.97 was
-calibrated against the over-counting criterion and was never really met
-once measured honestly. A summary line, a coverage line (with the
+227/245 actually reached). The honest criterion measured about 85%; after
+[#261](https://github.com/PsychQuant/che-word-mcp/issues/261) went through
+the unreached parameters it is 93.7%, and the default is 0.90. Parameters
+of tools that answer "not implemented" are listed apart and not counted.
+A summary line, a coverage line (with the
 unreached parameters) and a per-probe TSV (`<workdir>/fuzz_results.tsv`)
 are always produced. It's also
 wired into `swift test` behind an opt-in gate (not run by default — about
@@ -206,7 +206,7 @@ save_document: { "doc_id": "mydoc", "path": "/path/to/output.docx" }
 close_document: { "doc_id": "mydoc" }
 ```
 
-> **Dual-mode tools** accept both `source_path` and `doc_id`. If you already have a document open, use `doc_id` to avoid re-reading from disk.
+> **Dual-mode tools** accept both `source_path` and `doc_id`. If you already have a document open, use `doc_id` to avoid re-reading from disk. Pass only one of them: with both, some tools read the file on disk and others the open document, including its unsaved changes.
 
 ### File-to-file form tools (`source_path` → `output_path`)
 
@@ -305,12 +305,12 @@ for the per-tool inventory before reusing an index across tools.
 
 | Tool | Description |
 |------|-------------|
-| `get_text` | Get plain text content |
-| `get_paragraphs` | Get all paragraphs with formatting |
+| `get_text` | Get plain text content (Direct Mode) |
+| `get_paragraphs` | Get all paragraphs with formatting (Direct Mode) |
 | `get_document_text` | Full plain text of a .docx (alias of `get_text`; Direct Mode) |
 | `get_paragraph_runs` | Runs of one paragraph with their formatting (colour, bold, italic, …) |
 | `get_text_with_formatting` | Document text with formatting written as Markdown marks (`**bold**`, `*italic*`, `{{color:red}}`) |
-| `estimate_paragraph_for_page` | **v3.18.0+** — estimate a Word UI page number to a `get_paragraphs` candidate range (heuristic JSON with confidence + warning). See [docs/estimate-paragraph-for-page.md](docs/estimate-paragraph-for-page.md) for the `chars_per_page` derivation formula, confidence-tier table, and known limitations. |
+| `estimate_paragraph_for_page` | **v3.18.0+** — estimate a Word UI page number to a `get_paragraphs` candidate range (heuristic JSON with confidence + warning). See [docs/estimate-paragraph-for-page.md](docs/estimate-paragraph-for-page.md) for the `chars_per_page` derivation formula, confidence-tier table, and known limitations. `page` takes 1 to 100000, `chars_per_page` 1 to 200000 and `context_paragraphs` 0 to 1024 (Direct Mode). |
 | `insert_paragraph` | Insert a new paragraph. A tracked insertion (optional `author`, `date`; the result names the revision id) when this session turned track changes on. With `after_text` / `before_text` and no `style` it takes the formatting Word's Enter would give it; `inherit_format: false` turns that off |
 | `insert_text` | Insert text at a position inside a paragraph |
 | `update_paragraph` | Update paragraph content |
@@ -323,17 +323,19 @@ for the per-tool inventory before reusing an index across tools.
 | Tool | Description |
 |------|-------------|
 | `search_text` | Find text and return every match position, nested tables included (Direct Mode) |
-| `search_text_batch` | **v2.2.0** — aggregated multi-query search, works in Direct + Session Mode |
+| `search_text_batch` | **v2.2.0** — aggregated multi-query search (Direct Mode) |
 | `search_text_with_formatting` | Find text and return each match with its formatting marks |
 | `search_by_formatting` | Find text that carries a given format (e.g. red, bold) |
 | `list_all_formatted_text` | List all text with one format (`format_type`: italic, bold, underline, color, highlight, strikethrough) |
+
+**Matching math symbols**: `match_options: { "math_script_insensitive": true }` ignores Unicode subscripts, superscripts and combining accents when a text is looked up, so `H₀` matches `H0` and `X̄` matches `X`. It is off by default, and any other key in `match_options` is refused. `insert_paragraph`, `insert_equation`, `insert_image_from_path` and `insert_caption` take it for their `after_text` / `before_text` anchors; `search_text`, `search_text_batch` and `search_text_with_formatting` take it for the query; in all of these it works in both directions. `replace_text` and `replace_text_batch` convert only the text to find, so `H₀` finds `H0` in the document, but `H0` does not find `H₀`.
 
 ### Formatting (4 tools)
 
 | Tool | Description |
 |------|-------------|
 | `format_text` | Apply text formatting (bold, italic, color, font) |
-| `set_paragraph_format` | Set paragraph formatting (alignment, spacing) |
+| `set_paragraph_format` | Set paragraph formatting (alignment, spacing, indentation) |
 | `apply_style` | Apply built-in or custom styles |
 | `set_language` | Set the proofing language of text (spell check) — not implemented: returns isError naming the missing OOXML (#310) |
 
@@ -354,7 +356,7 @@ Core (6):
 | Tool | Description |
 |------|-------------|
 | `insert_table` | Insert a table with optional data |
-| `get_tables` | Get all tables information |
+| `get_tables` | Get all tables information (Direct Mode) |
 | `update_cell` | Update cell content |
 | `delete_table` | Delete a table |
 | `merge_cells` | Merge cells horizontally or vertically |
@@ -396,7 +398,7 @@ Core (4):
 Inheritance + linkage (4, **v3.10.0**):
 | Tool | Description |
 |------|-------------|
-| `get_style_inheritance_chain` | Traverse `basedOn` chain upward to root with cycle detection |
+| `get_style_inheritance_chain` | Traverse `basedOn` chain upward to root with cycle detection (Direct Mode) |
 | `link_styles` | Bidirectional `<w:link>` between paragraph and character style pair |
 | `set_latent_styles` | Control Quick Style Gallery defaults via `<w:latentStyles>` block |
 | `add_style_name_alias` | Localized `<w:name>` alias per BCP 47 lang code |
@@ -414,7 +416,7 @@ Inline list creation (4):
 Definition CRUD (8, **v3.10.0**):
 | Tool | Description |
 |------|-------------|
-| `list_numbering_definitions` | Enumerate every abstractNum + num pair |
+| `list_numbering_definitions` | Enumerate every abstractNum + num pair (Direct Mode) |
 | `get_numbering_definition` | Fetch single num by id |
 | `create_numbering_definition` | New abstractNum + paired num (max 9 levels) |
 | `override_numbering_level` | `<w:lvlOverride>` for per-level start values |
@@ -444,7 +446,7 @@ Basic page setup (12):
 Section properties (7, **v3.10.0**):
 | Tool | Description |
 |------|-------------|
-| `get_all_sections` | Return SectionInfo array per section in document order |
+| `get_all_sections` | Return SectionInfo array per section in document order (Direct Mode) |
 | `set_section_break_type` | `nextPage` / `continuous` / `evenPage` / `oddPage` |
 | `set_section_vertical_alignment` | `<w:vAlign>` for cover pages |
 | `set_page_number_format` | `<w:pgNumType w:fmt>` for Roman numerals etc. |
@@ -484,7 +486,7 @@ Even/odd + section linkage (4, **v3.11.0**):
 | `enable_even_odd_headers` | Toggle document-level `<w:evenAndOddHeaders/>` flag |
 | `link_section_header_to_previous` | Word-compat clone semantics |
 | `unlink_section_header_from_previous` | Symmetric unlink |
-| `get_section_header_map` | Return per-section header / footer file assignments |
+| `get_section_header_map` | Return per-section header / footer file assignments (Direct Mode) |
 
 ### Theme Editing (4 tools, **v3.3.0+**, closes #28)
 
@@ -504,7 +506,7 @@ Even/odd + section linkage (4, **v3.11.0**):
 | `insert_floating_image` | Insert floating image with text wrap; `relative_to_h` / `relative_to_v` set the anchor's reference point ([#233](https://github.com/PsychQuant/che-word-mcp/issues/233)) |
 | `update_image` | Update image properties |
 | `delete_image` | Delete image |
-| `list_images` | List images — document body + header/footer, each flagged `referenced: yes/orphan/unknown` against the same package scan `save_document`'s consistency gate uses ([#199](https://github.com/PsychQuant/che-word-mcp/issues/199), [#219](https://github.com/PsychQuant/che-word-mcp/issues/219)) |
+| `list_images` | List images — document body + header/footer, each flagged `referenced: yes/orphan/unknown` against the same package scan `save_document`'s consistency gate uses ([#199](https://github.com/PsychQuant/che-word-mcp/issues/199), [#219](https://github.com/PsychQuant/che-word-mcp/issues/219)) (Direct Mode) |
 | `set_image_style` | Set image border and effects |
 | `export_image` | Export one image to a file; looks in document, header, footer and chart parts |
 | `export_all_images` | Export every image (document, headers, footers, charts) to a directory; same-name files get `_2`, `_3`, … suffixes |
@@ -538,18 +540,18 @@ Even/odd + section linkage (4, **v3.11.0**):
 | Tool | Description |
 |------|-------------|
 | `export_text` | Export as plain text |
-| `export_markdown` | Export as Markdown (uses embedded `word-to-md-swift`) |
-| `export_revision_summary_markdown` | **v1.19.0** — per-document revision timeline for manuscript review |
+| `export_markdown` | Export as Markdown (uses embedded `word-to-md-swift`) (Direct Mode) |
+| `export_revision_summary_markdown` | **v1.19.0** — per-document revision timeline for manuscript review (Direct Mode) |
 | `compare_documents_markdown` | **v1.19.0** — multi-document cumulative revision timeline |
 | `compare_documents` | Paragraph-level diff of two documents (text, format or structure mode), returning only the differences. Table-cell paragraphs are included and labelled by table/row/col; headers, footers, footnotes, endnotes and text boxes are not compared, and neither is text in a content control that encloses whole paragraphs or a nested table inside a table cell, or a whole table cell or row |
-| `export_comment_threads_markdown` | **v1.19.0** — comment threading with author alias normalization |
+| `export_comment_threads_markdown` | **v1.19.0** — comment threading with author alias normalization (Direct Mode) |
 
 ### Script Pipeline (3 tools)
 
 | Tool | Description |
 |------|-------------|
-| `export_script` | docx → full-fidelity `.mdocx.swift` rebuild script (same transcoder as `macdoc word reverse`); optional named slots |
-| `get_script_coverage` | Per-part DSL/raw coverage report of a docx (same numbers as `macdoc word reverse --coverage`) |
+| `export_script` | docx → full-fidelity `.mdocx.swift` rebuild script (same transcoder as `macdoc word reverse`); optional named slots (Direct Mode) |
+| `get_script_coverage` | Per-part DSL/raw coverage report of a docx (same numbers as `macdoc word reverse --coverage`) (Direct Mode) |
 | `execute_script` | `.mdocx.swift` script → docx; refuses to overwrite an existing `output_path` unless `overwrite: true`; optional byte-equal verification against a reference file |
 
 ### Hyperlinks & Bookmarks (12 tools, **v3.11.0+ typed variants** [#50](https://github.com/PsychQuant/che-word-mcp/issues/50))
@@ -582,7 +584,7 @@ Comment write + read (10):
 | `insert_comment` | Insert comment |
 | `update_comment` | Update comment text |
 | `delete_comment` | Delete comment |
-| `list_comments` | List all comments |
+| `list_comments` | List all comments (Direct Mode) |
 | `reply_to_comment` | Reply to existing comment |
 | `resolve_comment` | Mark comment as resolved |
 | `add_comment_reply` | Reply to a root comment, with template/vars, and optionally mark it resolved in the same call |
@@ -683,7 +685,7 @@ Read tools (4):
 | Tool | Description |
 |------|-------------|
 | `list_content_controls` | Enumerate every SDT, flat (default) or nested tree mode (Direct Mode supported) |
-| `get_content_control` | Fetch single SDT by `id`, `tag`, or `alias`. Returns full metadata + `<w:sdtContent>` XML. Surfaces `not_found` / `multiple_matches` errors. |
+| `get_content_control` | Fetch single SDT by `id`, `tag`, or `alias`. Returns full metadata + `<w:sdtContent>` XML. Surfaces `not_found` / `multiple_matches` errors (Direct Mode). |
 | `list_repeating_section_items` | Enumerate items inside a repeating-section SDT in document order |
 | `list_custom_xml_parts` | List CustomXml parts — not implemented yet: always returns an empty list |
 
