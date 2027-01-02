@@ -35,12 +35,4 @@ final class FieldInstructionEscapingTests: XCTestCase {
             "paragraph_index": .int(0), "expression": .string("=IF(1<2,3,4)")])])
         XCTAssertTrue(xml.contains("IF(1&lt;2,3,4)"), xml)
     }
-
-    /// A library that escapes by itself must not be escaped twice.
-    func testAnInstructionTheLibraryEscapesIsLeftToIt() {
-        struct Plain: FieldCode { let fieldInstruction = "IF a &lt; b"; var cachedResult: String? }
-        struct Code: FieldCode { let fieldInstruction = "IF a < b"; var cachedResult: String? }
-        XCTAssertEqual(XMLSafeFieldCode(Code()).fieldInstruction, "IF a &lt; b")
-        XCTAssertEqual(XMLSafeFieldCode(Plain()).fieldInstruction, "IF a &amp;lt; b")
-    }
 }

@@ -14685,7 +14685,7 @@ actor WordMCPServer {
             falseText: falseText
         )
 
-        try doc.insertFieldCode(XMLSafeFieldCode(ifField), at: paragraphIndex)
+        try doc.insertFieldCode(ifField, at: paragraphIndex)
         try await storeDocument(doc, for: docId)
 
         return "Inserted IF field at paragraph \(paragraphIndex): IF \(leftOperand) \(operatorStr) \(rightOperand)"
@@ -14713,7 +14713,7 @@ actor WordMCPServer {
             numberFormat: format
         )
 
-        try doc.insertFieldCode(XMLSafeFieldCode(calcField), at: paragraphIndex)
+        try doc.insertFieldCode(calcField, at: paragraphIndex)
         try await storeDocument(doc, for: docId)
 
         return "Inserted calculation field '\(expression)' at paragraph \(paragraphIndex)"
@@ -14753,7 +14753,7 @@ actor WordMCPServer {
 
         let dateField = DateTimeField(type: fieldType, dateFormat: format)
 
-        try doc.insertFieldCode(XMLSafeFieldCode(dateField), at: paragraphIndex)
+        try doc.insertFieldCode(dateField, at: paragraphIndex)
         try await storeDocument(doc, for: docId)
 
         return "Inserted \(typeStr) field with format '\(format)' at paragraph \(paragraphIndex)"
@@ -14790,7 +14790,7 @@ actor WordMCPServer {
 
         let infoField = DocumentInfoField(type: infoType)
 
-        try doc.insertFieldCode(XMLSafeFieldCode(infoField), at: paragraphIndex)
+        try doc.insertFieldCode(infoField, at: paragraphIndex)
         try await storeDocument(doc, for: docId)
 
         return "Inserted \(typeStr) field at paragraph \(paragraphIndex)"
@@ -14819,7 +14819,7 @@ actor WordMCPServer {
             textAfter: textAfter
         )
 
-        try doc.insertFieldCode(XMLSafeFieldCode(mergeField), at: paragraphIndex)
+        try doc.insertFieldCode(mergeField, at: paragraphIndex)
         try await storeDocument(doc, for: docId)
 
         return "Inserted MERGEFIELD '\(fieldName)' at paragraph \(paragraphIndex)"
@@ -14852,7 +14852,7 @@ actor WordMCPServer {
             resetLevel: resetLevel
         )
 
-        try doc.insertFieldCode(XMLSafeFieldCode(seqField), at: paragraphIndex)
+        try doc.insertFieldCode(seqField, at: paragraphIndex)
         try await storeDocument(doc, for: docId)
 
         return "Inserted SEQ '\(identifier)' field at paragraph \(paragraphIndex)"
