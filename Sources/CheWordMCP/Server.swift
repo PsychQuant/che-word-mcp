@@ -4700,7 +4700,10 @@ actor WordMCPServer {
                                 "type": .string("object"),
                                 "properties": .object([
                                     "ilvl": .object(["type": .string("integer")]),
-                                    "num_format": .object(["type": .string("string")]),
+                                    "num_format": .object([
+                                        "type": .string("string"),
+                                        "enum": .array([.string("bullet"), .string("decimal"), .string("lowerLetter"), .string("upperLetter"), .string("lowerRoman"), .string("upperRoman"), .string("none"), .string("ordinal"), .string("cardinalText"), .string("decimalZero")])
+                                    ]),
                                     "lvl_text": .object(["type": .string("string")]),
                                     "start": .object(["type": .string("integer")])
                                 ]),
@@ -21811,8 +21814,13 @@ actor WordMCPServer {
             // item was never validated. Same class as set_latent_styles.
             guard let obj = item.objectValue else { continue }
             let startArg = try optionalInt(obj, "start")
+            // #253: an unknown format was written as "decimal".
+            let formatArg = try Self.optionalStrictEnumString(
+                obj, "num_format",
+                allowed: ["bullet", "decimal", "lowerLetter", "upperLetter", "lowerRoman", "upperRoman",
+                          "none", "ordinal", "cardinalText", "decimalZero"])
             guard let ilvl = try optionalInt(obj, "ilvl"),
-                  let fmtStr = obj["num_format"]?.stringValue,
+                  let fmtStr = formatArg,
                   let lvlText = obj["lvl_text"]?.stringValue
             else { continue }
             // R8 (independent fuzzer, `rev232b` H-234-1): `indent: 720 *

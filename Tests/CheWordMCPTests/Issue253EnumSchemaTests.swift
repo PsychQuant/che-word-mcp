@@ -102,7 +102,7 @@ final class Issue253EnumSchemaTests: XCTestCase {
     /// the two files.
     static let coveredParameters: Set<String> = Set(cases.flatMap { tool, item in
         item.parameters.map { "\(tool).\($0)" }
-    })
+    }).union(["create_numbering_definition.levels[].num_format"])
 
     // MARK: - Helpers
 
@@ -227,6 +227,22 @@ final class Issue253EnumSchemaTests: XCTestCase {
             XCTAssertNotEqual(r.isError, true, textOf(r))
             let xml = try await documentXML(server)
             XCTAssertTrue(xml.contains(#"<w:top w:val="double""#), "\(name): \(xml)")
+        }
+    }
+
+    /// The one `enum` inside an array item; an unknown format became "decimal".
+    func testNumberingLevelFormats() async throws {
+        let levels = await schemaProperties()["create_numbering_definition"]?["levels"]
+        let format = levels?.objectValue?["items"]?.objectValue?["properties"]?.objectValue?["num_format"]
+        let declared = format?.objectValue?["enum"]?.arrayValue ?? []
+        XCTAssertFalse(declared.isEmpty)
+        let server = try await makeSession()
+        for value in declared + [.string("roman"), .int(5)] {
+            let r = await server.invokeToolForTesting(name: "create_numbering_definition", arguments: [
+                "doc_id": .string("e253"),
+                "levels": .array([.object(["ilvl": .int(0), "num_format": value, "lvl_text": .string("%1.")])])])
+            XCTAssertEqual(r.isError != true, declared.contains(value), "\(value): \(textOf(r))")
+            XCTAssertTrue(r.isError != true || textOf(r).contains("num_format"), textOf(r))
         }
     }
 
