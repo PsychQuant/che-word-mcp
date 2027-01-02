@@ -223,16 +223,6 @@ actor WordMCPServer {
         doc.enableTrackChanges(author: trackChangesAuthor[docId] ?? defaultRevisionAuthor)
     }
 
-    /// #275 round 4: the first character XML 1.0 cannot store (C0 controls
-    /// other than tab / LF / CR, U+FFFE, U+FFFF), or nil. Such an author made
-    /// the saved file unreadable.
-    static func firstXMLIllegalScalar(in string: String) -> Unicode.Scalar? {
-        string.unicodeScalars.first { scalar in
-            (scalar.value < 0x20 && scalar != "\t" && scalar != "\n" && scalar != "\r")
-                || scalar.value == 0xFFFE || scalar.value == 0xFFFF
-        }
-    }
-
     /// #275 round 4: accept / reject every revision one by one, keeping the
     /// ones a call refuses and why — the library's bulk calls drop refusals
     /// (`try?`), so the tools reported revisions rejected that were not.
@@ -7717,6 +7707,7 @@ actor WordMCPServer {
     }
 
     private func executeToolTask(name: String, args: [String: Value]) async throws -> String {
+        if let refusal = XMLStorableText.refusal(tool: name, args: args) { throw refusal }
         switch name {
         // 文件管理
         case "create_document":
@@ -9446,8 +9437,9 @@ actor WordMCPServer {
         if tracked {
             revisionAuthor = try Self.optionalStrictString(args, "author")
             let rawDate = try Self.optionalStrictString(args, "date")
-            if let revisionAuthor, let bad = Self.firstXMLIllegalScalar(in: revisionAuthor) {
-                throw ToolRefusal("insert_paragraph: author contains U+\(String(bad.value, radix: 16, uppercase: true)), which XML 1.0 cannot store")
+            if let revisionAuthor,
+               let refusal = XMLStorableText.refusal(tool: "insert_paragraph", name: "author", text: revisionAuthor) {
+                throw refusal
             }
             revisionDate = parseISODate(rawDate)
             if let rawDate, revisionDate == nil {
@@ -13130,10 +13122,6 @@ actor WordMCPServer {
         }
 
         let author = args["author"]?.stringValue ?? "Unknown"
-        // #275 round 4: insert_paragraph writes the session author by default.
-        if let bad = Self.firstXMLIllegalScalar(in: author) {
-            throw ToolRefusal("enable_track_changes: author contains U+\(String(bad.value, radix: 16, uppercase: true)), which XML 1.0 cannot store")
-        }
         let people = extractPeople(readArchivePart(docId: docId, partPath: "word/people.xml") ?? "").map(\.author)
         let known = people + doc.revisions.revisions.map(\.author)
         for existing in Self.sameNameSpelledDifferently(author, among: known) {
