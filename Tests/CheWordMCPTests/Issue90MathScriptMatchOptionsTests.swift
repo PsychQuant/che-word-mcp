@@ -178,6 +178,61 @@ final class Issue90MathScriptMatchOptionsTests: XCTestCase {
         XCTAssertNotEqual(withFlag.isError, true, textOf(withFlag))
     }
 
+    // MARK: - #90: anchors inside real formulas
+
+    private static func mathRun(_ text: String) -> String {
+        "<m:r><m:t>\(text)</m:t></m:r>"
+    }
+
+    private static func subscripted(_ base: String, _ sub: String) -> String {
+        "<m:oMath><m:sSub><m:e>\(mathRun(base))</m:e><m:sub>\(mathRun(sub))</m:sub></m:sSub></m:oMath>"
+    }
+
+    /// The three anchors #90 names, each typed the way a reader sees it
+    /// while the document holds a formula, not text that looks like one.
+    func testAnchorsNamedInTheIssueMatchRealFormulas() async throws {
+        let macron = #"<m:oMath><m:acc><m:accPr><m:chr m:val="\#u{0304}"/></m:accPr><m:e><m:r><m:t>X</m:t></m:r></m:e></m:acc></m:oMath>"#
+        let cases: [(name: String, formula: String, needle: String)] = [
+            ("subscript digit", Self.subscripted("H", "0"), "Under H₀ we"),
+            ("Greek base", Self.subscripted("α", "1"), "Under α₁ we"),
+            ("combining macron", macron, "Under X̄ we"),
+        ]
+        for (index, item) in cases.enumerated() {
+            let content = #"<w:r><w:t xml:space="preserve">Under </w:t></w:r>"# + item.formula
+                + #"<w:r><w:t xml:space="preserve"> we expect no effect.</w:t></w:r>"#
+            let fixture = try makeFixture(body: Self.surrounded(content))
+            let server = await WordMCPServer()
+            let docId = "omml-\(index)"
+            _ = await server.invokeToolForTesting(
+                name: "open_document", arguments: ["path": .string(fixture.path), "doc_id": .string(docId)])
+
+            let withFlag = await server.invokeToolForTesting(name: "insert_paragraph", arguments: [
+                "doc_id": .string(docId), "text": .string("NEW"), "after_text": .string(item.needle),
+                "match_options": .object(["math_script_insensitive": .bool(true)]),
+            ])
+            XCTAssertNotEqual(withFlag.isError, true, "\(item.name): \(textOf(withFlag))")
+            let paragraphs = try await savedParagraphs(server, docId: docId)
+            XCTAssertEqual(paragraphs.firstIndex { $0.contains("NEW") }, 2, "\(item.name): \(paragraphs)")
+            XCTAssertTrue(paragraphs[1].contains(item.formula), "\(item.name): the formula must stay: \(paragraphs[1])")
+        }
+    }
+
+    /// Without the option a formula's subscript still reads as plain digits:
+    /// the ASCII spelling matches and the Unicode one does not.
+    func testFormulaAnchorStaysExactByDefault() async throws {
+        let content = #"<w:r><w:t xml:space="preserve">Under </w:t></w:r>"# + Self.subscripted("H", "0")
+        let fixture = try makeFixture(body: Self.surrounded(content))
+        let server = await WordMCPServer()
+        _ = await server.invokeToolForTesting(
+            name: "open_document", arguments: ["path": .string(fixture.path), "doc_id": .string("omml-off")])
+        for (needle, matches) in [("Under H₀", false), ("Under H0", true)] {
+            let r = await server.invokeToolForTesting(name: "insert_paragraph", arguments: [
+                "doc_id": .string("omml-off"), "text": .string("NEW"), "after_text": .string(needle),
+            ])
+            XCTAssertEqual(r.isError != true, matches, "\(needle): \(textOf(r))")
+        }
+    }
+
     // MARK: - #154: result.isError assertions (not just text content)
 
     func testInsertParagraphMathScriptFlagOnIsNotError() async throws {
