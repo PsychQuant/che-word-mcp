@@ -17876,16 +17876,32 @@ code:
 -->
 
 ---
-### Requirement: list_custom_xml_parts returns empty stub
+### Requirement: list_custom_xml_parts lists the custom XML parts of the document
 
-The MCP tool `list_custom_xml_parts` SHALL return an empty array for all inputs until Change B (`che-word-mcp-customxml-databinding`) implements real support.
+The MCP tool `list_custom_xml_parts` SHALL accept `doc_id` or `source_path` and return a JSON array with one object for each relationship of type `customXml` of `word/document.xml`, in the order of its relationships part. Each object SHALL have these fields:
 
-The tool's schema SHALL declare the eventual return type: array of objects with `store_item_id`, `target_namespaces`, and `root_element` fields.
+- `part`: the path of the part in the package; the relationship's `Target` as written when the relationship is external or names nothing inside the package.
+- `store_item_id`: the `ds:itemID` of the part's properties part (its relationship of type `customXmlProps`), as written; `null` when there is none.
+- `target_namespaces`: the `ds:uri` of every `ds:schemaRef` of the properties part; an empty array when there is none.
+- `root_element`: the name of the part's root element as written, prefix included; `null` when the part is missing or is not XML.
 
-#### Scenario: Stub returns empty list on any document
+A file that no such relationship names SHALL NOT be listed, and no file outside the package SHALL be read. A document without such a relationship SHALL give `[]`. A `source_path` that names no file SHALL be an error.
 
-- **WHEN** the tool is invoked on any valid document
+#### Scenario: A document without custom XML
+
+- **WHEN** the tool is invoked on a document without custom XML parts
 - **THEN** the response is `[]`
+
+#### Scenario: A document with custom XML
+
+- **WHEN** the tool is invoked on a document that refers to custom XML parts
+- **THEN** the response has one object per relationship
+
+##### Example: Parts with and without properties
+
+- **GIVEN** a document that refers to `../customXml/item1.xml`, with root element `f:form` and a properties part with the item id `{00000000-0000-0000-0000-000000000001}` and two schema references, to `/customXml/item2.xml`, with root element `plain` and no properties part, and to `../../outside.xml`, and that holds a `customXml/item3.xml` it does not refer to
+- **WHEN** the tool is invoked with its path, with the document open, and after saving it
+- **THEN** each time the response has three objects: `customXml/item1.xml` with that id, both namespaces and `f:form`; `customXml/item2.xml` with a null id, no namespaces and `plain`; `../../outside.xml` with a null id, no namespaces and a null root element
 
 <!-- @trace
 source: che-word-mcp-content-controls-read-write
@@ -25097,3 +25113,20 @@ code:
 - **GIVEN** a table whose only cell reads "cell", bold and with a first-line indent
 - **WHEN** `insert_paragraph(after_text: "cell", text: "New paragraph.")` is called and the document is saved
 - **THEN** the new paragraph contains neither `<w:ind` nor `<w:b/>`
+
+---
+### Requirement: Text that XML cannot store is refused before anything changes
+
+Every tool that writes to a document or a file SHALL return an error when a string argument, or a string inside an array or object argument, contains a character outside XML 1.0's `Char` production: a control character below U+0020 other than tab, line feed and carriage return, U+FFFE or U+FFFF. The error SHALL name the argument (with its place, such as `replacements[1].replace`) and the code point, and the document SHALL be unchanged.
+
+The check SHALL NOT apply to tools that only read or export, to text that is only looked for (`find`, and the paragraph ids given to `apply_form`), to document ids, to base64 data, or to a path, except the path of an image that is inserted, whose file name is written to the document. `insert_paragraph`'s `author` and `date` are checked only when the insertion is tracked.
+
+#### Scenario: Control character in a paragraph's text
+
+- **WHEN** `insert_paragraph(text: "a\u0001b")` is called
+- **THEN** the tool returns an error that contains `text contains U+0001`, and the document has no new paragraph
+
+#### Scenario: Control character inside a list of replacements
+
+- **WHEN** `replace_text_batch` is called with two replacements and the second one's `replace` contains U+000B
+- **THEN** the error names `replacements[1].replace`, and the first replacement is not made either
