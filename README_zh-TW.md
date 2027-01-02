@@ -512,8 +512,8 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `get_revisions` | 取得文件中所有的修訂追蹤記錄（支援 Direct Mode） |
 | `accept_revision` | 接受修訂 |
 | `reject_revision` | 拒絕修訂 |
-| `accept_all_revisions` | 逐筆接受文件中所有的修訂；無法接受的會列出 id 與原因 |
-| `reject_all_revisions` | 逐筆拒絕文件中所有的修訂；無法拒絕的會列出 id 與原因 |
+| `accept_all_revisions` | 接受文件中所有的修訂，包含段落標記、表格列與格式變更紀錄；無法接受的會列出來 |
+| `reject_all_revisions` | 拒絕文件中所有的修訂，包含段落標記、表格列與文字、段落的格式變更；無法拒絕的會列出來（表格與分節的舊格式還不能恢復） |
 
 修訂追蹤——以程式寫入 (3，**v3.12.0** [#45](https://github.com/PsychQuant/che-word-mcp/issues/45))：
 | 工具 | 說明 |

@@ -233,32 +233,67 @@ actor WordMCPServer {
         }
     }
 
-    /// #275 round 4: accept / reject every revision one by one, keeping the
-    /// ones a call refuses and why — the library's bulk calls drop refusals
-    /// (`try?`), so the tools reported revisions rejected that were not.
-    static func resolveEachRevision(
-        _ doc: inout WordDocument, accept: Bool
-    ) -> (resolved: Int, kept: [(id: Int, reason: String)]) {
-        var resolved = 0
-        var kept: [(id: Int, reason: String)] = []
-        for revision in doc.revisions.revisions.reversed()
-        where doc.revisions.revisions.contains(where: { $0.id == revision.id }) {
-            do {
-                if accept { try doc.acceptRevision(revisionId: revision.id) } else { try doc.rejectRevision(revisionId: revision.id) }
-                resolved += 1
-            } catch {
-                kept.append((revision.id, error.localizedDescription))
-            }
+    /// #323: accept or reject everything that is tracked — text, formatting,
+    /// paragraph marks, table rows — and say what is left. The count is of the
+    /// markup in the document before and after, so it does not depend on what
+    /// `get_revisions` lists. The two ends of a move count as two; the markers
+    /// of its ranges are not counted.
+    static func resolveAllRevisions(_ doc: inout WordDocument, accept: Bool) -> String {
+        func count(_ markup: [String: Int]) -> Int {
+            markup.filter { !$0.key.hasSuffix("RangeStart") }.values.reduce(0, +)
         }
-        return (resolved, kept.reversed())
+        let verb = accept ? "Accepted" : "Rejected"
+        let total = count(doc.revisionMarkupCounts())
+        var keptIds: [Int] = []
+        do {
+            if accept { try doc.tryAcceptAllRevisions() } else { try doc.tryRejectAllRevisions() }
+        } catch RevisionError.partialFailure(let ids) {
+            keptIds = ids
+        } catch {
+            return "\(verb) no revisions: \(error.localizedDescription)"
+        }
+        let left = doc.revisionMarkupCounts()
+        let kept = count(left)
+        guard kept > 0 || !keptIds.isEmpty else { return "\(verb) \(total) revision(s)" }
+
+        var lines = ["\(verb) \(max(total - kept, 0)) of \(total) revision(s); \(max(kept, keptIds.count)) left pending:"]
+        let listed = Set(doc.revisions.revisions.map(\.id))
+        for id in keptIds where listed.contains(id) {
+            // The bulk call gives ids only; the reason is the single call's.
+            var attempt = doc
+            var reason = "it could not be resolved together with the others"
+            do {
+                if accept { try attempt.acceptRevision(revisionId: id) } else { try attempt.rejectRevision(revisionId: id) }
+            } catch {
+                reason = error.localizedDescription
+            }
+            lines.append("  [\(id)] \(reason)")
+        }
+        let unlisted = keptIds.filter { !listed.contains($0) }
+        if !unlisted.isEmpty {
+            let kinds = left.sorted { $0.key < $1.key }.map { "w:\($0.key) ×\($0.value)" }.joined(separator: ", ")
+            lines.append("  \(unlisted.map { "[\($0)]" }.joined(separator: " ")) not listed by get_revisions; resolve them in Word. All the markup left: \(kinds)")
+        }
+        return lines.joined(separator: "\n")
     }
 
-    /// The tool result for `resolveEachRevision`.
-    static func bulkRevisionSummary(_ verb: String, total: Int, resolved: Int, kept: [(id: Int, reason: String)]) -> String {
-        guard !kept.isEmpty else { return "\(verb) \(resolved) revision(s)" }
-        let lines = kept.map { "  [\($0.id)] \($0.reason)" }.joined(separator: "\n")
-        return "\(verb) \(resolved) of \(total) revision(s); \(kept.count) left pending:\n\(lines)"
+    /// #289: what accepting or rejecting `id` resolved besides it, as the end
+    /// of the reply: the other half of a move goes with it.
+    static func resolvedTogether(with id: Int, before: [Revision], after: [Revision]) -> String {
+        func isMove(_ revision: Revision) -> Bool { revision.type == .moveFrom || revision.type == .moveTo }
+        guard let resolved = before.first(where: { $0.id == id }) else { return "" }
+        let left = Set(after.map(\.id))
+        let others = before.filter { $0.id != id && !left.contains($0.id) }
+        let list = { (revisions: [Revision]) in revisions.map { "[\($0.id)]" }.joined(separator: " ") }
+        guard isMove(resolved) else {
+            return others.isEmpty ? "" : "; resolved with it: \(list(others))"
+        }
+        guard others.contains(where: { isMove($0) && $0.type != resolved.type }) else {
+            return "; the other half of this move was not found, so the text was resolved on this side only"
+        }
+        return "; the rest of the same move was resolved with it: \(list(others))"
     }
+
     /// Disk-drift detection (3.0.0 — Refs #12 #13 #15)
     private var documentDiskHash: [String: Data] = [:]
     private var documentDiskMtime: [String: Date] = [:]
@@ -5309,7 +5344,7 @@ actor WordMCPServer {
             // 9.9 accept_all_revisions - 接受所有修訂
             Tool(
                 name: "accept_all_revisions",
-                description: "接受文件中所有的修訂，包含頁首、頁尾、註腳與尾註。逐筆處理：無法接受的修訂留在文件裡，結果列出它的 id 與原因",
+                description: "接受文件中所有的修訂，包含頁首、頁尾、註腳與尾註，以及 get_revisions 不列出的段落標記、表格列與格式變更紀錄（保留目前格式）。筆數是實際處理的修訂標記；無法接受的留在文件裡，結果列出它的 id 與原因或標記種類",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -5325,7 +5360,7 @@ actor WordMCPServer {
             // 9.10 reject_all_revisions - 拒絕所有修訂
             Tool(
                 name: "reject_all_revisions",
-                description: "拒絕文件中所有的修訂，包含頁首、頁尾、註腳與尾註。逐筆處理：無法拒絕的修訂留在文件裡，結果列出它的 id 與原因",
+                description: "拒絕文件中所有的修訂，包含頁首、頁尾、註腳與尾註，以及 get_revisions 不列出的段落標記、表格列與格式變更紀錄（恢復原來的格式）。表格與分節的舊格式還不能恢復，會列為留下。筆數是實際處理的修訂標記；無法拒絕的留在文件裡，結果列出它的 id 與原因或標記種類",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -12836,10 +12871,9 @@ actor WordMCPServer {
         let revisionIdIfPresent = try optionalInt(args, "revision_id")
 
         if acceptAll {
-            let total = doc.revisions.revisions.count
-            let (resolved, kept) = Self.resolveEachRevision(&doc, accept: true)
+            let report = Self.resolveAllRevisions(&doc, accept: true)
             try await storeDocument(doc, for: docId)
-            return Self.bulkRevisionSummary("Accepted", total: total, resolved: resolved, kept: kept)
+            return report
         } else {
             guard let revisionId = revisionIdIfPresent else {
                 throw WordError.missingParameter("revision_id")
@@ -12864,10 +12898,9 @@ actor WordMCPServer {
         let revisionIdIfPresent = try optionalInt(args, "revision_id")
 
         if rejectAll {
-            let total = doc.revisions.revisions.count
-            let (resolved, kept) = Self.resolveEachRevision(&doc, accept: false)
+            let report = Self.resolveAllRevisions(&doc, accept: false)
             try await storeDocument(doc, for: docId)
-            return Self.bulkRevisionSummary("Rejected", total: total, resolved: resolved, kept: kept)
+            return report
         } else {
             guard let revisionId = revisionIdIfPresent else {
                 throw WordError.missingParameter("revision_id")
@@ -16044,11 +16077,10 @@ actor WordMCPServer {
             throw WordError.documentNotFound(docId)
         }
 
-        let total = doc.revisions.revisions.count
-        let (resolved, kept) = Self.resolveEachRevision(&doc, accept: true)
+        let report = Self.resolveAllRevisions(&doc, accept: true)
         try await storeDocument(doc, for: docId)
 
-        return Self.bulkRevisionSummary("Accepted", total: total, resolved: resolved, kept: kept)
+        return report
     }
 
     // 9.10 reject_all_revisions - 拒絕所有修訂
@@ -16060,11 +16092,10 @@ actor WordMCPServer {
             throw WordError.documentNotFound(docId)
         }
 
-        let total = doc.revisions.revisions.count
-        let (resolved, kept) = Self.resolveEachRevision(&doc, accept: false)
+        let report = Self.resolveAllRevisions(&doc, accept: false)
         try await storeDocument(doc, for: docId)
 
-        return Self.bulkRevisionSummary("Rejected", total: total, resolved: resolved, kept: kept)
+        return report
     }
 
     // 9.11 set_document_properties - 設定文件屬性

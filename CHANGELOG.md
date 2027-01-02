@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **全部接受與全部拒絕也處理段落標記、表格列與格式變更紀錄，並說出沒有處理的**（#323，ooxml-swift 3.23.0）：
+  `accept_all_revisions`、`reject_all_revisions`，以及 `accept_revision`／`reject_revision` 的 `all: true`。以前略過這些，
+  仍回報全部成功。
+  - **行為改變**：筆數改成實際處理的修訂標記數，處理前後各數一次文件裡的標記；以前只數 `get_revisions` 列得出的。
+    搬移的兩端各算一個。
+  - 留下的逐筆列出 id 與原因；`get_revisions` 不列的，列出 id 與文件裡剩下的標記種類和數量。
+  - 還不能處理、會列為留下的：拒絕時表格與分節的舊格式；格式不同的兩段要因段落標記刪除而合併；被刪的段落標記後面
+    沒有段落；被刪的列是垂直合併的開頭；儲存格的插入、刪除與合併。標準沒有規定 Word 怎麼做，也還沒有量過。
 - **把最後一個已解決的註解改回未解決，存檔後不再變回已解決**：`resolve_comment(resolved: false)` 之後沒有任何回覆或
   已解決的註解時，以前不標記 `word/commentsExtended.xml`，舊檔原樣留下。現在每次都標記，由 ooxml-swift 3.23.0 決定要不要重寫。
 - **別人的修訂與格式在編輯後留得住，拒絕也真的還原**（ooxml-swift 3.23.0）。修正在函式庫，這裡加上從開檔到存檔的測試：

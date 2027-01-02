@@ -606,8 +606,8 @@ Revision tracking — accept/reject side (7):
 | `get_revisions` | Enumerate all revisions (Direct Mode supported) |
 | `accept_revision` | Accept revision by id |
 | `reject_revision` | Reject revision by id |
-| `accept_all_revisions` | Bulk accept, one revision at a time; lists the id and reason of each one it could not accept |
-| `reject_all_revisions` | Bulk reject, one revision at a time; lists the id and reason of each one it could not reject |
+| `accept_all_revisions` | Accept everything tracked, including paragraph marks, table rows and records of earlier formatting; lists what it could not accept |
+| `reject_all_revisions` | Reject everything tracked, including paragraph marks, table rows and changes of text or paragraph formatting; lists what it could not reject (earlier table and section formatting cannot be restored yet) |
 
 Revision tracking — programmatic write side (3, **v3.12.0** [#45](https://github.com/PsychQuant/che-word-mcp/issues/45)):
 | Tool | Description |

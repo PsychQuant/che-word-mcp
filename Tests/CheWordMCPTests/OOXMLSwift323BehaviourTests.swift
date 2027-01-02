@@ -244,6 +244,46 @@ final class OOXMLSwift323BehaviourTests: XCTestCase {
         XCTAssertTrue(replies[1].contains("a b"), replies[1])
     }
 
+    // MARK: - #323: paragraph marks, rows and formatting records
+
+    private static func table(_ rows: String, tblPr: String = "") -> String {
+        #"<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/>\#(tblPr)</w:tblPr><w:tblGrid><w:gridCol w:w="100"/></w:tblGrid>\#(rows)</w:tbl>"#
+    }
+
+    private static func row(_ text: String, trPr: String) -> String {
+        "<w:tr><w:trPr>\(trPr)</w:trPr><w:tc><w:p><w:r><w:t>\(text)</w:t></w:r></w:p></w:tc></w:tr>"
+    }
+
+    /// All five kinds of the issue: marks inserted and deleted, rows inserted
+    /// and deleted, and records of earlier formatting.
+    private static let structural =
+        #"<w:p><w:pPr><w:rPr><w:del w:id="30" \#(by)/></w:rPr></w:pPr><w:r><w:t xml:space="preserve">one </w:t></w:r></w:p>"#
+        + #"<w:p><w:pPr><w:rPr><w:ins w:id="31" \#(by)/></w:rPr></w:pPr><w:r><w:t>two</w:t></w:r></w:p>"#
+        + table(
+            row("new row", trPr: #"<w:ins w:id="32" \#(by)/>"#) + row("old row", trPr: #"<w:del w:id="33" \#(by)/>"#)
+                + row("row", trPr: #"<w:trPrChange w:id="34" \#(by)><w:trPr/></w:trPrChange>"#),
+            tblPr: #"<w:tblPrChange w:id="35" \#(by)><w:tblPr/></w:tblPrChange>"#)
+        + formatChanges.joined() + tail
+
+    func testAcceptAllLeavesNoMarkupAndCountsWhatItResolved() async throws {
+        for (tool, arguments) in [("accept_all_revisions", [String: Value]()), ("accept_revision", ["all": Value.bool(true)])] {
+            let (saved, replies) = try await run(Self.structural, [(tool, arguments), ("get_paragraphs", [:])])
+            XCTAssertEqual(replies[0], "Accepted 8 revision(s)")
+            XCTAssertNil(saved.range(of: #"<w:(ins|del|move|[A-Za-z]+Change)\b"#, options: .regularExpression), saved)
+            XCTAssertTrue(saved.contains("new row") && !saved.contains("old row"), saved)
+            XCTAssertTrue(replies[1].contains("one two"), replies[1])
+        }
+    }
+
+    func testRejectAllNamesWhatItCannotRestore() async throws {
+        let (saved, replies) = try await run(Self.structural, [("reject_all_revisions", [:])])
+        XCTAssertTrue(replies[0].hasPrefix("Rejected 5 of 8 revision(s); 3 left pending:\n  [31] Cannot reject revision: "), replies[0])
+        XCTAssertTrue(replies[0].contains("[34] [35] not listed by get_revisions"), replies[0])
+        XCTAssertTrue(replies[0].contains("w:ins ×1, w:tblPrChange ×1, w:trPrChange ×1"), replies[0])
+        XCTAssertTrue(saved.contains("old row") && !saved.contains("new row"), saved)
+        XCTAssertTrue(saved.contains("trPrChange") && saved.contains("tblPrChange"), saved)
+    }
+
     // MARK: - #296: formatting of tracked text
 
     func testInsertedRevisionTakesTheFormattingAroundIt() async throws {

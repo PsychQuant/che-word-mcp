@@ -3737,9 +3737,9 @@ The tool SHALL accept two optional arguments for a tracked insertion: `author`, 
 ---
 ### Requirement: Bulk accept and reject report the revisions they keep
 
-`accept_all_revisions`, `reject_all_revisions`, and `accept_revision` and `reject_revision` with `all: true` SHALL resolve the revisions of every part of the document (body, headers, footers, footnotes and endnotes) one at a time. A revision that cannot be resolved SHALL stay in the document and SHALL NOT stop the others.
+`accept_all_revisions`, `reject_all_revisions`, and `accept_revision` and `reject_revision` with `all: true` SHALL resolve the revisions of every part of the document (body, headers, footers, footnotes and endnotes), including those `get_revisions` does not list: inserted and deleted paragraph marks and table rows, and records of earlier formatting (elements named `w:*Change`). A revision that cannot be resolved SHALL stay in the document and SHALL NOT stop the others.
 
-With M the number of revisions of the document before the call, the result SHALL read `Accepted M revision(s)` or `Rejected M revision(s)` when every revision was resolved. Otherwise it SHALL read `Accepted N of M revision(s); K left pending:` or `Rejected N of M revision(s); K left pending:`, followed by one line `  [id] reason` for each revision that was kept, where the reason is the message that `accept_revision` or `reject_revision` gives for that id. The two calls that do the same thing SHALL give the same result text.
+With M the number of elements that record a tracked change in the document before the call (the markers of move ranges are not counted), and K the number after it, the result SHALL read `Accepted M revision(s)` or `Rejected M revision(s)` when every revision was resolved. Otherwise it SHALL read `Accepted N of M revision(s); K left pending:` or `Rejected N of M revision(s); K left pending:`, followed by one line `  [id] reason` for each revision that was kept, where the reason is the message that `accept_revision` or `reject_revision` gives for that id. Ids that `get_revisions` does not list SHALL share one line, which also gives the names and numbers of the elements that are left. The two calls that do the same thing SHALL give the same result text.
 
 #### Scenario: One revision cannot be rejected
 
@@ -3768,3 +3768,13 @@ With M the number of revisions of the document before the call, the result SHALL
 - **GIVEN** the document with revisions 5 and 6 of the Example "Reason of a kept revision"
 - **WHEN** `accept_all_revisions`, or `accept_revision(all: true)`, is called and the document is saved
 - **THEN** the result is `Accepted 2 revision(s)` and `word/document.xml` contains neither `<w:ins` nor `<w:del`
+
+#### Scenario: Changes that get_revisions does not list
+
+- **WHEN** a document has inserted and deleted paragraph marks and table rows, and records of earlier formatting of text, a paragraph, a table and a row, and `accept_all_revisions` is called
+- **THEN** the saved document has none of these elements, the deleted row is gone, and the count includes them
+
+#### Scenario: Earlier table formatting cannot be restored
+
+- **WHEN** `reject_all_revisions` is called on that document
+- **THEN** `w:tblPrChange` and `w:trPrChange` stay, and the result names both and their ids
