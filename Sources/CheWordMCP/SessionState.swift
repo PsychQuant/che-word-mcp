@@ -6,9 +6,10 @@ import CryptoKit
 ///
 /// Server.swift stores the live state across parallel dictionaries keyed by
 /// `doc_id` (`openDocuments`, `documentOriginalPaths`, `documentDirtyState`,
-/// `documentDiskHash`, `documentDiskMtime`, `documentTrackChangesEnforced`).
+/// `documentDiskHash`, `documentDiskMtime`). `trackChangesEnabled` is the state
+/// of the document in `openDocuments`, not `documentTrackChangesEnforced` (#320).
 /// This struct exists to serialize that state into a single response object
-/// without requiring callers to read 6 dicts.
+/// without requiring callers to read 5 dicts.
 public struct SessionStateView: Equatable {
     public let sourcePath: String
     public let diskHash: Data?

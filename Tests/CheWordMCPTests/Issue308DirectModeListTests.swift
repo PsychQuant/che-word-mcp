@@ -47,6 +47,22 @@ final class Issue308DirectModeListTests: XCTestCase {
         return names.subtracting(Self.excludedTools)
     }
 
+    /// The Direct Mode tools whose schema has a parameter, other than `source_path`, that names
+    /// a place to write to. The parameter is recognised by its name, one of the words below;
+    /// an output parameter named in another way is not seen.
+    private func directModeToolsWithAnOutputPath() async -> Set<String> {
+        let pathWords: Set<Substring> = ["path", "dir", "directory", "folder", "file", "output", "destination"]
+        let directMode = await directModeTools()
+        var names: Set<String> = []
+        for tool in await WordMCPServer().toolsForTesting() where directMode.contains(tool.name) {
+            let properties = tool.inputSchema.objectValue?["properties"]?.objectValue ?? [:]
+            for key in properties.keys where key != "source_path" {
+                if !pathWords.isDisjoint(with: key.split(separator: "_")) { names.insert(tool.name) }
+            }
+        }
+        return names
+    }
+
     private static func backticked(in text: String) -> [String] {
         // Every backticked span, whatever its spelling: a misspelt entry such as
         // `list-images` must show up as an extra name, not be skipped (#308 round 2).
@@ -87,6 +103,24 @@ final class Issue308DirectModeListTests: XCTestCase {
                           where: "the server instructions' Direct Mode Tools section")
     }
 
+    /// #337: the server instructions and `README.md` name the Direct Mode tools that also write
+    /// to disk and say that the others only read. A new Direct Mode tool with an output path
+    /// makes that sentence wrong.
+    func testOnlyTheNamedDirectModeToolsTakeAnOutputPath() async throws {
+        let writers = await directModeToolsWithAnOutputPath()
+        XCTAssertEqual(writers, ["export_markdown", "export_script"])
+        let readme = try String(contentsOf: Self.repoRoot.appendingPathComponent("README.md"), encoding: .utf8)
+        for (file, text) in [("the server instructions", WordMCPServer.serverInstructions), ("README.md", readme)] {
+            let sentences = text.components(separatedBy: "\n")
+                .filter { $0.contains("The other Direct Mode tools only read.") }
+            XCTAssertEqual(sentences.count, 1, "\(file) must say once that the other Direct Mode tools only read")
+            for name in writers {
+                XCTAssertTrue(sentences.first?.contains("`\(name)` writes") == true,
+                              "\(file) does not say that \(name) writes a file")
+            }
+        }
+    }
+
     /// What the README check finds in `readme`: the number stated on the
     /// `**N tools support Direct Mode:**` line, the tools collected from the table under it,
     /// and the problems found (an empty list means the format is right).
@@ -108,8 +142,14 @@ final class Issue308DirectModeListTests: XCTestCase {
         }
         guard let countLine = countLines.first else {
             // No count line: name the bold line that comes closest, if there is one, so that
-            // `**33.5 tools …**` is reported as written (#308 round 2).
-            if let near = phraseLines.first(where: { lines[$0].hasPrefix("**") }) {
+            // `**33.5 tools …**` is reported as written (#308 round 2). The line directly above
+            // the table comes first if it names Direct Mode: a remark elsewhere may use the words of
+            // the count line when the count line itself is misspelt (#339).
+            let aboveTable = lines.indices.filter { lines[$0].hasPrefix("**") && lines[$0].contains("Direct Mode") }.first { index in
+                let next = lines[(index + 1)...].first { !$0.trimmingCharacters(in: spaceAndTab).isEmpty }
+                return next.flatMap { Self.cells(of: $0) } == ["Category", "Tools"]
+            }
+            if let near = aboveTable ?? phraseLines.first(where: { lines[$0].hasPrefix("**") }) {
                 return (nil, [], ["the count line is `\(lines[near])`, not `**N tools support Direct Mode:**`"])
             }
             return (nil, [], ["README.md has no `**N tools support Direct Mode:**` line"])
@@ -426,6 +466,18 @@ final class Issue308DirectModeListTests: XCTestCase {
             .joined(separator: "\n")
         XCTAssertEqual(Self.checkDirectModeTable(in: both).problems,
                        ["2 lines begin with `**N tools support Direct Mode:**`; exactly one line states the count"])
+    }
+
+    /// The message names the misspelt line above the table, not a remark that uses the words of
+    /// the count line (#339).
+    func testReadmeCheckNamesTheLineAboveTheTableWhenTheCountLineIsMisspelt() {
+        let remark = "**Some tools support Direct Mode and take a path.**"
+        for line in ["**1 tool supports Direct Mode:**", "**l tools support Direct Mode:**"] {
+            let readme = ([remark, "", line] + Self.directModeHead.dropFirst() + ["| Read content | `get_text` |"])
+                .joined(separator: "\n")
+            XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems,
+                           ["the count line is `\(line)`, not `**N tools support Direct Mode:**`"])
+        }
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Count written with a leading zero

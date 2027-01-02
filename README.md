@@ -175,7 +175,9 @@ RUN_FUZZ=1 swift test --filter FuzzExtremeParamsGateTests
 
 ### Direct Mode (`source_path`) — No session
 
-Pass a file path directly. No need to call `open_document` first. Best for quick inspection. The tools read the document from disk. Two of the Direct Mode tools also write to disk: `export_markdown` writes the Markdown file and extracts the document's images into a figures directory (`figures/` next to the Markdown file unless `figures_directory` is given), and `export_script` writes the script file. The other Direct Mode tools only read.
+Pass a file path directly. No need to call `open_document` first. Best for quick inspection. The tools read the document from disk. Two of the Direct Mode tools also write to disk: `export_markdown` writes the Markdown file and extracts the document's images into a figures directory (`figures/` next to the Markdown file unless `figures_directory` is given; the directory is created even when the document has no images, and an existing file with the same name as an extracted image is overwritten), and `export_script` writes the script file. The other Direct Mode tools only read.
+
+`export_markdown` and `export_script` overwrite an existing file at the output path without asking; they have no `overwrite` parameter, unlike `execute_script` and `apply_form`. An output path that is the `source_path` document itself is refused and nothing is written.
 
 ```
 # Pass source_path in place of doc_id — one step (a tool's other required parameters still apply)
@@ -434,7 +436,7 @@ Basic page setup (12):
 | `get_section_properties` | Read section properties such as page setup (Direct Mode) |
 | `insert_continuous_section_break` | Insert a continuous section break (no page break) |
 | `insert_column_break` | Insert a column break at a paragraph |
-| `set_columns` | Number of columns (1–4) and column spacing of the document's last section; `equal_width` and `separator` are accepted but not written |
+| `set_columns` | Number of equal-width columns (1–4), column spacing and separator line of the document's last section; `equal_width: false` is refused, because the tool takes no column widths |
 | `set_line_numbers` | Show line numbers for the document — not implemented: reports success but writes nothing (use `set_line_numbers_for_section`) |
 | `set_page_borders` | Page borders: each side on or off; style, colour, width and measure-from shared by all sides |
 | `set_text_direction` | Text direction of a paragraph or the document (vertical text) — not implemented: reports success but writes nothing |
@@ -539,7 +541,7 @@ Even/odd + section linkage (4, **v3.11.0**):
 | `export_markdown` | Export as Markdown (uses embedded `word-to-md-swift`) |
 | `export_revision_summary_markdown` | **v1.19.0** — per-document revision timeline for manuscript review |
 | `compare_documents_markdown` | **v1.19.0** — multi-document cumulative revision timeline |
-| `compare_documents` | Paragraph-level diff of two documents (text, format or structure mode), returning only the differences |
+| `compare_documents` | Paragraph-level diff of two documents (text, format or structure mode), returning only the differences. Table-cell paragraphs are included and labelled by table/row/col; headers, footers, footnotes, endnotes and text boxes are not compared, and neither is text in a content control that encloses whole paragraphs or a nested table inside a table cell, or a whole table cell or row |
 | `export_comment_threads_markdown` | **v1.19.0** — comment threading with author alias normalization |
 
 ### Script Pipeline (3 tools)

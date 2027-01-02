@@ -19,6 +19,9 @@ let package = Package(
         // here as a direct dependency because Swift requires an explicit
         // target dependency to `import Logging`, not just a transitive one).
         .package(url: "https://github.com/apple/swift-log.git", from: "1.5.0"),
+        // Test target only (#339): the documentation tests read both READMEs a second
+        // time with a Markdown parser. The server does not link it.
+        .package(url: "https://github.com/swiftlang/swift-markdown.git", from: "0.9.0"),
     ],
     targets: [
         .executableTarget(
@@ -43,6 +46,7 @@ let package = Package(
                 .product(name: "MarkdownSwift", package: "markdown-swift"),
                 .product(name: "LaTeXMathSwift", package: "latex-math-swift"),
                 .product(name: "Logging", package: "swift-log"),
+                .product(name: "Markdown", package: "swift-markdown"),
             ],
             resources: [
                 // che-word-mcp#168: committed boilerplate XML injected into

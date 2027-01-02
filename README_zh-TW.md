@@ -342,7 +342,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `get_section_properties` | 取得文件的節屬性（頁面設定等）（支援 Direct Mode） |
 | `insert_continuous_section_break` | 插入連續分節符（不換頁的分節） |
 | `insert_column_break` | 在指定段落插入分欄符號 |
-| `set_columns` | 設定文件最後一節的欄數（1–4）與欄距；`equal_width` 與 `separator` 會接受但不會寫入 |
+| `set_columns` | 設定文件最後一節的等寬欄數（1–4）、欄距與分隔線；沒有各欄欄寬的參數，所以 `equal_width: false` 會被拒絕 |
 | `set_line_numbers` | 設定文件行號顯示——尚未實作：回報成功但不寫入（請用 `set_line_numbers_for_section`） |
 | `set_page_borders` | 設定頁面邊框（四邊可獨立顯示/隱藏，樣式/顏色/粗細/起算位置四邊共用） |
 | `set_text_direction` | 設定段落或文件的文字方向（直書）——尚未實作：回報成功但不寫入 |
@@ -447,7 +447,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `export_markdown` | 匯出為 Markdown（內嵌 `word-to-md-swift`）|
 | `export_revision_summary_markdown` | **v1.19.0** — 單一文件的修訂時間軸（論文審閱）|
 | `compare_documents_markdown` | **v1.19.0** — 多文件累積修訂時間軸 |
-| `compare_documents` | 比對兩個 Word 文件的差異（段落層級），只回傳差異部分 |
+| `compare_documents` | 比對兩個 Word 文件的差異（段落層級），只回傳差異部分。表格儲存格內的段落也納入比對，以 table／row／col 標示位置；頁首、頁尾、註腳、尾註、文字方塊不比對，表格裡包住整個段落、巢狀表格、整格或整列的內容控制項（SDT），其中的文字也不比對 |
 | `export_comment_threads_markdown` | **v1.19.0** — 註解對話串，含 author 別名正規化 |
 
 ### 腳本管線 (3 個)
