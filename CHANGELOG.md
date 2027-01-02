@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **別人的修訂與格式在編輯後留得住，拒絕也真的還原**（ooxml-swift 3.23.0）。修正在函式庫，這裡加上從開檔到存檔的測試：
+  - Word 寫的格式變更紀錄（`w:rPrChange`、`w:pPrChange`），在編輯同一段之後仍在（#279、#284）。
+  - 拒絕格式變更時恢復原來的格式（#288）；拒絕從檔案讀入的刪除時，文字恢復成 `<w:t>`（#291）。
+  - `insert_text_as_revision` 插入的文字沿用插入點的格式（#296）。
+  - 編輯過的段落裡，底線顏色與 `w:szCs` 自己的值留著（#277），`<w:lastRenderedPageBreak/>` 等子元素維持原來的順序（#297）。
 - **第一個註解、註腳、尾註會登記進套件**（#301，PsychQuant/ooxml-swift#203）：文件原本沒有註解時，第一次
   `insert_comment` 寫出的 `word/comments.xml` 以前沒有列進 `[Content_Types].xml` 與 `word/_rels/document.xml.rels`，
   Word 顯示空白的註解。修正在 ooxml-swift 3.23.0；這裡加上從開檔到存檔的測試，並移除 #134 為

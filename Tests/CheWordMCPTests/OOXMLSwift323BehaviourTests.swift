@@ -17,12 +17,26 @@ final class OOXMLSwift323BehaviourTests: XCTestCase {
 
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: scratch) }
 
-    private func makeDocx(_ body: String) throws -> URL {
+    /// `headers` become header1.xml, header2.xml, … with the ids rIdH1, rIdH2, …,
+    /// `footers` likewise with rIdF1, ….
+    private func makeDocx(_ body: String, headers: [String] = [], footers: [String] = []) throws -> URL {
         let url = scratch.appendingPathComponent("in-\(UUID().uuidString).docx")
+        let containers = [("header", "hdr", "H", headers), ("footer", "ftr", "F", footers)].flatMap { kind, root, letter, contents in
+            contents.enumerated().map { index, content in
+                (part: "\(kind)\(index + 1).xml", kind: kind, id: "rId\(letter)\(index + 1)",
+                 xml: #"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:\#(root) xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">\#(content)</w:\#(root)>"#)
+            }
+        }
+        let overrides = containers.map {
+            #"<Override PartName="/word/\#($0.part)" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.\#($0.kind)+xml"/>"#
+        }.joined()
+        let relationships = containers.map {
+            #"<Relationship Id="\#($0.id)" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/\#($0.kind)" Target="\#($0.part)"/>"#
+        }.joined()
         let parts = [
             ("[Content_Types].xml", """
                 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-                <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>
+                <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>\(overrides)</Types>
                 """),
             ("_rels/.rels", """
                 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -30,13 +44,13 @@ final class OOXMLSwift323BehaviourTests: XCTestCase {
                 """),
             ("word/_rels/document.xml.rels", """
                 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-                <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>
+                <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\(relationships)</Relationships>
                 """),
             ("word/document.xml", """
                 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-                <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"><w:body>\(body)</w:body></w:document>
+                <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>\(body)</w:body></w:document>
                 """),
-        ]
+        ] + containers.map { ("word/\($0.part)", $0.xml) }
         let archive = try Archive(url: url, accessMode: .create)
         for (path, content) in parts {
             let data = Data(content.utf8)
@@ -55,7 +69,10 @@ final class OOXMLSwift323BehaviourTests: XCTestCase {
     }
 
     private func run(_ body: String, track: Bool = false, _ calls: [(String, [String: Value])]) async throws -> (String, [String]) {
-        let source = try makeDocx(body)
+        try await run(at: makeDocx(body), track: track, calls)
+    }
+
+    private func run(at source: URL, track: Bool = false, _ calls: [(String, [String: Value])]) async throws -> (String, [String]) {
         let output = scratch.appendingPathComponent("out-\(UUID().uuidString).docx")
         lastOutput = output
         let server = await WordMCPServer()
@@ -136,17 +153,111 @@ final class OOXMLSwift323BehaviourTests: XCTestCase {
         XCTAssertTrue(saved.contains(section), saved)
     }
 
-    // MARK: - #279, #284: another author's tracked format changes
+    func testASectionBreakCanBeSetAndItsParagraphEditedAgain() async throws {
+        let section = #"<w:sectPr><w:type w:val="nextPage"/><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/></w:sectPr>"#
+        let (saved, replies) = try await run(
+            #"<w:p><w:pPr>"# + section + #"</w:pPr><w:r><w:t>alpha</w:t></w:r></w:p>"# + Self.tail, [
+                ("insert_continuous_section_break", ["paragraph_index": .int(0)]),
+                ("insert_text", ["paragraph_index": .int(0), "text": .string(" beta")]),
+                // The new paragraph takes the formatting of its anchor, not its section.
+                ("insert_paragraph", ["after_text": .string("alpha"), "text": .string("gamma")]),
+            ])
+        XCTAssertFalse(replies.contains { $0.hasPrefix("ERR") }, replies.joined(separator: "\n"))
+        XCTAssertTrue(saved.contains(section.replacingOccurrences(of: "nextPage", with: "continuous")), saved)
+        XCTAssertEqual(saved.components(separatedBy: "landscape").count - 1, 1, saved)
+    }
 
-    /// An edit elsewhere leaves them as they are. Editing the paragraph that
-    /// carries one still drops it, which is why both issues stay open.
+    // MARK: - #277, #297: what a run keeps when its paragraph is edited
+
+    func testRunContentAndFormattingSurviveAnEditOfTheParagraph() async throws {
+        let kept = #"<w:r><w:rPr><w:sz w:val="24"/><w:szCs w:val="21"/><w:u w:val="single" w:color="FF0000" w:themeColor="accent1"/></w:rPr><w:lastRenderedPageBreak/><w:t>kept</w:t><w:br/><w:t>after</w:t></w:r>"#
+        let (saved, replies) = try await run(
+            #"<w:p><w:r><w:t xml:space="preserve">first </w:t></w:r>"# + kept + "</w:p>", [
+                ("replace_text", ["find": .string("first"), "replace": .string("1st")]),
+                ("set_keep_lines", ["paragraph_index": .int(0), "enable": .bool(true)]),
+            ])
+        XCTAssertTrue(saved.contains("1st ") && saved.contains("<w:keepLines/>"), replies.joined() + saved)
+        XCTAssertTrue(saved.contains(#"<w:sz w:val="24"/>"#) && saved.contains(#"<w:szCs w:val="21"/>"#), saved)
+        XCTAssertTrue(saved.contains(#"w:color="FF0000" w:themeColor="accent1""#), saved)
+        let order = ["lastRenderedPageBreak", ">kept<", "<w:br", ">after<"].map { saved.range(of: $0)?.lowerBound }
+        XCTAssertFalse(order.contains(nil), saved)
+        XCTAssertEqual(order.compactMap { $0 }, order.compactMap { $0 }.sorted(), saved)
+    }
+
+    // MARK: - #279, #284, #288: another author's tracked format changes
+
+    private static let by = #"w:author="R" w:date="2026-01-01T00:00:00Z""#
+
+    /// A run that became bold and a paragraph that became centred.
+    private static let formatChanges = [
+        #"<w:p><w:r><w:rPr><w:b/><w:rPrChange w:id="7" \#(by)><w:rPr><w:i/></w:rPr></w:rPrChange></w:rPr><w:t>alpha</w:t></w:r></w:p>"#,
+        #"<w:p><w:pPr><w:jc w:val="center"/><w:pPrChange w:id="8" \#(by)><w:pPr><w:jc w:val="left"/></w:pPr></w:pPrChange></w:pPr><w:r><w:t>beta</w:t></w:r></w:p>"#,
+    ]
+
     func testTrackedFormatChangesSurviveAnEditOfAnotherParagraph() async throws {
-        let run = #"<w:p><w:r><w:rPr><w:b/><w:rPrChange w:id="7" w:author="R" w:date="2026-01-01T00:00:00Z"><w:rPr><w:i/></w:rPr></w:rPrChange></w:rPr><w:t>alpha</w:t></w:r></w:p>"#
-        let paragraph = #"<w:p><w:pPr><w:jc w:val="center"/><w:pPrChange w:id="8" w:author="R" w:date="2026-01-01T00:00:00Z"><w:pPr><w:jc w:val="left"/></w:pPr></w:pPrChange></w:pPr><w:r><w:t>beta</w:t></w:r></w:p>"#
-        let (saved, _) = try await self.run(
-            run + paragraph + Self.tail, [("replace_text", ["find": .string("Omega"), "replace": .string("Psi")])])
-        XCTAssertTrue(saved.contains(run + paragraph), saved)
+        let body = Self.formatChanges.joined()
+        let (saved, _) = try await run(
+            body + Self.tail, [("replace_text", ["find": .string("Omega"), "replace": .string("Psi")])])
+        XCTAssertTrue(saved.contains(body), saved)
         XCTAssertTrue(saved.contains("Psi"), saved)
+    }
+
+    func testTrackedFormatChangesSurviveAnEditOfTheirOwnParagraph() async throws {
+        let (saved, replies) = try await run(Self.formatChanges.joined() + Self.tail, [
+            ("replace_text", ["find": .string("alpha"), "replace": .string("ALPHA")]),
+            ("replace_text", ["find": .string("beta"), "replace": .string("BETA")]),
+            ("get_revisions", [:]),
+        ])
+        XCTAssertTrue(saved.contains("ALPHA") && saved.contains("BETA"), saved)
+        XCTAssertTrue(saved.contains(#"<w:rPrChange w:id="7" \#(Self.by)><w:rPr><w:i/></w:rPr></w:rPrChange>"#), saved)
+        XCTAssertTrue(saved.contains(#"<w:pPrChange w:id="8" \#(Self.by)><w:pPr><w:jc w:val="left"/></w:pPr></w:pPrChange>"#), saved)
+        XCTAssertTrue(replies[2].contains("[7]") && replies[2].contains("[8]"), replies[2])
+    }
+
+    func testRejectingAFormatChangeRestoresTheEarlierFormatting() async throws {
+        let (saved, replies) = try await run(Self.formatChanges.joined() + Self.tail, [
+            ("reject_revision", ["revision_id": .int(7)]), ("reject_revision", ["revision_id": .int(8)]),
+        ])
+        XCTAssertEqual(replies, ["Rejected revision 7", "Rejected revision 8"])
+        XCTAssertFalse(saved.contains("Change") || saved.contains("<w:b/>") || saved.contains("center"), saved)
+        XCTAssertTrue(saved.contains("<w:i/>") && saved.contains(#"<w:jc w:val="left"/>"#), saved)
+    }
+
+    /// The issue's own case: a change made with `as_revision` and taken back.
+    func testRejectingAChangeMadeHereRestoresTheColour() async throws {
+        let (saved, replies) = try await run(Self.tail, track: true, [
+            ("format_text", ["paragraph_index": .int(0), "color": .string("FF0000"), "as_revision": .bool(true)]),
+            ("reject_revision", ["revision_id": .int(1)]),
+        ])
+        XCTAssertEqual(replies.last, "Rejected revision 1", replies.joined(separator: "\n"))
+        XCTAssertFalse(saved.contains("FF0000") || saved.contains("rPrChange"), saved)
+    }
+
+    // MARK: - #291: a rejected deletion is text again
+
+    func testRejectingADeletionReadFromAFileRestoresTheText() async throws {
+        let (saved, replies) = try await run(
+            #"<w:p><w:r><w:t>a</w:t></w:r><w:del w:id="5" \#(Self.by)><w:r><w:delText xml:space="preserve"> b</w:delText></w:r></w:del></w:p>"#,
+            [("reject_revision", ["revision_id": .int(5)]), ("get_paragraphs", [:])])
+        XCTAssertFalse(saved.contains("delText") || saved.contains("<w:del "), saved)
+        XCTAssertTrue(saved.contains(#"<w:t xml:space="preserve"> b</w:t>"#), saved)
+        XCTAssertTrue(replies[1].contains("a b"), replies[1])
+    }
+
+    // MARK: - #296: formatting of tracked text
+
+    func testInsertedRevisionTakesTheFormattingAroundIt() async throws {
+        let rPr = #"<w:rPr><w:rFonts w:ascii="Times New Roman" w:eastAsia="TestFontA" w:hAnsi="Times New Roman"/><w:color w:val="4472C4"/><w:sz w:val="28"/></w:rPr>"#
+        let body = #"<w:p><w:r>\#(rPr)<w:t xml:space="preserve">Alpha beta </w:t></w:r><w:r>\#(rPr)<w:t>gamma delta.</w:t></w:r></w:p>"#
+        for position in [0, 6, 23] {
+            let (saved, _) = try await run(body, track: true, [
+                ("insert_text_as_revision", ["paragraph_index": .int(0), "position": .int(position), "text": .string("NEW ")])])
+            let inserted = try XCTUnwrap(saved.components(separatedBy: "<w:ins ").last?.components(separatedBy: "</w:ins>").first)
+            XCTAssertTrue(inserted.contains("NEW "), saved)
+            for part in [#"w:eastAsia="TestFontA""#, #"<w:color w:val="4472C4"/>"#, #"<w:sz w:val="28"/>"#] {
+                XCTAssertTrue(inserted.contains(part), inserted)
+            }
+        }
     }
 
     // MARK: - export_script / execute_script: what the library added
