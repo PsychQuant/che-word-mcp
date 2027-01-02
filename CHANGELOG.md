@@ -50,9 +50,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 補上 #280 的 MCP 端回歸測試：在修訂上方插入段落後，`accept_revision`／`reject_revision` 仍作用在同一筆修訂。
   修正本身在 4.10.0（函式庫端）。
 - **`export_script` 讀到損毀的 oplog sidecar 時，錯誤會寫出檔案與行號**（#346）：過去只回通用文字。行號是檔案裡的實際行號（含空行）；`from_oplog` 與 `paragraphs_only` 都適用。
+- **只接受固定值的字串參數，值或型別不合時回 `isError` 並寫出參數名稱**（#253，**行為改變**）。過去會安靜套用別的值並回報成功的有：`set_paragraph_format`／`create_style`／`update_style` 的 `alignment`、`set_table_style` 的 `border_style`、`set_paragraph_shading` 的 `pattern`、`insert_if_field` 的 `operator`（未知的運算子寫成 `=`）、`list_all_formatted_text` 的 `format_type`（回報找不到文字）、`insert_page_number` 的 `format`，以及 `restrict_editing_region` 的 `editor`／`editor_group`（型別不對時開放給所有人）。
+- **說明裡寫了、實際卻不能用的值改為可用**（#253）：`set_table_style` 的 `border_style: "none"`（過去畫成單線）、`set_paragraph_border` 的 `border_type`（過去只讀沒有寫在 schema 裡的 `type`，兩個名稱現在都接受）、`insert_content_control` 的 `type: "plainText"` 與 `lock_type: "unlocked"`、`set_table_conditional_style` 的 `bandedRows`／`bandedCols`。
 
 ### Changed
 
+- **`tools/list` 對只接受固定值的字串參數一律列出 `enum`**（#253，59 個參數），並補上 `set_paragraph_shading` 的 `pattern` 與 `insert_content_control` 的 `lock_type`。測試會逐一呼叫每個列出的值，也會檢查程式裡拿來和固定值比對的參數都有列出。
 - **`insert_paragraph` 以 `after_text`／`before_text` 定位且未給 `style` 時，照 Word 按 Enter 的
   規則沿用 anchor 格式**（#275）。`after_text`（在段尾按 Enter）：anchor 樣式有 `w:next`（例如
   標題 1 → 內文）時改用該樣式，不帶 anchor 的直接格式；否則沿用段落屬性（編號、大綱層級延續）。

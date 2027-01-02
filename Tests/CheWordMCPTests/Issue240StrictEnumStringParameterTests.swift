@@ -403,8 +403,8 @@ final class Issue240StrictEnumStringParameterTests: XCTestCase {
         ]
 
         XCTAssertEqual(
-            found, expectedTopLevel,
-            "tools/list enum-declared string parameters (top-level or nested in an array item) changed — add/remove a matching strict-validation test in this file. Found: \(found.sorted()), expected: \(expectedTopLevel.sorted())"
+            found, expectedTopLevel.union(Issue253EnumSchemaTests.coveredParameters),
+            "tools/list enum-declared string parameters (top-level or nested in an array item) changed — add/remove a matching strict-validation test in this file or a case in Issue253EnumSchemaTests. Found: \(found.sorted()), expected: \(expectedTopLevel.sorted())"
         )
     }
 
