@@ -3504,7 +3504,7 @@ actor WordMCPServer {
                         ]),
                         "author": .object([
                             "type": .string("string"),
-                            "description": .string("修訂作者名稱（可選）")
+                            "description": .string("修訂作者名稱（可選）。文件裡已有只差大小寫或前後空白的作者時，回覆附上 Advisory 並寫出既有的寫法，不會自動改名（#287）")
                         ])
                     ]),
                     "required": .array([.string("doc_id")])
@@ -12936,6 +12936,17 @@ actor WordMCPServer {
         return String(text.suffix(maxLength))
     }
 
+    /// #287: the names in `known` that are `author` except for letter case and
+    /// whitespace at the ends. Empty when `author` itself is among them: the
+    /// caller then continues with a spelling the document has.
+    static func sameNameSpelledDifferently(_ author: String, among known: [String]) -> [String] {
+        func folded(_ name: String) -> String {
+            name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
+        guard !known.contains(author), !folded(author).isEmpty else { return [] }
+        return Set(known.filter { folded($0) == folded(author) }).sorted()
+    }
+
     private func enableTrackChanges(args: [String: Value]) async throws -> String {
         guard let docId = args["doc_id"]?.stringValue else {
             throw WordError.missingParameter("doc_id")
@@ -12948,6 +12959,12 @@ actor WordMCPServer {
         // #275 round 4: insert_paragraph writes the session author by default.
         if let bad = Self.firstXMLIllegalScalar(in: author) {
             throw ToolRefusal("enable_track_changes: author contains U+\(String(bad.value, radix: 16, uppercase: true)), which XML 1.0 cannot store")
+        }
+        let people = extractPeople(readArchivePart(docId: docId, partPath: "word/people.xml") ?? "").map(\.author)
+        let known = people + doc.revisions.revisions.map(\.author)
+        for existing in Self.sameNameSpelledDifferently(author, among: known) {
+            recordAdvisory(
+                "this document already has the reviewer '\(existing)', which differs from '\(author)' only in letter case or spaces. Word treats them as two people. To keep one, call enable_track_changes again with author '\(existing)'.")
         }
         doc.enableTrackChanges(author: author)
         trackChangesOptedIn[docId] = true
