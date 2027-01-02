@@ -18,6 +18,8 @@ The tool SHALL resolve `author` via 3-tier fallback: (1) explicit arg if provide
 
 The tool SHALL return error `out_of_bounds` when `paragraph_index` or `position` is invalid.
 
+`position` SHALL count the characters that the read tools show: inserted text counts, deleted text does not. The offsets of `delete_text_as_revision` and `move_text_as_revision` SHALL follow the same rule. The three tools SHALL refuse, and leave the document unchanged, when the edit is inside a tracked insertion or move, when it would split a run or cover content that holds more than text (a tab, break, field character, note reference, picture or equation), and when `text` or `author` has a character that XML 1.0 cannot store.
+
 #### Scenario: Insert "Hello " at position 0 of paragraph 0
 
 - **GIVEN** a document with paragraph 0 containing run text "World"
@@ -3712,6 +3714,16 @@ The tool SHALL accept two optional arguments for a tracked insertion: `author`, 
 - **GIVEN** a session opened with `track_changes: false`
 - **WHEN** `insert_paragraph` is called with `author: 42` and `date: 5`
 - **THEN** the paragraph is inserted and the result is not an error
+
+---
+### Requirement: replace_text refuses in a session that opted in to track changes
+
+In a session that opted in to track changes, `replace_text` and `replace_text_batch` SHALL return an error that names `delete_text_as_revision` and `insert_text_as_revision`, and SHALL leave the document unchanged. They SHALL NOT write an untracked replacement. When only the file is in review mode, they work as without track changes.
+
+#### Scenario: Replacement in a session that opted in
+
+- **WHEN** `enable_track_changes` was called and `replace_text` is called with text that is in the document
+- **THEN** the tool returns an error and the saved document still has the text
 
 ---
 ### Requirement: Opting in to track changes sets the author of the session
