@@ -47,6 +47,12 @@ final class CreateDocumentTrackChangesDefaultTests: XCTestCase {
         return String(decoding: data, as: UTF8.self)
     }
 
+    /// ooxml-swift up to 3.22.0 writes `<w:trackChanges/>`, later versions
+    /// `<w:trackRevisions/>`, the element Word uses (PsychQuant/ooxml-swift#227).
+    private func turnsTrackingOn(_ settings: String) -> Bool {
+        settings.contains("<w:trackRevisions/>") || settings.contains("<w:trackChanges/>")
+    }
+
     func testNewDocumentDoesNotShipInTrackChangesMode() async throws {
         let server = await WordMCPServer()
         let out = text(await server.invokeToolForTesting(
@@ -65,7 +71,7 @@ final class CreateDocumentTrackChangesDefaultTests: XCTestCase {
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: path), "the document SHALL be saved")
         let settings = try settingsXML(of: path)
-        XCTAssertFalse(settings.contains("<w:trackChanges/>"),
+        XCTAssertFalse(turnsTrackingOn(settings),
                        "a new document SHALL NOT ship with track-changes mode on")
     }
 
@@ -85,7 +91,7 @@ final class CreateDocumentTrackChangesDefaultTests: XCTestCase {
             arguments: ["doc_id": .string("d"), "path": .string(path)])
 
         let settings = try settingsXML(of: path)
-        XCTAssertTrue(settings.contains("<w:trackChanges/>"),
+        XCTAssertTrue(turnsTrackingOn(settings),
                       "an explicitly requested mode SHALL reach settings.xml")
     }
 

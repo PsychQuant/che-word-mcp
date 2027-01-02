@@ -1699,7 +1699,7 @@ actor WordMCPServer {
                             "type": .string("boolean"),
                             "description": .string("是否在每次編輯後自動存檔到已知路徑（新文件仍需先手動存檔一次）")
                         ]),
-                        "track_changes": .object(["type": .string("boolean"), "description": .string("是否啟用追蹤修訂（預設 false）。新建文件沒有既有內容可追蹤；傳 true 才會在 settings.xml 寫入 <w:trackChanges/>，之後的 insert_paragraph 也會以追蹤修訂插入")])
+                        "track_changes": .object(["type": .string("boolean"), "description": .string("是否啟用追蹤修訂（預設 false）。新建文件沒有既有內容可追蹤；傳 true 才會在 settings.xml 寫入修訂設定，之後的 insert_paragraph 也會以追蹤修訂插入")])
                     ]),
                     "required": .array([.string("doc_id")])
                 ])
@@ -8299,7 +8299,7 @@ actor WordMCPServer {
         // cosmetic: `enforceTrackChangesIfNeeded` runs on every dirty store and
         // re-enables track changes whenever `documentTrackChangesEnforced` is
         // true, so the first insert_paragraph would put the mode back and the
-        // saved settings.xml would still carry <w:trackChanges/>.
+        // saved settings.xml would still turn tracking on.
         //
         // That is what #13 missed — it added this override to open_document and
         // not here, so the two entry points disagreed for two major versions
