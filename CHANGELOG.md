@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **11 個編輯工具在開啟既有檔案後的改動會寫進存檔**（#357）。原本工具與存檔都回報成功，存出的檔案卻沒有變：`add_row_to_table`、`add_column_to_table`、`delete_row_from_table`、`delete_column_from_table`、`insert_symbol`、`insert_horizontal_line`、`insert_continuous_section_break`、`set_keep_with_next`、`set_keep_lines`、`set_page_break_before`、`set_widow_orphan`。原因與 #245 相同；加了一個測試，直接改本文而沒有標記的 handler 會讓它失敗。
 - **`set_widow_orphan` 寫的是 `<w:widowControl>`**（#357）。原本設定的是「段落中不分頁」（`keepLines`），`enable: false` 還會把既有的 `keepLines` 拿掉；現在不再碰 `keepLines`。
+- **上面這些工具的改動開始寫進存檔後，另外四處會寫錯的地方**（#357）：`insert_symbol` 的 `position: "start"` 在開啟的檔案上把符號放到段尾；`insert_horizontal_line` 蓋掉段落原有的上、左、右等邊框，現在只設下邊框；`delete_row_from_table` 刪掉最後一列、`delete_column_from_table` 刪掉某一列的最後一格，會留下不合規格的空表格，現在回 `isError` 並指向 `delete_table`。
+  - 已知限制（沒有改）：編輯帶有分節設定（`w:pPr` 裡的 `w:sectPr`）的段落，存檔後該分節設定會遺失，所有走同一條路徑的段落工具都一樣（PsychQuant/ooxml-swift#228）。
 - **7 個只回報成功、不寫入的工具改回 `isError`**（#310，行為變更）：`set_language`、`set_text_direction`、`set_line_numbers`、`insert_index_entry`、`set_table_alignment`、`set_cell_vertical_alignment`、`insert_cross_reference` 現在回報尚未實作，並寫出缺少的是哪個 OOXML 元素；工具說明與 README 同步。
 - **`insert_paragraph` 在本 session 開啟修訂時改為追蹤修訂插入**（#275）。過去即使
   `open_document(track_changes: true)` 並呼叫 `enable_track_changes(author:)`，新段落仍以原文寫入——

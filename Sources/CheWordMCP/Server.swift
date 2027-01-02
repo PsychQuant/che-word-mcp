@@ -7148,7 +7148,7 @@ actor WordMCPServer {
             // 13.11 delete_row_from_table - 刪除表格列
             Tool(
                 name: "delete_row_from_table",
-                description: "從表格中刪除一列",
+                description: "從表格中刪除一列。表格只剩一列時回 isError，請改用 delete_table",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -7172,7 +7172,7 @@ actor WordMCPServer {
             // 13.12 delete_column_from_table - 刪除表格欄
             Tool(
                 name: "delete_column_from_table",
-                description: "從表格中刪除一欄",
+                description: "從表格中刪除一欄。有任何一列只剩一格時回 isError，請改用 delete_table",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -18170,6 +18170,10 @@ actor WordMCPServer {
             }
 
             if position == "start" {
+                // A paragraph read from a file is written in source order, and a
+                // run without a position goes last: "start" landed at the end
+                // (#357). Runs win a tie, so the first child's position is enough.
+                symbolRun.position = Self.firstSourcePosition(in: para)
                 para.runs.insert(symbolRun, at: 0)
             } else {
                 para.runs.append(symbolRun)
@@ -18186,6 +18190,20 @@ actor WordMCPServer {
         }
         result += " at \(position) of paragraph \(paragraphIndex)"
         return result
+    }
+
+    /// The lowest source position among the children of a paragraph read from a
+    /// file; nil for a paragraph built in the session, which is written in array
+    /// order (#357).
+    private static func firstSourcePosition(in para: Paragraph) -> Int? {
+        var positions: [Int?] = para.runs.map(\.position) + para.hyperlinks.map(\.position)
+        positions += para.fieldSimples.map(\.position) + para.alternateContents.map(\.position)
+        positions += para.bookmarkMarkers.map(\.position) + para.commentRangeMarkers.map(\.position)
+        positions += para.permissionRangeMarkers.map(\.position) + para.proofErrorMarkers.map(\.position)
+        positions += para.smartTags.map(\.position) + para.customXmlBlocks.map(\.position)
+        positions += para.bidiOverrides.map(\.position) + para.unrecognizedChildren.map(\.position)
+        positions += para.contentControls.map(\.position)
+        return positions.compactMap { $0 }.filter { $0 > 0 }.min()
     }
 
     /// 設定文字方向
@@ -18330,7 +18348,10 @@ actor WordMCPServer {
             }
 
             let borderStyle = ParagraphBorderStyle(type: borderType, color: color, size: size, space: 1)
-            para.properties.border = ParagraphBorder(bottom: borderStyle)
+            // Only the bottom edge: the paragraph keeps its other borders (#357).
+            var border = para.properties.border ?? ParagraphBorder()
+            border.bottom = borderStyle
+            para.properties.border = border
             doc.body.children[actualIndex] = .paragraph(para)
         }
 
@@ -20229,6 +20250,10 @@ actor WordMCPServer {
                 throw WordError.invalidIndex(rowIndex)
             }
 
+            // A table without rows is not a valid `<w:tbl>` (#357).
+            guard tbl.rows.count > 1 else {
+                throw ToolRefusal("delete_row_from_table: row \(rowIndex) is the only row of table \(tableIndex); use delete_table to remove the table")
+            }
             tbl.rows.remove(at: rowIndex)
             doc.body.children[actualIndex] = .table(tbl)
         }
@@ -20268,6 +20293,10 @@ actor WordMCPServer {
             for rowIdx in 0..<tbl.rows.count {
                 guard colIndex >= 0 && colIndex < tbl.rows[rowIdx].cells.count else {
                     throw WordError.invalidIndex(colIndex)
+                }
+                // A row without cells is not a valid `<w:tr>` (#357).
+                guard tbl.rows[rowIdx].cells.count > 1 else {
+                    throw ToolRefusal("delete_column_from_table: row \(rowIdx) of table \(tableIndex) has only one cell (a merged cell counts as one) and cannot be left without any; use delete_table to remove the whole table")
                 }
                 tbl.rows[rowIdx].cells.remove(at: colIndex)
             }

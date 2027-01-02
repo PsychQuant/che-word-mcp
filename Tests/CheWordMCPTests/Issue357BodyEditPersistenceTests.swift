@@ -28,7 +28,7 @@ final class Issue357BodyEditPersistenceTests: XCTestCase {
     }
 
     /// Three paragraphs ("one", "two", "three") and one 2x2 table.
-    private func makeFixture() throws -> URL {
+    private func makeFixture(adjust: (inout WordDocument) -> Void = { _ in }) throws -> URL {
         var doc = WordDocument()
         for text in ["one", "two", "three"] {
             doc.body.children.append(.paragraph(Paragraph(runs: [Run(text: text)])))
@@ -40,6 +40,7 @@ final class Issue357BodyEditPersistenceTests: XCTestCase {
             ])
         }
         doc.body.children.append(.table(Table(rows: [row(0), row(1)])))
+        adjust(&doc)
         let url = temporaryURL("fixture")
         try DocxWriter.write(doc, to: url)
         return url
@@ -54,9 +55,10 @@ final class Issue357BodyEditPersistenceTests: XCTestCase {
     /// Opens the fixture, calls `tool`, saves elsewhere; returns the saved `word/document.xml`.
     private func savedXML(
         after tool: String, _ arguments: [String: Value],
-        file: StaticString = #filePath, line: UInt = #line
+        file: StaticString = #filePath, line: UInt = #line,
+        adjust: (inout WordDocument) -> Void = { _ in }
     ) async throws -> String {
-        let source = try makeFixture()
+        let source = try makeFixture(adjust: adjust)
         let target = temporaryURL("saved")
         defer {
             try? FileManager.default.removeItem(at: source)
@@ -131,6 +133,30 @@ final class Issue357BodyEditPersistenceTests: XCTestCase {
         XCTAssertTrue(xml.contains("<w:type w:val=\"continuous\"/>"), xml)
     }
 
+    /// A paragraph read from a file is written in source order; the new run has to come first.
+    func testInsertSymbolAtTheStartComesBeforeTheText() async throws {
+        let xml = try await savedXML(after: "insert_symbol", [
+            "paragraph_index": .int(0), "char": .string("2603"), "position": .string("start"),
+        ])
+        let symbol = try XCTUnwrap(xml.range(of: "\u{2603}")), text = try XCTUnwrap(xml.range(of: ">one</w:t>"))
+        XCTAssertLessThan(symbol.lowerBound, text.lowerBound, xml)
+    }
+
+    /// The line is the bottom border; the borders the paragraph already has stay.
+    func testInsertHorizontalLineKeepsTheOtherBorders() async throws {
+        let style = ParagraphBorderStyle(type: .single, color: "00FF00", size: 4, space: 1)
+        let xml = try await savedXML(
+            after: "insert_horizontal_line", ["paragraph_index": .int(1), "color": .string("FF0000")]
+        ) { doc in
+            guard case .paragraph(var para) = doc.body.children[1] else { return }
+            para.properties.border = ParagraphBorder(top: style, left: style)
+            doc.body.children[1] = .paragraph(para)
+        }
+        let p = paragraph(with: "two", in: xml)
+        XCTAssertTrue(p.contains("<w:top ") && p.contains("<w:left "), p)
+        XCTAssertTrue(p.contains("<w:bottom ") && p.contains("FF0000"), p)
+    }
+
     // MARK: - set_widow_orphan
 
     /// It used to set `keepLines`, a different property: "keep lines together", not widow control.
@@ -203,6 +229,23 @@ final class Issue357BodyEditPersistenceTests: XCTestCase {
         XCTAssertEqual(count("</w:tc>", in: xml), 2)
         XCTAssertFalse(xml.contains("r0c1") || xml.contains("r1c1"))
         XCTAssertTrue(xml.contains("r0c0") && xml.contains("r1c0"))
+    }
+
+    /// `<w:tbl>` without rows and `<w:tr>` without cells are not valid, so the last one is refused.
+    func testDeletingTheLastRowOrColumnIsRefused() async throws {
+        for (tool, key) in [("delete_row_from_table", "row_index"), ("delete_column_from_table", "col_index")] {
+            let source = try makeFixture()
+            defer { try? FileManager.default.removeItem(at: source) }
+            let server = await WordMCPServer()
+            _ = await server.invokeToolForTesting(
+                name: "open_document", arguments: ["path": .string(source.path), "doc_id": .string("d")])
+            let arguments: [String: Value] = ["doc_id": .string("d"), "table_index": .int(0), key: .int(0)]
+            let first = await server.invokeToolForTesting(name: tool, arguments: arguments)
+            XCTAssertFalse(first.isError == true, textOf(first))
+            let last = await server.invokeToolForTesting(name: tool, arguments: arguments)
+            XCTAssertEqual(last.isError, true, textOf(last))
+            XCTAssertTrue(textOf(last).contains("delete_table"), textOf(last))
+        }
     }
 
     // MARK: - The same shape elsewhere
