@@ -600,4 +600,121 @@ final class Issue90MathScriptMatchOptionsTests: XCTestCase {
         )
         XCTAssertTrue(textOf(r).contains("1 applied"), textOf(r))
     }
+
+    // MARK: - #355: the gaps left in the tests and the documents
+
+    private static let flagOn: Value = .object(["math_script_insensitive": .bool(true)])
+
+    /// A document of three paragraphs, the second of which holds `anchor`.
+    private func makeThreeParagraphFixture(anchor: String) throws -> URL {
+        var doc = WordDocument()
+        for text in ["First paragraph.", "Under \(anchor) the statistic is centred.", "Last paragraph."] {
+            doc.body.children.append(.paragraph(Paragraph(runs: [Run(text: text)])))
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("issue355_\(UUID().uuidString).docx")
+        try DocxWriter.write(doc, to: url)
+        return url
+    }
+
+    /// The body paragraphs of the open document `docId`, saved and read back.
+    private func savedParagraphs(_ server: WordMCPServer, _ docId: String) async throws -> [String] {
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("issue355_out_\(UUID().uuidString).docx")
+        defer { try? FileManager.default.removeItem(at: out) }
+        let save = await server.invokeToolForTesting(
+            name: "save_document", arguments: ["doc_id": .string(docId), "path": .string(out.path)])
+        XCTAssertNotEqual(save.isError, true, textOf(save))
+        var saved = try DocxReader.read(from: out)
+        defer { saved.close() }
+        return saved.getParagraphs().map { $0.getText() }
+    }
+
+    func testInsertCaptionAfterUnicodeSubscriptNeedleWithFlagOn() async throws {
+        let fixture = try makeThreeParagraphFixture(anchor: "H0")
+        defer { try? FileManager.default.removeItem(at: fixture) }
+        let server = await WordMCPServer()
+        _ = await server.invokeToolForTesting(
+            name: "open_document", arguments: ["path": .string(fixture.path), "doc_id": .string("caption-1")])
+        var arguments: [String: Value] = [
+            "doc_id": .string("caption-1"), "label": .string("Figure"), "caption_text": .string("Sample"),
+            "after_text": .string("H₀"),
+        ]
+        let withoutFlag = await server.invokeToolForTesting(name: "insert_caption", arguments: arguments)
+        XCTAssertEqual(withoutFlag.isError, true, textOf(withoutFlag))
+
+        arguments["match_options"] = Self.flagOn
+        let withFlag = await server.invokeToolForTesting(name: "insert_caption", arguments: arguments)
+        XCTAssertNotEqual(withFlag.isError, true, textOf(withFlag))
+        let texts = try await savedParagraphs(server, "caption-1")
+        XCTAssertEqual(texts.count, 4, "\(texts)")
+        XCTAssertTrue(texts[2].hasPrefix("Figure") && texts[2].contains("Sample"), "the caption stands below its anchor: \(texts)")
+    }
+
+    func testInsertParagraphWithFlagOnLandsDirectlyAfterItsAnchor() async throws {
+        // The document form and the anchor form, in both directions.
+        for (document, needle) in [("H0", "H₀"), ("H₀", "H0")] {
+            let fixture = try makeThreeParagraphFixture(anchor: document)
+            defer { try? FileManager.default.removeItem(at: fixture) }
+            let server = await WordMCPServer()
+            _ = await server.invokeToolForTesting(
+                name: "open_document", arguments: ["path": .string(fixture.path), "doc_id": .string("place-1")])
+            var arguments: [String: Value] = [
+                "doc_id": .string("place-1"), "text": .string("New paragraph."), "after_text": .string(needle),
+            ]
+            let withoutFlag = await server.invokeToolForTesting(name: "insert_paragraph", arguments: arguments)
+            XCTAssertEqual(withoutFlag.isError, true, textOf(withoutFlag))
+
+            arguments["match_options"] = Self.flagOn
+            let withFlag = await server.invokeToolForTesting(name: "insert_paragraph", arguments: arguments)
+            XCTAssertNotEqual(withFlag.isError, true, textOf(withFlag))
+            let texts = try await savedParagraphs(server, "place-1")
+            XCTAssertEqual(
+                texts,
+                ["First paragraph.", "Under \(document) the statistic is centred.", "New paragraph.", "Last paragraph."])
+        }
+    }
+
+    /// The READMEs say which tools match in both directions and which convert only the text to find.
+    func testASCIINeedleAgainstUnicodeSubscriptInTheDocument() async throws {
+        let fixture = try makeThreeParagraphFixture(anchor: "H₀")
+        defer { try? FileManager.default.removeItem(at: fixture) }
+        let server = await WordMCPServer()
+        _ = await server.invokeToolForTesting(
+            name: "open_document", arguments: ["path": .string(fixture.path), "doc_id": .string("reverse-1")])
+        for name in ["search_text", "search_text_with_formatting"] {
+            let found = await server.invokeToolForTesting(
+                name: name,
+                arguments: ["doc_id": .string("reverse-1"), "query": .string("H0"), "match_options": Self.flagOn])
+            XCTAssertTrue(textOf(found).contains("math_script_normalized"), "\(name): \(textOf(found))")
+        }
+        let batch = await server.invokeToolForTesting(
+            name: "search_text_batch",
+            arguments: ["doc_id": .string("reverse-1"), "queries": .array([.string("H0")]), "match_options": Self.flagOn])
+        XCTAssertTrue(textOf(batch).contains("math_script_normalized"), textOf(batch))
+        let replaced = await server.invokeToolForTesting(
+            name: "replace_text",
+            arguments: ["doc_id": .string("reverse-1"), "find": .string("H0"), "replace": .string("X"),
+                        "match_options": Self.flagOn])
+        XCTAssertTrue(textOf(replaced).contains("Replaced 0"), textOf(replaced))
+    }
+
+    /// The tools whose schema takes `match_options`, and the line of each README that names them.
+    func testSchemasAndREADMEsNameTheSameToolsForMatchOptions() async throws {
+        let tools = await WordMCPServer().toolsForTesting()
+        let withOption = Set(tools.filter {
+            $0.inputSchema.objectValue?["properties"]?.objectValue?["match_options"] != nil
+        }.map(\.name))
+        for name in ["insert_paragraph", "insert_equation", "insert_image_from_path", "insert_caption"] {
+            XCTAssertTrue(withOption.contains(name), "the schema of \(name) does not take match_options")
+        }
+        let registered = Set(tools.map(\.name))
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        for file in ["README.md", "README_zh-TW.md"] {
+            let readme = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
+            let lines = readme.components(separatedBy: "\n").filter { $0.contains("math_script_insensitive") }
+            XCTAssertEqual(lines.count, 1, "\(file) explains the option in one line")
+            let named = Set((lines.first ?? "").components(separatedBy: "`")).intersection(registered)
+            XCTAssertEqual(named, withOption, file)
+        }
+    }
 }

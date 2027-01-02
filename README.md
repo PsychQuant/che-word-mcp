@@ -310,7 +310,7 @@ for the per-tool inventory before reusing an index across tools.
 | `get_document_text` | Full plain text of a .docx (alias of `get_text`; Direct Mode) |
 | `get_paragraph_runs` | Runs of one paragraph with their formatting (colour, bold, italic, …) |
 | `get_text_with_formatting` | Document text with formatting written as Markdown marks (`**bold**`, `*italic*`, `{{color:red}}`) |
-| `estimate_paragraph_for_page` | **v3.18.0+** — estimate a Word UI page number to a `get_paragraphs` candidate range (heuristic JSON with confidence + warning). See [docs/estimate-paragraph-for-page.md](docs/estimate-paragraph-for-page.md) for the `chars_per_page` derivation formula, confidence-tier table, and known limitations (Direct Mode). |
+| `estimate_paragraph_for_page` | **v3.18.0+** — estimate a Word UI page number to a `get_paragraphs` candidate range (heuristic JSON with confidence + warning). See [docs/estimate-paragraph-for-page.md](docs/estimate-paragraph-for-page.md) for the `chars_per_page` derivation formula, confidence-tier table, and known limitations. `page` takes 1 to 100000, `chars_per_page` 1 to 200000 and `context_paragraphs` 0 to 1024 (Direct Mode). |
 | `insert_paragraph` | Insert a new paragraph. A tracked insertion (optional `author`, `date`; the result names the revision id) when this session turned track changes on. With `after_text` / `before_text` and no `style` it takes the formatting Word's Enter would give it; `inherit_format: false` turns that off |
 | `insert_text` | Insert text at a position inside a paragraph |
 | `update_paragraph` | Update paragraph content |
@@ -327,6 +327,8 @@ for the per-tool inventory before reusing an index across tools.
 | `search_text_with_formatting` | Find text and return each match with its formatting marks |
 | `search_by_formatting` | Find text that carries a given format (e.g. red, bold) |
 | `list_all_formatted_text` | List all text with one format (`format_type`: italic, bold, underline, color, highlight, strikethrough) |
+
+**Matching math symbols**: `match_options: { "math_script_insensitive": true }` ignores Unicode subscripts, superscripts and combining accents when a text is looked up, so `H₀` matches `H0` and `X̄` matches `X`. It is off by default, and any other key in `match_options` is refused. `insert_paragraph`, `insert_equation`, `insert_image_from_path` and `insert_caption` take it for their `after_text` / `before_text` anchors; `search_text`, `search_text_batch` and `search_text_with_formatting` take it for the query; in all of these it works in both directions. `replace_text` and `replace_text_batch` convert only the text to find, so `H₀` finds `H0` in the document, but `H0` does not find `H₀`.
 
 ### Formatting (4 tools)
 

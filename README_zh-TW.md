@@ -216,7 +216,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `get_document_text` | 取得 .docx 檔案的完整純文字內容（get_text 的別名，Direct Mode, Tier 1） |
 | `get_paragraph_runs` | 取得指定段落的所有 runs（文字片段）及其格式資訊，包含顏色、粗體、斜體等 |
 | `get_text_with_formatting` | 取得文件文字，格式以 Markdown 記號標出（粗體、斜體、`{{color:red}}`） |
-| `estimate_paragraph_for_page` | 估算 Word UI 第 N 頁大約落在哪些 get_paragraphs 段落索引（支援 Direct Mode） |
+| `estimate_paragraph_for_page` | 估算 Word UI 第 N 頁大約落在哪些 get_paragraphs 段落索引。`page` 為 1 到 100000，`chars_per_page` 為 1 到 200000，`context_paragraphs` 為 0 到 1024；每頁字元數的預設公式與限制見 [docs/estimate-paragraph-for-page.md](docs/estimate-paragraph-for-page.md)（支援 Direct Mode） |
 | `insert_paragraph` | 插入新段落。本 session 開啟修訂時以追蹤修訂插入（可帶 `author`、`date`，結果附修訂 id）；以 `after_text`／`before_text` 定位且沒給 `style` 時，照 Word 按 Enter 的規則沿用格式，`inherit_format: false` 可關閉 |
 | `insert_text` | 在指定段落的指定位置插入文字 |
 | `update_paragraph` | 更新段落內容 |
@@ -233,6 +233,8 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `search_text_with_formatting` | 搜尋文字並返回匹配位置及其格式標記（粗體、斜體、顏色等） |
 | `search_by_formatting` | 搜尋具有特定格式的文字（如紅色、粗體） |
 | `list_all_formatted_text` | 列出所有具有特定格式的文字 |
+
+**比對數學符號**：`match_options: { "math_script_insensitive": true }` 在比對文字時忽略 Unicode 上下標與組合重音符號，`H₀` 可以對到 `H0`，`X̄` 可以對到 `X`。預設關閉；`match_options` 裡有其他 key 會拒絕。`insert_paragraph`、`insert_equation`、`insert_image_from_path`、`insert_caption` 用在 `after_text`／`before_text` 定位，`search_text`、`search_text_batch`、`search_text_with_formatting` 用在查詢文字，這些工具兩個方向都能對到。`replace_text` 與 `replace_text_batch` 只轉換要尋找的文字：`H₀` 找得到文件裡的 `H0`，`H0` 找不到文件裡的 `H₀`。
 
 ### 格式化 (4 個)
 

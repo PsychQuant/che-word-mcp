@@ -5534,15 +5534,15 @@ actor WordMCPServer {
                         ]),
                         "page": .object([
                             "type": .string("integer"),
-                            "description": .string("Word UI 頁碼（1-based；page=1 表示第一頁）")
+                            "description": .string("Word UI 頁碼（1-based；page=1 表示第一頁），1 到 100000")
                         ]),
                         "chars_per_page": .object([
                             "type": .string("integer"),
-                            "description": .string("可選校準值。若提供，直接使用此每頁字元數；否則依 section page size / margins 估算。")
+                            "description": .string("可選校準值，1 到 200000。若提供，直接使用此每頁字元數；否則依 section page size / margins 估算。預設公式針對 12pt 單欄中英文混排，英文單欄或其他版面請自行指定：Word 字數統計的「字元數（含空白）」除以 Word 顯示的頁數。")
                         ]),
                         "context_paragraphs": .object([
                             "type": .string("integer"),
-                            "description": .string("可選，向前/向後擴張的段落數（預設 2；設 0 可取得純估計範圍）")
+                            "description": .string("可選，向前/向後擴張的段落數，0 到 1024（預設 2；設 0 可取得純估計範圍）")
                         ])
                     ]),
                     "required": .array([.string("page")])
@@ -15751,11 +15751,12 @@ actor WordMCPServer {
         walk(doc.body.children, normalizedQuery: nil)
 
         // #151: only attempted when the exact pass found nothing AND the
-        // flag is on AND canonicalizing the query actually changes it
-        // (otherwise it's identical work the exact pass above already did).
+        // flag is on. A query that canonicalizing leaves as it is still
+        // needs the pass, because it canonicalizes the document's text too:
+        // `H0` must find a literal `H₀` (#355).
         if results.isEmpty, matchOptions.mathScriptInsensitive {
             let canonQuery = AnchorLookupOptions.canonicalizeMathScriptVariants(query)
-            if !canonQuery.isEmpty, canonQuery != query {
+            if !canonQuery.isEmpty {
                 paraIndex = 0
                 tableIndex = 0
                 walk(doc.body.children, normalizedQuery: nil, canonQuery: canonQuery)

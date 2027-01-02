@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 補上 #280 的 MCP 端回歸測試：在修訂上方插入段落後，`accept_revision`／`reject_revision` 仍作用在同一筆修訂。
   修正本身在 4.10.0（函式庫端）。
 - **`insert_image_watermark` 的拒絕訊息改寫成做得到的步驟**（#337，**行為改變**：只有訊息文字）。以 `create_document` 新建、還沒從磁碟讀回的文件，訊息原本叫人存檔後用 `open_document` 重新開啟，但同一個 `doc_id` 還開著時 `open_document` 會拒絕；現在寫 `save_document` 之後對同一個 `doc_id` 呼叫 `reload_from_disk`，或 `close_document` 之後再 `open_document`。規格同時補上這一條，並訂正 `replace_content_control_content`（不檢查 SDT 的類型）與文件測試規格的措辭。
+- **`search_text`／`search_text_batch` 開啟 `match_options.math_script_insensitive` 時，查詢 `H0` 找得到文件裡的 `H₀`**（#355，**行為改變**）。原本查詢文字本身沒有上下標字元時，不會再做正規化比對，只有 `H₀` 找 `H0` 這個方向有效；定位文字與 `search_text_with_formatting` 本來就兩個方向都能對到。
 
 ### Changed
 
@@ -69,6 +70,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - 規格寫進「用 Markdown parser 再讀一次 README」這一條（測試已經在做，規格原本沒有寫），並把放錯 Scenario 的 Example 移到正確的地方，補上漏寫的 Tab、檔案結尾與全形數字。
   - Direct Mode 計數行打錯字時，少了粗體記號或大小寫寫錯也會指向那一行，不再指向別處用到同樣字眼的粗體說明。
 - **停止追蹤 `mcpb/server/CheWordMCP` 與 `mcpb/che-word-mcp.mcpb`**（#309）。兩個都是建置產物，`.gitignore` 早就列了，但它們在規則加進來之前已被追蹤，一直停在 v3.18.0。發版腳本重新編譯 binary，不讀這兩個檔案；有測試擋住再把建置產物加進版控。既有的 clone 下次 `git pull` 會刪掉這兩個檔案，需要時照 `CLAUDE.md` 的步驟重新編譯。
+- **`match_options` 與 `estimate_paragraph_for_page` 的說明補齊**（#355）。
+  - 兩份 README 說明 `match_options.math_script_insensitive`：哪些工具支援、兩個方向都能對到的是哪些，以及 `replace_text`／`replace_text_batch` 只轉換要尋找的文字。
+  - `estimate_paragraph_for_page` 的參數說明寫出範圍：`page` 1 到 100000、`chars_per_page` 1 到 200000、`context_paragraphs` 0 到 1024，並寫出英文單欄等版面怎麼量 `chars_per_page`。
 
 ## [5.0.0] - 2026-12-26
 
