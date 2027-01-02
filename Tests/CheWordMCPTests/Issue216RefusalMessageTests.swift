@@ -349,12 +349,12 @@ final class Issue216RefusalMessageTests: XCTestCase {
             delete(3, 2, "start must be <= end (end=2), got start=3"),
             delete(0, 99, "end must be <= paragraph length 4, got end=99"),
             Refusal(tool: "insert_paragraph", args: ["text": .string("x"), "author": .string("A\u{1}")],
-                    message: "insert_paragraph: author contains U+1, which XML 1.0 cannot store"),
+                    message: "insert_paragraph: author contains U+0001, which XML 1.0 cannot store; nothing was changed"),
             Refusal(tool: "insert_paragraph", args: ["text": .string("x"), "date": .string("yesterday")],
                     message: "insert_paragraph: date 'yesterday' must have the form 2026-10-01T00:00:00Z "
                         + "(with a time zone, without fractional seconds)"),
             Refusal(tool: "enable_track_changes", args: ["author": .string("A\u{1}")],
-                    message: "enable_track_changes: author contains U+1, which XML 1.0 cannot store"),
+                    message: "enable_track_changes: author contains U+0001, which XML 1.0 cannot store; nothing was changed"),
         ], on: server)
     }
 
