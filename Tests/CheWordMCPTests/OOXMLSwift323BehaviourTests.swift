@@ -244,6 +244,27 @@ final class OOXMLSwift323BehaviourTests: XCTestCase {
         XCTAssertTrue(replies[1].contains("a b"), replies[1])
     }
 
+    // MARK: - #289: both halves of a move
+
+    func testEitherHalfOfAMoveResolvesTheWholeMoveAndTheReplySaysSo() async throws {
+        let moved = #"<w:r><w:t>moved</w:t></w:r>"#
+        let body = #"<w:p><w:moveFromRangeStart w:id="20" \#(Self.by) w:name="m"/><w:moveFrom w:id="21" \#(Self.by)>\#(moved)</w:moveFrom><w:moveFromRangeEnd w:id="20"/><w:r><w:t>x</w:t></w:r></w:p>"#
+            + #"<w:p><w:moveToRangeStart w:id="22" \#(Self.by) w:name="m"/><w:moveTo w:id="23" \#(Self.by)>\#(moved)</w:moveTo><w:moveToRangeEnd w:id="22"/><w:r><w:t>y</w:t></w:r></w:p>"#
+        for (tool, id, other) in [("accept_revision", 21, 23), ("accept_revision", 23, 21), ("reject_revision", 21, 23), ("reject_revision", 23, 21)] {
+            let (saved, replies) = try await run(body, [(tool, ["revision_id": .int(id)]), ("get_revisions", [:])])
+            XCTAssertTrue(replies[0].contains("revision \(id); the rest of the same move was resolved with it: [\(other)]"), replies[0])
+            XCTAssertEqual(replies[1], "No revisions in document")
+            XCTAssertFalse(saved.contains("<w:move"), saved)
+            XCTAssertEqual(saved.components(separatedBy: "moved").count - 1, 1, saved)
+            let place = try XCTUnwrap(saved.range(of: "moved")), x = try XCTUnwrap(saved.range(of: ">x<"))
+            XCTAssertEqual(place.lowerBound > x.lowerBound, tool == "accept_revision", saved)
+        }
+        let (_, replies) = try await run(
+            #"<w:p><w:moveFrom w:id="21" \#(Self.by)>\#(moved)</w:moveFrom><w:r><w:t>x</w:t></w:r></w:p>"#,
+            [("accept_revision", ["revision_id": .int(21)])])
+        XCTAssertTrue(replies[0].contains("other half of this move was not found"), replies[0])
+    }
+
     // MARK: - #323: paragraph marks, rows and formatting records
 
     private static func table(_ rows: String, tblPr: String = "") -> String {

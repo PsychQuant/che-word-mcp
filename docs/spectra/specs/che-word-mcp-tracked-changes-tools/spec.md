@@ -3735,6 +3735,17 @@ The tool SHALL accept two optional arguments for a tracked insertion: `author`, 
 - **THEN** the tool returns an error
 
 ---
+### Requirement: Accepting or rejecting one half of a move resolves the whole move
+
+When `accept_revision` or `reject_revision` names a revision of type `moveFrom` or `moveTo`, the tool SHALL resolve every revision of the same move: after accept the text SHALL be at the destination only, after reject at the source only. The result SHALL list the other ids it resolved. When the other half is not in the document, the result SHALL say so.
+
+#### Scenario: Either half is named
+
+- **GIVEN** a document that moves text with revision 21 (`moveFrom`) and revision 23 (`moveTo`)
+- **WHEN** `accept_revision(revision_id: 21)` or `accept_revision(revision_id: 23)` is called and the document is saved
+- **THEN** the text is in the document once, at the destination, and the result names the other id
+
+---
 ### Requirement: Bulk accept and reject report the revisions they keep
 
 `accept_all_revisions`, `reject_all_revisions`, and `accept_revision` and `reject_revision` with `all: true` SHALL resolve the revisions of every part of the document (body, headers, footers, footnotes and endnotes), including those `get_revisions` does not list: inserted and deleted paragraph marks and table rows, and records of earlier formatting (elements named `w:*Change`). A revision that cannot be resolved SHALL stay in the document and SHALL NOT stop the others.

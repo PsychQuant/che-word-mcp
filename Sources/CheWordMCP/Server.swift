@@ -3575,7 +3575,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "accept_revision",
-                description: "接受指定的修訂",
+                description: "接受指定的修訂。搬移的兩半（moveFrom 與 moveTo）一起處理，結果列出一併處理的 id",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -3597,7 +3597,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "reject_revision",
-                description: "拒絕指定的修訂",
+                description: "拒絕指定的修訂。搬移的兩半（moveFrom 與 moveTo）一起處理，結果列出一併處理的 id",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -12878,9 +12878,11 @@ actor WordMCPServer {
             guard let revisionId = revisionIdIfPresent else {
                 throw WordError.missingParameter("revision_id")
             }
+            let before = doc.revisions.revisions
             try doc.acceptRevision(revisionId: revisionId)
             try await storeDocument(doc, for: docId)
             return "Accepted revision \(revisionId)"
+                + Self.resolvedTogether(with: revisionId, before: before, after: doc.revisions.revisions)
         }
     }
 
@@ -12905,9 +12907,11 @@ actor WordMCPServer {
             guard let revisionId = revisionIdIfPresent else {
                 throw WordError.missingParameter("revision_id")
             }
+            let before = doc.revisions.revisions
             try doc.rejectRevision(revisionId: revisionId)
             try await storeDocument(doc, for: docId)
             return "Rejected revision \(revisionId)"
+                + Self.resolvedTogether(with: revisionId, before: before, after: doc.revisions.revisions)
         }
     }
 
