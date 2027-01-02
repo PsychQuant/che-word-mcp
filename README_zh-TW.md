@@ -214,7 +214,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `get_text` | 取得純文字內容（支援 Direct Mode） |
 | `get_paragraphs` | 取得所有段落（含格式資訊）（支援 Direct Mode） |
 | `get_document_text` | 取得 .docx 檔案的完整純文字內容（get_text 的別名，Direct Mode, Tier 1） |
-| `get_paragraph_runs` | 取得指定段落的所有 runs（文字片段）及其格式資訊，包含顏色、粗體、斜體等 |
+| `get_paragraph_runs` | 取得指定段落的所有 runs（文字片段）、格式資訊（顏色、粗體、斜體等）與所屬的修訂 |
 | `get_text_with_formatting` | 取得文件文字，格式以 Markdown 記號標出（粗體、斜體、`{{color:red}}`） |
 | `estimate_paragraph_for_page` | 估算 Word UI 第 N 頁大約落在哪些 get_paragraphs 段落索引。`page` 為 1 到 100000，`chars_per_page` 為 1 到 200000，`context_paragraphs` 為 0 到 1024；每頁字元數的預設公式與限制見 [docs/estimate-paragraph-for-page.md](docs/estimate-paragraph-for-page.md)（支援 Direct Mode） |
 | `insert_paragraph` | 插入新段落。本 session 開啟修訂時以追蹤修訂插入（可帶 `author`、`date`，結果附修訂 id）；以 `after_text`／`before_text` 定位且沒給 `style` 時，照 Word 按 Enter 的規則沿用格式，`inherit_format: false` 可關閉 |

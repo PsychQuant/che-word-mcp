@@ -1901,7 +1901,7 @@ actor WordMCPServer {
             // 內容操作
             Tool(
                 name: "get_text",
-                description: "取得 .docx 檔案的純文字內容（Direct Mode, Tier 1）",
+                description: "取得 .docx 檔案的純文字內容（Direct Mode, Tier 1）。文件有待處理的修訂時，顯示的是全部接受後的文字，並附一則 Advisory 說明。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -1915,7 +1915,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "get_paragraphs",
-                description: "取得所有段落（含格式資訊）（支援 Direct Mode）。回傳順序是 get_paragraphs readback index：top-level paragraphs + block-level SDT 內段落；不含 table-cell paragraphs。不要直接當作 body.children 插入索引使用。",
+                description: "取得所有段落（含格式資訊）（支援 Direct Mode）。有待處理修訂的段落標註 [N pending revisions]，文字是全部接受後的樣子。回傳順序是 get_paragraphs readback index：top-level paragraphs + block-level SDT 內段落；不含 table-cell paragraphs。不要直接當作 body.children 插入索引使用。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -5096,7 +5096,7 @@ actor WordMCPServer {
             // 9.2 get_document_text - get_text 的別名
             Tool(
                 name: "get_document_text",
-                description: "取得 .docx 檔案的完整純文字內容（get_text 的別名，Direct Mode, Tier 1）",
+                description: "取得 .docx 檔案的完整純文字內容（get_text 的別名，Direct Mode, Tier 1）。文件有待處理的修訂時，顯示的是全部接受後的文字，並附一則 Advisory 說明。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -5126,7 +5126,7 @@ actor WordMCPServer {
                         ]),
                         "query": .object([
                             "type": .string("string"),
-                            "description": .string("要搜尋的文字")
+                            "description": .string("要搜尋的文字。搜尋的是修訂全部接受後的文字；只出現在原文（已刪除的字）的地方，以及接受修訂後才成立的符合，另外列在 Advisory，附修訂 id")
                         ]),
                         "case_sensitive": .object([
                             "type": .string("boolean"),
@@ -5390,7 +5390,7 @@ actor WordMCPServer {
             // 9.12 get_paragraph_runs - 取得段落的 runs 及其格式
             Tool(
                 name: "get_paragraph_runs",
-                description: "取得指定段落的所有 runs（文字片段）及其格式資訊，包含顏色、粗體、斜體等",
+                description: "取得指定段落的所有 runs（文字片段）及其格式資訊，包含顏色、粗體、斜體等；屬於修訂的 run 附修訂 id、類型、作者、日期與被刪除的文字",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -9337,6 +9337,7 @@ actor WordMCPServer {
             ("archive_temp_dir", document.archiveTempDir?.path ?? "nil"),
         ])
         document.close()
+        if let note = PendingRevisionHints.viewNote(for: document) { recordAdvisory(note) }
         return document.getText()
     }
 
@@ -9360,11 +9361,14 @@ actor WordMCPServer {
             return "No paragraphs in document"
         }
 
+        if let note = PendingRevisionHints.viewNote(for: doc) { recordAdvisory(note) }
         var result = "Paragraphs:\n"
         for (index, para) in paragraphs.enumerated() {
             let style = para.properties.style ?? "Normal"
+            let pending = PendingRevisionHints.count(in: para)
+            let flag = pending == 0 ? "" : " [\(pending) pending revision\(pending == 1 ? "" : "s")]"
             let text = truncateText(para.getText(), summarize: summarize)
-            result += "[\(index)] (\(style)) \(text)\n"
+            result += "[\(index)] (\(style))\(flag) \(text)\n"
         }
         return result
     }
@@ -12676,6 +12680,7 @@ actor WordMCPServer {
             ("archive_temp_dir", document.archiveTempDir?.path ?? "nil"),
         ])
         document.close()
+        if let note = PendingRevisionHints.viewNote(for: document) { recordAdvisory(note) }
 
         // 圖片輸出目錄：預設與 .md 同層的 figures/
         let figuresDir: URL
@@ -16143,6 +16148,9 @@ actor WordMCPServer {
             }
         }
 
+        if let note = PendingRevisionHints.searchNote(for: query, caseSensitive: caseSensitive, in: doc) {
+            recordAdvisory(note)
+        }
         if results.isEmpty {
             return "No matches found for '\(query)'"
         }
@@ -16640,7 +16648,9 @@ actor WordMCPServer {
             } else {
                 output += "    Format: \(formatParts.joined(separator: ", "))\n"
             }
+            output += PendingRevisionHints.runLines(run, in: para)
         }
+        output += PendingRevisionHints.unreadLines(in: para)
 
         // 也顯示超連結
         if !para.hyperlinks.isEmpty {
@@ -16663,6 +16673,7 @@ actor WordMCPServer {
         }
 
         let paragraphs = doc.getParagraphs()
+        if let note = PendingRevisionHints.viewNote(for: doc) { recordAdvisory(note) }
 
         // 如果指定了段落索引，只處理該段落
         if let paragraphIndex = try optionalInt(args, "paragraph_index") {

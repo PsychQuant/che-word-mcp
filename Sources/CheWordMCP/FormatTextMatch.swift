@@ -97,7 +97,8 @@ enum FormatTextMatch {
         return result
     }
 
-    private static func positionsOfOtherContent(in paragraph: Paragraph) -> [Int] {
+    /// Where links, fields and other content stand among the runs.
+    static func positionsOfOtherContent(in paragraph: Paragraph) -> [Int] {
         var positions: [Int?] = paragraph.hyperlinks.map(\.position)
         positions += paragraph.fieldSimples.map(\.position)
         positions += paragraph.alternateContents.map(\.position)

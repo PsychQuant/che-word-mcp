@@ -308,7 +308,7 @@ for the per-tool inventory before reusing an index across tools.
 | `get_text` | Get plain text content (Direct Mode) |
 | `get_paragraphs` | Get all paragraphs with formatting (Direct Mode) |
 | `get_document_text` | Full plain text of a .docx (alias of `get_text`; Direct Mode) |
-| `get_paragraph_runs` | Runs of one paragraph with their formatting (colour, bold, italic, …) |
+| `get_paragraph_runs` | Runs of one paragraph with their formatting (colour, bold, italic, …) and the tracked change each belongs to |
 | `get_text_with_formatting` | Document text with formatting written as Markdown marks (`**bold**`, `*italic*`, `{{color:red}}`) |
 | `estimate_paragraph_for_page` | **v3.18.0+** — estimate a Word UI page number to a `get_paragraphs` candidate range (heuristic JSON with confidence + warning). See [docs/estimate-paragraph-for-page.md](docs/estimate-paragraph-for-page.md) for the `chars_per_page` derivation formula, confidence-tier table, and known limitations. `page` takes 1 to 100000, `chars_per_page` 1 to 200000 and `context_paragraphs` 0 to 1024 (Direct Mode). |
 | `insert_paragraph` | Insert a new paragraph. A tracked insertion (optional `author`, `date`; the result names the revision id) when this session turned track changes on. With `after_text` / `before_text` and no `style` it takes the formatting Word's Enter would give it; `inherit_format: false` turns that off |
