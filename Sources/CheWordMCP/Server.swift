@@ -18736,10 +18736,7 @@ actor WordMCPServer {
     /// reference is enough; the new one goes into the last section.
     private func ensureDefaultHeader(in doc: inout WordDocument) {
         if !doc.headers.isEmpty {
-            // What a save would write; `currentPackageSnapshot` loses the
-            // section settings of earlier sections.
-            guard let data = try? Self.persistableBytes(for: doc),
-                  let snapshot = try? ZipHelper.unzip(data: data) else { return }
+            guard let snapshot = currentPackageSnapshot(doc) else { return }
             defer { ZipHelper.cleanup(snapshot) }
             let url = snapshot.appendingPathComponent("word/document.xml")
             let pattern = #"<w:headerReference\b[^>]*\bw:type\s*=\s*["']default["']"#
