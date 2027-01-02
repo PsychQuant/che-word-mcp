@@ -75,6 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`source_path` 的說明**（#321）：伺服器說明與 README 寫明 `source_path` 與 `doc_id` 只給一個，兩個都給時各工具的取捨不同；`splice_omath_from_source`、`splice_paragraph_omath_from_source` 的參數說明不再寫「Direct mode」；`list_custom_xml_parts` 的參數說明寫明尚未實作。沒有工具的行為改變。
 - **`insert_paragraph` 以 `after_text`／`before_text` 定位且未給 `style` 時，照 Word 按 Enter 的
   規則沿用 anchor 格式**（#275）。`after_text`（在段尾按 Enter）：anchor 樣式有 `w:next`（例如
   標題 1 → 內文）時改用該樣式，不帶 anchor 的直接格式；否則沿用段落屬性（編號、大綱層級延續）。

@@ -206,7 +206,7 @@ save_document: { "doc_id": "mydoc", "path": "/path/to/output.docx" }
 close_document: { "doc_id": "mydoc" }
 ```
 
-> **Dual-mode tools** accept both `source_path` and `doc_id`. If you already have a document open, use `doc_id` to avoid re-reading from disk.
+> **Dual-mode tools** accept both `source_path` and `doc_id`. If you already have a document open, use `doc_id` to avoid re-reading from disk. Pass only one of them: with both, some tools read the file on disk and others the open document, including its unsaved changes.
 
 ### File-to-file form tools (`source_path` → `output_path`)
 

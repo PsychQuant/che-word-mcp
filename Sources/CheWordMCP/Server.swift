@@ -1189,6 +1189,8 @@ actor WordMCPServer {
     **Properties**: `get_document_properties`, `get_section_properties`, `get_all_sections`, `get_section_header_map`, `get_word_count_by_section`
     **Export**: `export_markdown`, `export_script`, `get_script_coverage`, `export_revision_summary_markdown`, `export_comment_threads_markdown`
 
+    Pass either the path or the document id, not both: with both, some tools read the file on disk and others the open document.
+
     ## Common Workflows
 
     **Inspection** (Direct Mode):
@@ -4557,7 +4559,7 @@ actor WordMCPServer {
                     "type": .string("object"),
                     "properties": .object([
                         "doc_id": .object(["type": .string("string"), "description": .string("文件識別碼（session 模式）")]),
-                        "source_path": .object(["type": .string("string"), "description": .string("文件路徑（direct 模式）")])
+                        "source_path": .object(["type": .string("string"), "description": .string("文件路徑。工具尚未實作，目前不會讀取它")])
                     ])
                 ])
             ),
@@ -6651,7 +6653,7 @@ actor WordMCPServer {
                     "properties": .object([
                         "source_path": .object([
                             "type": .string("string"),
-                            "description": .string("source docx 路徑（Direct mode；read-only）。與 source_doc_id 二擇一。")
+                            "description": .string("source docx 路徑（直接從磁碟讀取，不修改該檔）。與 source_doc_id 二擇一。")
                         ]),
                         "source_doc_id": .object([
                             "type": .string("string"),
@@ -6707,7 +6709,7 @@ actor WordMCPServer {
                     "properties": .object([
                         "source_path": .object([
                             "type": .string("string"),
-                            "description": .string("source docx 路徑（Direct mode；read-only）")
+                            "description": .string("source docx 路徑（直接從磁碟讀取，不修改該檔）")
                         ]),
                         "source_doc_id": .object([
                             "type": .string("string"),
@@ -21939,6 +21941,8 @@ actor WordMCPServer {
         return Self.renderNumberingDefinitionsJSON(doc.numbering, scope: nil)
     }
 
+    // `loadDocumentFromArgs` would take a `source_path` too; the schema does not
+    // offer it, so this is a session tool and not in the Direct Mode lists (#321).
     private func getNumberingDefinition(args: [String: Value]) async throws -> String {
         let doc = try await loadDocumentFromArgs(args)
         guard let numId = try optionalInt(args, "num_id") else { throw WordError.missingParameter("num_id") }
