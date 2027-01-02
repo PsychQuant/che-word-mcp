@@ -51,9 +51,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   修正本身在 4.10.0（函式庫端）。
 - **`insert_image_watermark` 的拒絕訊息改寫成做得到的步驟**（#337，**行為改變**：只有訊息文字）。以 `create_document` 新建、還沒從磁碟讀回的文件，訊息原本叫人存檔後用 `open_document` 重新開啟，但同一個 `doc_id` 還開著時 `open_document` 會拒絕；現在寫 `save_document` 之後對同一個 `doc_id` 呼叫 `reload_from_disk`，或 `close_document` 之後再 `open_document`。規格同時補上這一條，並訂正 `replace_content_control_content`（不檢查 SDT 的類型）與文件測試規格的措辭。
 - **`search_text`／`search_text_batch` 開啟 `match_options.math_script_insensitive` 時，查詢 `H0` 找得到文件裡的 `H₀`**（#355，**行為改變**）。原本查詢文字本身沒有上下標字元時，不會再做正規化比對，只有 `H₀` 找 `H0` 這個方向有效；定位文字與 `search_text_with_formatting` 本來就兩個方向都能對到。
+- **`export_script` 讀到損毀的 oplog sidecar 時，錯誤會寫出檔案與行號**（#346）：過去只回通用文字。行號是檔案裡的實際行號（含空行）；`from_oplog` 與 `paragraphs_only` 都適用。
+- **只接受固定值的字串參數，值或型別不合時回 `isError` 並寫出參數名稱**（#253，**行為改變**）。過去會安靜套用別的值並回報成功的有：`set_paragraph_format`／`create_style`／`update_style` 的 `alignment`、`set_table_style` 的 `border_style`、`set_paragraph_shading` 的 `pattern`、`insert_if_field` 的 `operator`（未知的運算子寫成 `=`）、`list_all_formatted_text` 的 `format_type`（回報找不到文字）、`create_numbering_definition` 的 `num_format`（寫成 `decimal`）、`insert_page_number` 的 `format`，以及 `restrict_editing_region` 的 `editor`／`editor_group`（型別不對時開放給所有人）。
+- **說明裡寫了、實際卻不能用的值改為可用**（#253）：`set_table_style` 的 `border_style: "none"`（過去畫成單線）、`set_paragraph_border` 的 `border_type`（過去只讀沒有寫在 schema 裡的 `type`，兩個名稱現在都接受）、`insert_content_control` 的 `type: "plainText"` 與 `lock_type: "unlocked"`、`set_table_conditional_style` 的 `bandedRows`／`bandedCols`。
+- **過去被忽略的參數改為回 `isError` 並寫出參數名稱**（#261，**行為改變**）。逐一檢查 `scripts/fuzz-extreme-params.py` 走不到的參數時發現，下列呼叫沒有照要求做，卻回報成功：
+  - `insert_hyperlink`、`insert_internal_link` 的 `paragraph_index` 指到不存在的段落：連結沒有寫入。
+  - `add_row_to_table` 的 `position: "after_row"`、`add_column_to_table` 的 `position: "after_col"` 沒有給 `row_index`／`col_index`，或超出範圍：加到最後。
+  - `update_cell` 只給 `nested_row`／`nested_col`、沒有 `nested_table_index`：改到外層儲存格。
+  - `set_table_style` 的 `cell_row`、`cell_col`、`shading_color` 沒有給齊，同時又設定邊框：略過底色。
+  - `insert_dropdown` 的 `selected_index` 不在選項之內；`insert_sequence_field` 的 `reset_level` 不在 1 到 9 之間。
+  - `set_paragraph_border` 的 `size`、`set_table_style` 的 `border_size`、`set_page_number_format` 與 `set_line_numbers_for_section` 的 `start`：寫入超出該屬性型別的數值。
 
 ### Changed
 
+- **`tools/list` 對只接受固定值的字串參數一律列出 `enum`**（#253，60 個參數），並補上 `set_paragraph_shading` 的 `pattern` 與 `insert_content_control` 的 `lock_type`。測試會逐一呼叫每個列出的值，也會檢查程式裡拿來和固定值比對的參數都有列出。
 - **`insert_paragraph` 以 `after_text`／`before_text` 定位且未給 `style` 時，照 Word 按 Enter 的
   規則沿用 anchor 格式**（#275）。`after_text`（在段尾按 Enter）：anchor 樣式有 `w:next`（例如
   標題 1 → 內文）時改用該樣式，不帶 anchor 的直接格式；否則沿用段落屬性（編號、大綱層級延續）。

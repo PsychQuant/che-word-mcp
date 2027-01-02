@@ -40,6 +40,61 @@ final class Issue90MathScriptMatchOptionsTests: XCTestCase {
         return url
     }
 
+    /// `content` in the middle one of three paragraphs, so a test can tell
+    /// "right after the anchor" from "at the end" and "at the start".
+    private static func surrounded(_ content: String) -> String {
+        "<w:p><w:r><w:t>First paragraph.</w:t></w:r></w:p>"
+            + "<w:p>\(content)</w:p>"
+            + "<w:p><w:r><w:t>Last paragraph.</w:t></w:r></w:p>"
+    }
+
+    /// A package written from raw XML, for content the typed model should
+    /// not have built itself (real `<m:oMath>` as an editor writes it).
+    private func makeFixture(body: String) throws -> URL {
+        let header = #"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#
+        let types = header
+            + #"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">"#
+            + #"<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>"#
+            + #"<Default Extension="xml" ContentType="application/xml"/>"#
+            + #"<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>"#
+            + "</Types>"
+        let rels = header
+            + #"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#
+            + #"<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>"#
+            + "</Relationships>"
+        let document = header
+            + #"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#
+            + #" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body>"#
+            + body + "<w:sectPr/></w:body></w:document>"
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("issue90-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let staging = root.appendingPathComponent("staging")
+        for (path, content) in [("[Content_Types].xml", types), ("_rels/.rels", rels), ("word/document.xml", document)] {
+            let url = staging.appendingPathComponent(path)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try content.write(to: url, atomically: true, encoding: .utf8)
+        }
+        let docx = root.appendingPathComponent("fixture.docx")
+        try ZipHelper.zip(staging, to: docx)
+        return docx
+    }
+
+    /// Saves the session and returns the XML of each body paragraph, in order.
+    private func savedParagraphs(_ server: WordMCPServer, docId: String) async throws -> [String] {
+        let out = FileManager.default.temporaryDirectory
+            .appendingPathComponent("issue90-saved-\(UUID().uuidString).docx")
+        defer { try? FileManager.default.removeItem(at: out) }
+        let saved = await server.invokeToolForTesting(
+            name: "save_document", arguments: ["doc_id": .string(docId), "path": .string(out.path)])
+        XCTAssertNotEqual(saved.isError, true, textOf(saved))
+        let parts = try RawPartChannel.readAllParts(from: out)
+        let xml = String(decoding: parts["word/document.xml"] ?? Data(), as: UTF8.self)
+        return xml.components(separatedBy: "</w:p>").dropLast().map { $0 + "</w:p>" }
+    }
+
     private func writeOnePixelPNG() throws -> URL {
         let png: [UInt8] = [
             0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
@@ -123,6 +178,61 @@ final class Issue90MathScriptMatchOptionsTests: XCTestCase {
         XCTAssertNotEqual(withFlag.isError, true, textOf(withFlag))
     }
 
+    // MARK: - #90: anchors inside real formulas
+
+    private static func mathRun(_ text: String) -> String {
+        "<m:r><m:t>\(text)</m:t></m:r>"
+    }
+
+    private static func subscripted(_ base: String, _ sub: String) -> String {
+        "<m:oMath><m:sSub><m:e>\(mathRun(base))</m:e><m:sub>\(mathRun(sub))</m:sub></m:sSub></m:oMath>"
+    }
+
+    /// The three anchors #90 names, each typed the way a reader sees it
+    /// while the document holds a formula, not text that looks like one.
+    func testAnchorsNamedInTheIssueMatchRealFormulas() async throws {
+        let macron = #"<m:oMath><m:acc><m:accPr><m:chr m:val="\#u{0304}"/></m:accPr><m:e><m:r><m:t>X</m:t></m:r></m:e></m:acc></m:oMath>"#
+        let cases: [(name: String, formula: String, needle: String)] = [
+            ("subscript digit", Self.subscripted("H", "0"), "Under H₀ we"),
+            ("Greek base", Self.subscripted("α", "1"), "Under α₁ we"),
+            ("combining macron", macron, "Under X̄ we"),
+        ]
+        for (index, item) in cases.enumerated() {
+            let content = #"<w:r><w:t xml:space="preserve">Under </w:t></w:r>"# + item.formula
+                + #"<w:r><w:t xml:space="preserve"> we expect no effect.</w:t></w:r>"#
+            let fixture = try makeFixture(body: Self.surrounded(content))
+            let server = await WordMCPServer()
+            let docId = "omml-\(index)"
+            _ = await server.invokeToolForTesting(
+                name: "open_document", arguments: ["path": .string(fixture.path), "doc_id": .string(docId)])
+
+            let withFlag = await server.invokeToolForTesting(name: "insert_paragraph", arguments: [
+                "doc_id": .string(docId), "text": .string("NEW"), "after_text": .string(item.needle),
+                "match_options": .object(["math_script_insensitive": .bool(true)]),
+            ])
+            XCTAssertNotEqual(withFlag.isError, true, "\(item.name): \(textOf(withFlag))")
+            let paragraphs = try await savedParagraphs(server, docId: docId)
+            XCTAssertEqual(paragraphs.firstIndex { $0.contains("NEW") }, 2, "\(item.name): \(paragraphs)")
+            XCTAssertTrue(paragraphs[1].contains(item.formula), "\(item.name): the formula must stay: \(paragraphs[1])")
+        }
+    }
+
+    /// Without the option a formula's subscript still reads as plain digits:
+    /// the ASCII spelling matches and the Unicode one does not.
+    func testFormulaAnchorStaysExactByDefault() async throws {
+        let content = #"<w:r><w:t xml:space="preserve">Under </w:t></w:r>"# + Self.subscripted("H", "0")
+        let fixture = try makeFixture(body: Self.surrounded(content))
+        let server = await WordMCPServer()
+        _ = await server.invokeToolForTesting(
+            name: "open_document", arguments: ["path": .string(fixture.path), "doc_id": .string("omml-off")])
+        for (needle, matches) in [("Under H₀", false), ("Under H0", true)] {
+            let r = await server.invokeToolForTesting(name: "insert_paragraph", arguments: [
+                "doc_id": .string("omml-off"), "text": .string("NEW"), "after_text": .string(needle),
+            ])
+            XCTAssertEqual(r.isError != true, matches, "\(needle): \(textOf(r))")
+        }
+    }
+
     // MARK: - #154: result.isError assertions (not just text content)
 
     func testInsertParagraphMathScriptFlagOnIsNotError() async throws {
@@ -145,7 +255,7 @@ final class Issue90MathScriptMatchOptionsTests: XCTestCase {
     // MARK: - #154: end-to-end for insert_equation
 
     func testInsertEquationAfterUnicodeSubscriptNeedleWithFlagOn() async throws {
-        let fixture = try makeH0Fixture()
+        let fixture = try makeFixture(body: Self.surrounded("<w:r><w:t>Under H0 the test statistic follows a distribution.</w:t></w:r>"))
         defer { try? FileManager.default.removeItem(at: fixture) }
         let server = await WordMCPServer()
         _ = await server.invokeToolForTesting(
@@ -171,12 +281,17 @@ final class Issue90MathScriptMatchOptionsTests: XCTestCase {
         )
         XCTAssertNotEqual(withFlag.isError, true, textOf(withFlag))
         XCTAssertTrue(textOf(withFlag).contains("Inserted equation"), textOf(withFlag))
+
+        let paragraphs = try await savedParagraphs(server, docId: "eq-1")
+        XCTAssertEqual(paragraphs.count, 4, "one new paragraph, the equation: \(paragraphs)")
+        XCTAssertEqual(paragraphs.firstIndex { $0.contains("<m:oMath") }, 2,
+                       "the equation must come right after the paragraph with H0: \(paragraphs)")
     }
 
     // MARK: - #154: end-to-end for insert_image_from_path
 
     func testInsertImageFromPathAfterUnicodeSubscriptNeedleWithFlagOn() async throws {
-        let fixture = try makeH0Fixture()
+        let fixture = try makeFixture(body: Self.surrounded("<w:r><w:t>Under H0 the test statistic follows a distribution.</w:t></w:r>"))
         defer { try? FileManager.default.removeItem(at: fixture) }
         let png = try writeOnePixelPNG()
         defer { try? FileManager.default.removeItem(at: png) }
@@ -199,6 +314,11 @@ final class Issue90MathScriptMatchOptionsTests: XCTestCase {
             ]
         )
         XCTAssertNotEqual(withFlag.isError, true, textOf(withFlag))
+
+        let paragraphs = try await savedParagraphs(server, docId: "img-1")
+        XCTAssertEqual(paragraphs.count, 4, "one new paragraph, the image: \(paragraphs)")
+        XCTAssertEqual(paragraphs.firstIndex { $0.contains("<w:drawing") }, 2,
+                       "the image must come right after the paragraph with H0: \(paragraphs)")
     }
 
     // MARK: - #154: explicit false === omitted default
@@ -263,6 +383,7 @@ final class Issue90MathScriptMatchOptionsTests: XCTestCase {
         )
         XCTAssertEqual(r.isError, true, textOf(r))
         XCTAssertTrue(textOf(r).contains("match_options"), textOf(r))
+        XCTAssertTrue(textOf(r).contains("math_script_insensitve"), "must name the unknown key: \(textOf(r))")
     }
 
     func testRejectsUnknownMatchOptionsKey() async throws {

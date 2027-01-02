@@ -2058,7 +2058,8 @@ actor WordMCPServer {
                         ]),
                         "scope": .object([
                             "type": .string("string"),
-                            "description": .string("搜尋範圍：'body'（預設，僅 body + tables）或 'all'（額外搜 headers/footers/footnotes/endnotes）")
+                            "description": .string("搜尋範圍：'body'（預設，僅 body + tables）或 'all'（額外搜 headers/footers/footnotes/endnotes）"),
+                            "enum": .array([.string("body"), .string("all")])
                         ]),
                         "regex": .object([
                             "type": .string("boolean"),
@@ -2188,7 +2189,8 @@ actor WordMCPServer {
                         ]),
                         "alignment": .object([
                             "type": .string("string"),
-                            "description": .string("對齊方式：left, center, right, both")
+                            "description": .string("對齊方式：left, center, right, both"),
+                            "enum": .array([.string("left"), .string("center"), .string("right"), .string("both"), .string("distribute")])
                         ]),
                         "line_spacing": .object([
                             "type": .string("number"),
@@ -2401,7 +2403,8 @@ actor WordMCPServer {
                         ]),
                         "direction": .object([
                             "type": .string("string"),
-                            "description": .string("合併方向：horizontal（水平）或 vertical（垂直）")
+                            "description": .string("合併方向：horizontal（水平）或 vertical（垂直）"),
+                            "enum": .array([.string("horizontal"), .string("vertical")])
                         ]),
                         "row": .object([
                             "type": .string("integer"),
@@ -2439,7 +2442,8 @@ actor WordMCPServer {
                         ]),
                         "border_style": .object([
                             "type": .string("string"),
-                            "description": .string("邊框樣式：single, double, dashed, dotted, none")
+                            "description": .string("邊框樣式：single, double, dashed, dotted, none"),
+                            "enum": .array([.string("single"), .string("double"), .string("dotted"), .string("dashed"), .string("thick"), .string("none")])
                         ]),
                         "border_color": .object([
                             "type": .string("string"),
@@ -2504,7 +2508,8 @@ actor WordMCPServer {
                         ]),
                         "type": .object([
                             "type": .string("string"),
-                            "description": .string("樣式類型：paragraph, character, table, numbering")
+                            "description": .string("樣式類型：paragraph, character, table, numbering"),
+                            "enum": .array([.string("paragraph"), .string("character"), .string("table"), .string("numbering")])
                         ]),
                         "based_on": .object([
                             "type": .string("string"),
@@ -2536,7 +2541,8 @@ actor WordMCPServer {
                         ]),
                         "alignment": .object([
                             "type": .string("string"),
-                            "description": .string("對齊方式：left, center, right, both")
+                            "description": .string("對齊方式：left, center, right, both"),
+                            "enum": .array([.string("left"), .string("center"), .string("right"), .string("both"), .string("distribute")])
                         ]),
                         "space_before": .object([
                             "type": .string("integer"),
@@ -2590,7 +2596,8 @@ actor WordMCPServer {
                         ]),
                         "alignment": .object([
                             "type": .string("string"),
-                            "description": .string("對齊方式")
+                            "description": .string("對齊方式"),
+                            "enum": .array([.string("left"), .string("center"), .string("right"), .string("both"), .string("distribute")])
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("style_id")])
@@ -2750,7 +2757,8 @@ actor WordMCPServer {
                         ]),
                         "orientation": .object([
                             "type": .string("string"),
-                            "description": .string("頁面方向：portrait（直向）, landscape（橫向）")
+                            "description": .string("頁面方向：portrait（直向）, landscape（橫向）"),
+                            "enum": .array([.string("portrait"), .string("landscape")])
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("orientation")])
@@ -2786,7 +2794,8 @@ actor WordMCPServer {
                         ]),
                         "type": .object([
                             "type": .string("string"),
-                            "description": .string("分節類型：nextPage（下一頁）, continuous（連續）, evenPage（偶數頁）, oddPage（奇數頁）")
+                            "description": .string("分節類型：nextPage（下一頁）, continuous（連續）, evenPage（偶數頁）, oddPage（奇數頁）"),
+                            "enum": .array([.string("nextPage"), .string("continuous"), .string("evenPage"), .string("oddPage")])
                         ]),
                         "at_index": .object([
                             "type": .string("integer"),
@@ -2814,7 +2823,8 @@ actor WordMCPServer {
                         ]),
                         "type": .object([
                             "type": .string("string"),
-                            "description": .string("頁首類型：default（預設）, first（首頁）, even（偶數頁）")
+                            "description": .string("頁首類型：default（預設）, first（首頁）, even（偶數頁）"),
+                            "enum": .array([.string("default"), .string("first"), .string("even")])
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("text")])
@@ -2858,7 +2868,8 @@ actor WordMCPServer {
                         ]),
                         "type": .object([
                             "type": .string("string"),
-                            "description": .string("頁尾類型：default（預設）, first（首頁）, even（偶數頁）")
+                            "description": .string("頁尾類型：default（預設）, first（首頁）, even（偶數頁）"),
+                            "enum": .array([.string("default"), .string("first"), .string("even")])
                         ])
                     ]),
                     "required": .array([.string("doc_id")])
@@ -3892,7 +3903,8 @@ actor WordMCPServer {
                         ]),
                         "border_type": .object([
                             "type": .string("string"),
-                            "description": .string("邊框類型：single, double, dotted, dashed, thick, wave")
+                            "description": .string("邊框類型：single, double, dotted, dashed, thick, wave"),
+                            "enum": .array([.string("none"), .string("single"), .string("thick"), .string("double"), .string("dotted"), .string("dashed"), .string("dashDotStroked"), .string("threeDEmboss"), .string("threeDEngrave"), .string("wave")])
                         ]),
                         "color": .object([
                             "type": .string("string"),
@@ -3923,6 +3935,11 @@ actor WordMCPServer {
                         "fill": .object([
                             "type": .string("string"),
                             "description": .string("填充顏色（十六進位 RGB，如 FFFF00）")
+                        ]),
+                        "pattern": .object([
+                            "type": .string("string"),
+                            "description": .string("底紋圖樣（選填；省略時為純填色）"),
+                            "enum": .array([.string("clear"), .string("solid"), .string("horzStripe"), .string("vertStripe"), .string("diagStripe")])
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("paragraph_index"), .string("fill")])
@@ -3974,7 +3991,8 @@ actor WordMCPServer {
                         ]),
                         "effect": .object([
                             "type": .string("string"),
-                            "description": .string("效果類型：blinkBackground, lights, antsBlack, antsRed, shimmer, sparkle, none")
+                            "description": .string("效果類型：blinkBackground, lights, antsBlack, antsRed, shimmer, sparkle, none"),
+                            "enum": .array([.string("blinkBackground"), .string("lights"), .string("antsBlack"), .string("antsRed"), .string("shimmer"), .string("sparkle"), .string("none")])
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("paragraph_index"), .string("effect")])
@@ -4186,7 +4204,8 @@ actor WordMCPServer {
                         ]),
                         "horizontal_align": .object([
                             "type": .string("string"),
-                            "description": .string("水平對齊關鍵字：left/center/right/inside/outside；與 horizontal_position 互斥，擇一提供")
+                            "description": .string("水平對齊關鍵字：left/center/right/inside/outside；與 horizontal_position 互斥，擇一提供"),
+                            "enum": .array([.string("left"), .string("center"), .string("right"), .string("inside"), .string("outside")])
                         ]),
                         "vertical_position": .object([
                             "type": .string("integer"),
@@ -4194,15 +4213,18 @@ actor WordMCPServer {
                         ]),
                         "vertical_align": .object([
                             "type": .string("string"),
-                            "description": .string("垂直對齊關鍵字：top/center/bottom/inside/outside；與 vertical_position 互斥，擇一提供")
+                            "description": .string("垂直對齊關鍵字：top/center/bottom/inside/outside；與 vertical_position 互斥，擇一提供"),
+                            "enum": .array([.string("top"), .string("center"), .string("bottom"), .string("inside"), .string("outside")])
                         ]),
                         "relative_to_h": .object([
                             "type": .string("string"),
-                            "description": .string("水平相對於：margin, page, column（預設）, character, leftMargin, rightMargin, insideMargin, outsideMargin。#233：先前 handler 讀的是 schema 沒宣告的 horizontal_relative，這個參數從未被讀取；現已接線，非法值回 invalidParameter。仍接受 horizontal_relative 作為相容別名")
+                            "description": .string("水平相對於：margin, page, column（預設）, character, leftMargin, rightMargin, insideMargin, outsideMargin。#233：先前 handler 讀的是 schema 沒宣告的 horizontal_relative，這個參數從未被讀取；現已接線，非法值回 invalidParameter。仍接受 horizontal_relative 作為相容別名"),
+                            "enum": .array([.string("margin"), .string("page"), .string("column"), .string("character"), .string("leftMargin"), .string("rightMargin"), .string("insideMargin"), .string("outsideMargin")])
                         ]),
                         "relative_to_v": .object([
                             "type": .string("string"),
-                            "description": .string("垂直相對於：margin, page, paragraph（預設）, line, topMargin, bottomMargin, insideMargin, outsideMargin。#233：先前完全沒有對應的讀取邏輯，垂直參照點永遠是預設值；現已接線，非法值回 invalidParameter")
+                            "description": .string("垂直相對於：margin, page, paragraph（預設）, line, topMargin, bottomMargin, insideMargin, outsideMargin。#233：先前完全沒有對應的讀取邏輯，垂直參照點永遠是預設值；現已接線，非法值回 invalidParameter"),
+                            "enum": .array([.string("margin"), .string("page"), .string("paragraph"), .string("line"), .string("topMargin"), .string("bottomMargin"), .string("insideMargin"), .string("outsideMargin")])
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("path"), .string("width"), .string("height")])
@@ -4230,7 +4252,8 @@ actor WordMCPServer {
                         ]),
                         "operator": .object([
                             "type": .string("string"),
-                            "description": .string("比較運算子：=, <>, <, >, <=, >=")
+                            "description": .string("比較運算子：=, <>, <, >, <=, >="),
+                            "enum": .array([.string("="), .string("=="), .string("<>"), .string("!="), .string("<"), .string(">"), .string("<="), .string(">=")])
                         ]),
                         "right_operand": .object([
                             "type": .string("string"),
@@ -4290,7 +4313,8 @@ actor WordMCPServer {
                         ]),
                         "type": .object([
                             "type": .string("string"),
-                            "description": .string("日期類型：date（目前日期）, time（目前時間）, createDate（建立日期）, saveDate（儲存日期）")
+                            "description": .string("日期類型：date（目前日期）, time（目前時間）, createDate（建立日期）, saveDate（儲存日期）"),
+                            "enum": .array([.string("date"), .string("time"), .string("printDate"), .string("saveDate"), .string("createDate"), .string("editTime")])
                         ]),
                         "format": .object([
                             "type": .string("string"),
@@ -4316,7 +4340,8 @@ actor WordMCPServer {
                         ]),
                         "type": .object([
                             "type": .string("string"),
-                            "description": .string("欄位類型：page（頁碼）, numPages（總頁數）, fileName（檔名）, author（作者）, numWords（字數）")
+                            "description": .string("欄位類型：page（頁碼）, numPages（總頁數）, fileName（檔名）, author（作者）, numWords（字數）"),
+                            "enum": .array([.string("page"), .string("numPages"), .string("numWords"), .string("numChars"), .string("fileName"), .string("author"), .string("title"), .string("sectionPages")])
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("paragraph_index"), .string("type")])
@@ -4400,7 +4425,8 @@ actor WordMCPServer {
                         ]),
                         "type": .object([
                             "type": .string("string"),
-                            "description": .string("控制項類型：richText, plainText, picture, date, dropDownList, comboBox, checkbox")
+                            "description": .string("控制項類型：richText, plainText, picture, date, dropDownList, comboBox, checkbox"),
+                            "enum": .array([.string("richText"), .string("plainText"), .string("text"), .string("picture"), .string("date"), .string("dropDownList"), .string("comboBox"), .string("checkbox"), .string("bibliography"), .string("citation"), .string("group"), .string("repeatingSectionItem")])
                         ]),
                         "tag": .object([
                             "type": .string("string"),
@@ -4417,6 +4443,11 @@ actor WordMCPServer {
                         "content": .object([
                             "type": .string("string"),
                             "description": .string("預設內容")
+                        ]),
+                        "lock_type": .object([
+                            "type": .string("string"),
+                            "description": .string("鎖定方式：unlocked（不鎖定，預設）、sdtLocked（不可刪除控制項）、contentLocked（不可編輯內容）、sdtContentLocked（兩者皆鎖）"),
+                            "enum": .array([.string("unlocked"), .string("sdtLocked"), .string("contentLocked"), .string("sdtContentLocked")])
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("paragraph_index"), .string("type"), .string("tag")])
@@ -4669,7 +4700,10 @@ actor WordMCPServer {
                                 "type": .string("object"),
                                 "properties": .object([
                                     "ilvl": .object(["type": .string("integer")]),
-                                    "num_format": .object(["type": .string("string")]),
+                                    "num_format": .object([
+                                        "type": .string("string"),
+                                        "enum": .array([.string("bullet"), .string("decimal"), .string("lowerLetter"), .string("upperLetter"), .string("lowerRoman"), .string("upperRoman"), .string("none"), .string("ordinal"), .string("cardinalText"), .string("decimalZero")])
+                                    ]),
                                     "lvl_text": .object(["type": .string("string")]),
                                     "start": .object(["type": .string("integer")])
                                 ]),
@@ -4757,7 +4791,7 @@ actor WordMCPServer {
                         "section_index": .object(["type": .string("integer")]),
                         "count_by": .object(["type": .string("integer")]),
                         "start": .object(["type": .string("integer")]),
-                        "restart": .object(["type": .string("string"), "description": .string("continuous / newSection / newPage")])
+                        "restart": .object(["type": .string("string"), "description": .string("continuous / newSection / newPage"), "enum": .array([.string("continuous"), .string("newSection"), .string("newPage")])])
                     ]),
                     "required": .array([.string("doc_id"), .string("section_index"), .string("count_by")])
                 ])
@@ -4770,7 +4804,7 @@ actor WordMCPServer {
                     "properties": .object([
                         "doc_id": .object(["type": .string("string")]),
                         "section_index": .object(["type": .string("integer")]),
-                        "alignment": .object(["type": .string("string"), "description": .string("top / center / bottom / both")])
+                        "alignment": .object(["type": .string("string"), "description": .string("top / center / bottom / both"), "enum": .array([.string("top"), .string("center"), .string("bottom"), .string("both")])])
                     ]),
                     "required": .array([.string("doc_id"), .string("section_index"), .string("alignment")])
                 ])
@@ -4784,7 +4818,7 @@ actor WordMCPServer {
                         "doc_id": .object(["type": .string("string")]),
                         "section_index": .object(["type": .string("integer")]),
                         "start": .object(["type": .string("integer")]),
-                        "format": .object(["type": .string("string"), "description": .string("decimal / lowerRoman / upperRoman / lowerLetter / upperLetter")])
+                        "format": .object(["type": .string("string"), "description": .string("decimal / lowerRoman / upperRoman / lowerLetter / upperLetter"), "enum": .array([.string("decimal"), .string("lowerRoman"), .string("upperRoman"), .string("lowerLetter"), .string("upperLetter")])])
                     ]),
                     "required": .array([.string("doc_id"), .string("section_index"), .string("format")])
                 ])
@@ -4797,7 +4831,7 @@ actor WordMCPServer {
                     "properties": .object([
                         "doc_id": .object(["type": .string("string")]),
                         "section_index": .object(["type": .string("integer")]),
-                        "type": .object(["type": .string("string"), "description": .string("nextPage / continuous / evenPage / oddPage")])
+                        "type": .object(["type": .string("string"), "description": .string("nextPage / continuous / evenPage / oddPage"), "enum": .array([.string("nextPage"), .string("continuous"), .string("evenPage"), .string("oddPage")])])
                     ]),
                     "required": .array([.string("doc_id"), .string("section_index"), .string("type")])
                 ])
@@ -4850,7 +4884,7 @@ actor WordMCPServer {
                     "properties": .object([
                         "doc_id": .object(["type": .string("string")]),
                         "table_index": .object(["type": .string("integer")]),
-                        "type": .object(["type": .string("string"), "description": .string("firstRow / lastRow / firstCol / lastCol / bandedRows / bandedCols / neCell / nwCell / seCell / swCell")]),
+                        "type": .object(["type": .string("string"), "description": .string("firstRow / lastRow / firstCol / lastCol / bandedRows / bandedCols / neCell / nwCell / seCell / swCell"), "enum": .array([.string("firstRow"), .string("lastRow"), .string("firstCol"), .string("lastCol"), .string("bandedRows"), .string("bandedCols"), .string("neCell"), .string("nwCell"), .string("seCell"), .string("swCell")])]),
                         "properties": .object(["type": .string("object"), "description": .string("{ bold?, italic?, color?, background_color?, font_size? } — 半點為單位")])
                     ]),
                     "required": .array([.string("doc_id"), .string("table_index"), .string("type"), .string("properties")])
@@ -4880,7 +4914,7 @@ actor WordMCPServer {
                     "properties": .object([
                         "doc_id": .object(["type": .string("string")]),
                         "table_index": .object(["type": .string("integer")]),
-                        "type": .object(["type": .string("string"), "description": .string("fixed / autofit")])
+                        "type": .object(["type": .string("string"), "description": .string("fixed / autofit"), "enum": .array([.string("fixed"), .string("autofit")])])
                     ]),
                     "required": .array([.string("doc_id"), .string("table_index"), .string("type")])
                 ])
@@ -4983,7 +5017,7 @@ actor WordMCPServer {
                     "properties": .object([
                         "doc_id": .object(["type": .string("string")]),
                         "section_index": .object(["type": .string("integer"), "description": .string("必須介於 1 到文件目前的 section 數之間（目前函式庫是單一 section 模型，永遠只有 1）。此工具目前是 no-op stub，多 section 拆分留給未來 SDD")]),
-                        "type": .object(["type": .string("string"), "description": .string("default / first / even")])
+                        "type": .object(["type": .string("string"), "description": .string("default / first / even"), "enum": .array([.string("default"), .string("first"), .string("even")])])
                     ]),
                     "required": .array([.string("doc_id"), .string("section_index"), .string("type")])
                 ])
@@ -4996,7 +5030,7 @@ actor WordMCPServer {
                     "properties": .object([
                         "doc_id": .object(["type": .string("string")]),
                         "section_index": .object(["type": .string("integer")]),
-                        "type": .object(["type": .string("string"), "description": .string("default / first / even")])
+                        "type": .object(["type": .string("string"), "description": .string("default / first / even"), "enum": .array([.string("default"), .string("first"), .string("even")])])
                     ]),
                     "required": .array([.string("doc_id"), .string("section_index"), .string("type")])
                 ])
@@ -5470,7 +5504,8 @@ actor WordMCPServer {
                         ]),
                         "format_type": .object([
                             "type": .string("string"),
-                            "description": .string("格式類型：italic, bold, underline, color, highlight, strikethrough")
+                            "description": .string("格式類型：italic, bold, underline, color, highlight, strikethrough"),
+                            "enum": .array([.string("italic"), .string("bold"), .string("underline"), .string("color"), .string("highlight"), .string("strikethrough")])
                         ]),
                         "color_filter": .object([
                             "type": .string("string"),
@@ -5754,7 +5789,8 @@ actor WordMCPServer {
                         ]),
                         "restart": .object([
                             "type": .string("string"),
-                            "description": .string("重新編號模式：continuous（連續）、newSection（每節）、newPage（每頁）")
+                            "description": .string("重新編號模式：continuous（連續）、newSection（每節）、newPage（每頁）"),
+                            "enum": .array([.string("continuous"), .string("newSection"), .string("newPage")])
                         ]),
                         "distance": .object([
                             "type": .string("integer"),
@@ -5782,7 +5818,8 @@ actor WordMCPServer {
                         "style": .object([
                             "type": .string("string"),
                             "description": .string("邊框樣式：single（單線）、double（雙線）、dotted（點線）、dashed（虛線）、thick（粗線）、none（無）。"
-                                + "不接受其他值（含 ECMA-376 另外定義的 ~150 種具名 art border 樣式，本工具未支援）")
+                                + "不接受其他值（含 ECMA-376 另外定義的 ~150 種具名 art border 樣式，本工具未支援）"),
+                            "enum": .array([.string("single"), .string("double"), .string("dotted"), .string("dashed"), .string("thick"), .string("none")])
                         ]),
                         "color": .object([
                             "type": .string("string"),
@@ -5798,7 +5835,8 @@ actor WordMCPServer {
                         ]),
                         "offset_from": .object([
                             "type": .string("string"),
-                            "description": .string("邊框起算位置：text（從文字，預設）、page（從頁邊）")
+                            "description": .string("邊框起算位置：text（從文字，預設）、page（從頁邊）"),
+                            "enum": .array([.string("page"), .string("text")])
                         ]),
                         "top": .object([
                             "type": .string("boolean"),
@@ -5846,7 +5884,8 @@ actor WordMCPServer {
                         ]),
                         "position": .object([
                             "type": .string("string"),
-                            "description": .string("插入位置：start（段落開頭）、end（段落結尾）")
+                            "description": .string("插入位置：start（段落開頭）、end（段落結尾）"),
+                            "enum": .array([.string("start"), .string("end")])
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("paragraph_index"), .string("char")])
@@ -5866,7 +5905,8 @@ actor WordMCPServer {
                         ]),
                         "direction": .object([
                             "type": .string("string"),
-                            "description": .string("文字方向：lrTb（左到右，上到下，預設）、tbRl（上到下，右到左，直書）、btLr（下到上，左到右）")
+                            "description": .string("文字方向：lrTb（左到右，上到下，預設）、tbRl（上到下，右到左，直書）、btLr（下到上，左到右）"),
+                            "enum": .array([.string("lrTb"), .string("tbRl"), .string("btLr")])
                         ]),
                         "paragraph_index": .object([
                             "type": .string("integer"),
@@ -5894,7 +5934,8 @@ actor WordMCPServer {
                         ]),
                         "type": .object([
                             "type": .string("string"),
-                            "description": .string("首字類型：drop（下沉，預設）、margin（在邊界）、none（移除）")
+                            "description": .string("首字類型：drop（下沉，預設）、margin（在邊界）、none（移除）"),
+                            "enum": .array([.string("drop"), .string("margin"), .string("none")])
                         ]),
                         "lines": .object([
                             "type": .string("integer"),
@@ -5930,7 +5971,8 @@ actor WordMCPServer {
                         ]),
                         "style": .object([
                             "type": .string("string"),
-                            "description": .string("線條樣式：single（單線，預設）、double（雙線）、dotted（點線）、dashed（虛線）、thick（粗線）")
+                            "description": .string("線條樣式：single（單線，預設）、double（雙線）、dotted（點線）、dashed（虛線）、thick（粗線）"),
+                            "enum": .array([.string("single"), .string("double"), .string("dotted"), .string("dashed"), .string("thick")])
                         ]),
                         "color": .object([
                             "type": .string("string"),
@@ -6092,7 +6134,8 @@ actor WordMCPServer {
                         ]),
                         "protection_type": .object([
                             "type": .string("string"),
-                            "description": .string("保護類型：readOnly（唯讀）、comments（僅允許註解）、trackedChanges（僅允許追蹤修訂）、forms（僅允許表單填寫）")
+                            "description": .string("保護類型：readOnly（唯讀）、comments（僅允許註解）、trackedChanges（僅允許追蹤修訂）、forms（僅允許表單填寫）"),
+                            "enum": .array([.string("readOnly"), .string("comments"), .string("trackedChanges"), .string("forms")])
                         ]),
                         "password": .object([
                             "type": .string("string"),
@@ -6199,7 +6242,8 @@ actor WordMCPServer {
                         ]),
                         "editor_group": .object([
                             "type": .string("string"),
-                            "description": .string("允許編輯的群組 → <w:permStart w:edGrp=\"...\">。僅接受：everyone、administrators、contributors、editors、owners、current。與 editor 互斥；兩者都省略時預設 everyone。")
+                            "description": .string("允許編輯的群組 → <w:permStart w:edGrp=\"...\">。僅接受：everyone、administrators、contributors、editors、owners、current。與 editor 互斥；兩者都省略時預設 everyone。"),
+                            "enum": .array([.string("everyone"), .string("administrators"), .string("contributors"), .string("editors"), .string("owners"), .string("current")])
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("start_paragraph"), .string("end_paragraph")])
@@ -6240,7 +6284,7 @@ actor WordMCPServer {
                     "type": .string("object"),
                     "properties": .object([
                         "doc_id": .object(["type": .string("string"), "description": .string("文件識別碼")]),
-                        "slot": .object(["type": .string("string"), "description": .string("色盤 slot 名稱")]),
+                        "slot": .object(["type": .string("string"), "description": .string("色盤 slot 名稱"), "enum": .array([.string("accent1"), .string("accent2"), .string("accent3"), .string("accent4"), .string("accent5"), .string("accent6"), .string("hyperlink"), .string("followedHyperlink"), .string("dk1"), .string("lt1"), .string("dk2"), .string("lt2")])]),
                         "hex": .object(["type": .string("string"), "description": .string("6-char hex 顏色值")])
                     ]),
                     "required": .array([.string("doc_id"), .string("slot"), .string("hex")])
@@ -6438,7 +6482,8 @@ actor WordMCPServer {
                         ]),
                         "label": .object([
                             "type": .string("string"),
-                            "description": .string("標號類型，六選一：Figure / Table / Equation / 圖 / 表 / 公式")
+                            "description": .string("標號類型，六選一：Figure / Table / Equation / 圖 / 表 / 公式"),
+                            "enum": .array([.string("Figure"), .string("Table"), .string("Equation"), .string("圖"), .string("表"), .string("公式")])
                         ]),
                         "caption_text": .object([
                             "type": .string("string"),
@@ -6471,7 +6516,8 @@ actor WordMCPServer {
                         "match_options": Self.matchOptionsSchema,
                         "position": .object([
                             "type": .string("string"),
-                            "description": .string("搭配 paragraph_index 使用：above（上方）、below（下方，預設）")
+                            "description": .string("搭配 paragraph_index 使用：above（上方）、below（下方，預設）"),
+                            "enum": .array([.string("above"), .string("below")])
                         ]),
                         "include_chapter_number": .object([
                             "type": .string("boolean"),
@@ -6671,7 +6717,8 @@ actor WordMCPServer {
                         ]),
                         "position": .object([
                             "type": .string("string"),
-                            "description": .string("splice 位置：'atStart' / 'atEnd' / 'afterText' / 'beforeText'。後兩者需配合 anchor + 可選 instance。")
+                            "description": .string("splice 位置：'atStart' / 'atEnd' / 'afterText' / 'beforeText'。後兩者需配合 anchor + 可選 instance。"),
+                            "enum": .array([.string("atStart"), .string("atEnd"), .string("afterText"), .string("beforeText")])
                         ]),
                         "anchor": .object([
                             "type": .string("string"),
@@ -6687,11 +6734,13 @@ actor WordMCPServer {
                         ]),
                         "rpr_mode": .object([
                             "type": .string("string"),
-                            "description": .string("source Run rPr 傳遞模式：'full'（預設，verbatim copy）、'omathOnly'（白名單 rFonts/sz/lang/bold/italic）、'discard'（空 rPr）")
+                            "description": .string("source Run rPr 傳遞模式：'full'（預設，verbatim copy）、'omathOnly'（白名單 rFonts/sz/lang/bold/italic）、'discard'（空 rPr）"),
+                            "enum": .array([.string("full"), .string("omathOnly"), .string("discard")])
                         ]),
                         "namespace_policy": .object([
                             "type": .string("string"),
-                            "description": .string("namespace 處理模式：'lenient'（預設，URI 相同就接受）、'strict'（prefix 或 URI 不同就 throw）")
+                            "description": .string("namespace 處理模式：'lenient'（預設，URI 相同就接受）、'strict'（prefix 或 URI 不同就 throw）"),
+                            "enum": .array([.string("lenient"), .string("strict")])
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("source_paragraph_index"), .string("target_paragraph_index"), .string("position")])
@@ -6727,11 +6776,13 @@ actor WordMCPServer {
                         ]),
                         "rpr_mode": .object([
                             "type": .string("string"),
-                            "description": .string("rPr 傳遞模式：'full' (預設) / 'omathOnly' / 'discard'")
+                            "description": .string("rPr 傳遞模式：'full' (預設) / 'omathOnly' / 'discard'"),
+                            "enum": .array([.string("full"), .string("omathOnly"), .string("discard")])
                         ]),
                         "namespace_policy": .object([
                             "type": .string("string"),
-                            "description": .string("namespace 處理：'lenient' (預設) / 'strict'")
+                            "description": .string("namespace 處理：'lenient' (預設) / 'strict'"),
+                            "enum": .array([.string("lenient"), .string("strict")])
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("source_paragraph_index"), .string("target_paragraph_index")])
@@ -6755,7 +6806,8 @@ actor WordMCPServer {
                         ]),
                         "reference_type": .object([
                             "type": .string("string"),
-                            "description": .string("參照類型：bookmark（書籤）、heading（標題）、figure（圖）、table（表）、equation（公式）")
+                            "description": .string("參照類型：bookmark（書籤）、heading（標題）、figure（圖）、table（表）、equation（公式）"),
+                            "enum": .array([.string("bookmark"), .string("heading"), .string("figure"), .string("table"), .string("equation")])
                         ]),
                         "reference_target": .object([
                             "type": .string("string"),
@@ -6791,7 +6843,8 @@ actor WordMCPServer {
                         ]),
                         "caption_label": .object([
                             "type": .string("string"),
-                            "description": .string("標號類型：Figure（圖）、Table（表）、Equation（公式）")
+                            "description": .string("標號類型：Figure（圖）、Table（表）、Equation（公式）"),
+                            "enum": .array([.string("Figure"), .string("Table"), .string("Equation")])
                         ]),
                         "include_page_numbers": .object([
                             "type": .string("boolean"),
@@ -6961,11 +7014,13 @@ actor WordMCPServer {
                         ]),
                         "alignment": .object([
                             "type": .string("string"),
-                            "description": .string("對齊方式：left（靠左）、center（置中）、right（靠右）、decimal（小數點對齊）")
+                            "description": .string("對齊方式：left（靠左）、center（置中）、right（靠右）、decimal（小數點對齊）"),
+                            "enum": .array([.string("left"), .string("center"), .string("right"), .string("decimal")])
                         ]),
                         "leader": .object([
                             "type": .string("string"),
-                            "description": .string("前導字元：none（無）、dot（點線）、hyphen（連字號）、underscore（底線）")
+                            "description": .string("前導字元：none（無）、dot（點線）、hyphen（連字號）、underscore（底線）"),
+                            "enum": .array([.string("none"), .string("dot"), .string("hyphen"), .string("underscore")])
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("paragraph_index"), .string("position")])
@@ -7096,7 +7151,8 @@ actor WordMCPServer {
                         ]),
                         "position": .object([
                             "type": .string("string"),
-                            "description": .string("插入位置：end（最後）、start（最前）、after_row（指定列之後）")
+                            "description": .string("插入位置：end（最後）、start（最前）、after_row（指定列之後）"),
+                            "enum": .array([.string("start"), .string("after_row"), .string("end")])
                         ]),
                         "row_index": .object([
                             "type": .string("integer"),
@@ -7129,7 +7185,8 @@ actor WordMCPServer {
                         ]),
                         "position": .object([
                             "type": .string("string"),
-                            "description": .string("插入位置：end（最後）、start（最前）、after_col（指定欄之後）")
+                            "description": .string("插入位置：end（最後）、start（最前）、after_col（指定欄之後）"),
+                            "enum": .array([.string("start"), .string("after_col"), .string("end")])
                         ]),
                         "col_index": .object([
                             "type": .string("integer"),
@@ -7222,7 +7279,8 @@ actor WordMCPServer {
                         ]),
                         "width_type": .object([
                             "type": .string("string"),
-                            "description": .string("寬度類型：dxa（固定 twips）、pct（百分比）、auto（自動）")
+                            "description": .string("寬度類型：dxa（固定 twips）、pct（百分比）、auto（自動）"),
+                            "enum": .array([.string("dxa"), .string("pct"), .string("auto")])
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("table_index"), .string("row"), .string("col"), .string("width")])
@@ -7254,7 +7312,8 @@ actor WordMCPServer {
                         ]),
                         "height_rule": .object([
                             "type": .string("string"),
-                            "description": .string("高度規則：auto（自動）、atLeast（最小）、exact（固定）")
+                            "description": .string("高度規則：auto（自動）、atLeast（最小）、exact（固定）"),
+                            "enum": .array([.string("auto"), .string("atLeast"), .string("exact")])
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("table_index"), .string("row_index"), .string("height")])
@@ -7278,7 +7337,8 @@ actor WordMCPServer {
                         ]),
                         "alignment": .object([
                             "type": .string("string"),
-                            "description": .string("對齊方式：left（靠左）、center（置中）、right（靠右）")
+                            "description": .string("對齊方式：left（靠左）、center（置中）、right（靠右）"),
+                            "enum": .array([.string("left"), .string("center"), .string("right")])
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("table_index"), .string("alignment")])
@@ -7310,7 +7370,8 @@ actor WordMCPServer {
                         ]),
                         "alignment": .object([
                             "type": .string("string"),
-                            "description": .string("垂直對齊：top（頂端）、center（置中）、bottom（底端）")
+                            "description": .string("垂直對齊：top（頂端）、center（置中）、bottom（底端）"),
+                            "enum": .array([.string("top"), .string("center"), .string("bottom")])
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("table_index"), .string("row"), .string("col"), .string("alignment")])
@@ -10271,7 +10332,7 @@ actor WordMCPServer {
         }
 
         var props = ParagraphProperties()
-        if let alignment = args["alignment"]?.stringValue {
+        if let alignment = try Self.optionalStrictEnumString(args, "alignment", allowed: Self.paragraphAlignments) {
             props.alignment = Alignment(rawValue: alignment)
         }
         // #232 R6: `.doubleValue` only matches the `.double` JSON case — a
@@ -10853,7 +10914,15 @@ actor WordMCPServer {
         // additions later if a real case ever needs it). `doc.updateCell`
         // has no nested addressing at all, so this path writes the whole
         // way through `doc.body.children` itself rather than delegating.
-        if let nestedTableIndex = try optionalInt(args, "nested_table_index") {
+        let nestedTableIndexIfPresent = try optionalInt(args, "nested_table_index")
+        if nestedTableIndexIfPresent == nil {
+            // #261: on their own these two used to be ignored, and the text
+            // went into the outer cell.
+            for key in ["nested_row", "nested_col"] where try optionalInt(args, key) != nil {
+                throw WordError.invalidParameter(key, "只有同時提供 nested_table_index 時才有作用")
+            }
+        }
+        if let nestedTableIndex = nestedTableIndexIfPresent {
             guard let nestedRow = try optionalInt(args, "nested_row") else {
                 throw WordError.missingParameter("nested_row")
             }
@@ -11113,13 +11182,31 @@ actor WordMCPServer {
         // when cell_row was absent. Parse both unconditionally first so a
         // present-but-mistyped value always errors, then gate activation as
         // before.
-        let borderSizeIfPresent = try optionalInt(args, "border_size")
+        let borderSizeIfPresent = try optionalInt(args, "border_size").map {
+            try Self.validatedParamRange($0, "border_size", Self.unsignedHpsOrTwipsRange)
+        }
         let cellRowIfPresent = try optionalInt(args, "cell_row")
         let cellColIfPresent = try optionalInt(args, "cell_col")
 
+        // #261: one or two of these used to be ignored when a border was set in
+        // the same call.
+        let shadingArguments = [
+            ("cell_row", cellRowIfPresent != nil),
+            ("cell_col", cellColIfPresent != nil),
+            ("shading_color", args["shading_color"]?.stringValue != nil),
+        ]
+        if let given = shadingArguments.first(where: { $0.1 }), let missing = shadingArguments.first(where: { !$0.1 }) {
+            throw WordError.invalidParameter(
+                given.0, "cell_row、cell_col 與 shading_color 要一起提供，缺少 \(missing.0)")
+        }
+
         // 設定邊框
-        if let borderStyle = args["border_style"]?.stringValue {
-            let style = BorderStyle(rawValue: borderStyle) ?? .single
+        // #253: an unrecognized value drew a single line, and so did the
+        // documented "none" — OOXML spells it "nil", which still works here.
+        if let borderStyle = try Self.optionalStrictEnumString(
+            args, "border_style", allowed: ["single", "double", "dotted", "dashed", "thick", "none", "nil"]
+        ) {
+            let style = BorderStyle(rawValue: borderStyle) ?? .nil_
             let size = borderSizeIfPresent ?? 4
             let color = args["border_color"]?.stringValue ?? "000000"
 
@@ -11211,7 +11298,7 @@ actor WordMCPServer {
 
         // 解析段落屬性
         var paraProps = ParagraphProperties()
-        if let alignment = args["alignment"]?.stringValue {
+        if let alignment = try Self.optionalStrictEnumString(args, "alignment", allowed: Self.paragraphAlignments) {
             paraProps.alignment = Alignment(rawValue: alignment)
         }
         // #234: validate before ×20 (points→twips); Int*Int overflow traps the process.
@@ -11276,7 +11363,7 @@ actor WordMCPServer {
 
         // 建立更新資料
         var paraProps: ParagraphProperties? = nil
-        if let alignment = args["alignment"]?.stringValue {
+        if let alignment = try Self.optionalStrictEnumString(args, "alignment", allowed: Self.paragraphAlignments) {
             paraProps = ParagraphProperties()
             paraProps?.alignment = Alignment(rawValue: alignment)
         }
@@ -11683,7 +11770,7 @@ actor WordMCPServer {
         }
 
         // 解析頁碼格式
-        let formatStr = args["format"]?.stringValue ?? "simple"
+        let formatStr = try Self.optionalStrictString(args, "format") ?? "simple"
         let format: PageNumberFormat
         switch formatStr.lowercased() {
         case "simple": format = .simple
@@ -11691,11 +11778,12 @@ actor WordMCPServer {
         case "withdash": format = .withDash
         default:
             // 自訂格式（包含 # 的字串）
-            if formatStr.contains("#") {
-                format = .withText(formatStr)
-            } else {
-                format = .simple
+            guard formatStr.contains("#") else {
+                // #253: a misspelled keyword used to become "simple".
+                throw WordError.invalidParameter(
+                    "format", "必須是 simple/pageOfTotal/withDash 之一，或含 # 的自訂格式，不接受 '\(formatStr)'")
             }
+            format = .withText(formatStr)
         }
 
         let footer = doc.addFooterWithPageNumber(format: format, type: .default)
@@ -12401,6 +12489,10 @@ actor WordMCPServer {
         let paragraphIndex = try optionalInt(args, "paragraph_index")
         let tooltip = args["tooltip"]?.stringValue
 
+        // #261: the library drops a link whose paragraph does not exist, and
+        // the reply still said it was inserted.
+        if let paragraphIndex { try requireExistingTopLevelParagraphIndex(paragraphIndex, in: doc) }
+
         let hyperlinkId = doc.insertHyperlink(
             url: url,
             text: text,
@@ -12429,6 +12521,8 @@ actor WordMCPServer {
 
         let paragraphIndex = try optionalInt(args, "paragraph_index")
         let tooltip = args["tooltip"]?.stringValue
+
+        if let paragraphIndex { try requireExistingTopLevelParagraphIndex(paragraphIndex, in: doc) }
 
         let hyperlinkId = doc.insertInternalLink(
             bookmarkName: bookmarkName,
@@ -13104,7 +13198,8 @@ actor WordMCPServer {
             throw WordError.missingParameter("options (array of strings)")
         }
 
-        let selectedIndex = try optionalInt(args, "selected_index") ?? 0
+        let selectedIndex = try Self.validatedParamRange(
+            try optionalInt(args, "selected_index") ?? 0, "selected_index", 0...(options.count - 1))
 
         try doc.insertDropdown(at: paragraphIndex, name: name, options: options, selectedIndex: selectedIndex)
         try await storeDocument(doc, for: docId)
@@ -13913,10 +14008,15 @@ actor WordMCPServer {
         // #253: neither a wrong JSON type nor an unrecognized value was
         // ever rejected — `RawRepresentable(rawValue:)`'s `nil` on either
         // failure fell straight into `?? .single`.
-        let typeStr = try Self.optionalStrictEnumString(
-            args, "type", allowed: ["none", "single", "thick", "double", "dotted", "dashed", "dashDotStroked", "threeDEmboss", "threeDEngrave", "wave"]
-        ) ?? "single"
-        let size = try optionalInt(args, "size") ?? 4
+        // `border_type` is the name the schema declares; the handler only ever
+        // read `type`, so the documented parameter was ignored. `type` stays
+        // accepted for callers that found it.
+        let borderTypes = ["none", "single", "thick", "double", "dotted", "dashed", "dashDotStroked", "threeDEmboss", "threeDEngrave", "wave"]
+        let declaredType = try Self.optionalStrictEnumString(args, "border_type", allowed: borderTypes)
+        let legacyType = try Self.optionalStrictEnumString(args, "type", allowed: borderTypes)
+        let typeStr = declaredType ?? legacyType ?? "single"
+        let size = try Self.validatedParamRange(
+            try optionalInt(args, "size") ?? 4, "size", Self.unsignedHpsOrTwipsRange)
         let color = args["color"]?.stringValue ?? "000000"
         let space = try optionalInt(args, "space") ?? 1
 
@@ -13978,7 +14078,9 @@ actor WordMCPServer {
         }
 
         var pattern: ShadingPattern? = nil
-        if let patternStr = args["pattern"]?.stringValue {
+        if let patternStr = try Self.optionalStrictEnumString(
+            args, "pattern", allowed: ["clear", "solid", "horzStripe", "vertStripe", "diagStripe"]
+        ) {
             pattern = ShadingPattern(rawValue: patternStr)
         }
 
@@ -14374,6 +14476,18 @@ actor WordMCPServer {
         return value
     }
 
+    /// The required counterpart of `optionalStrictEnumString` (#253).
+    static func requiredStrictEnumString(_ args: [String: Value], _ key: String, allowed: [String]) throws -> String {
+        guard let value = try optionalStrictEnumString(args, key, allowed: allowed) else {
+            throw WordError.missingParameter(key)
+        }
+        return value
+    }
+
+    /// Every value of ooxml-swift's `Alignment`, shared by the paragraph and
+    /// style tools.
+    static let paragraphAlignments = ["left", "center", "right", "both", "distribute"]
+
     /// R9 (review `rev232c` LOW-4, LOW-6): the floating-image offset.
     /// - A string here is almost certainly a v4.3.x caller following the old
     ///   schema (`"center"`); say where alignment keywords live now.
@@ -14594,9 +14708,10 @@ actor WordMCPServer {
         guard let leftOperand = args["left_operand"]?.stringValue else {
             throw WordError.missingParameter("left_operand")
         }
-        guard let operatorStr = args["operator"]?.stringValue else {
-            throw WordError.missingParameter("operator")
-        }
+        // #253: anything else used to become "=" while the reply repeated
+        // what the caller asked for.
+        let operatorStr = try Self.requiredStrictEnumString(
+            args, "operator", allowed: ["=", "==", "<>", "!=", "<", ">", "<=", ">="])
         guard let rightOperand = args["right_operand"]?.stringValue else {
             throw WordError.missingParameter("right_operand")
         }
@@ -14610,13 +14725,12 @@ actor WordMCPServer {
         // 轉換運算符字串為 enum
         let compOp: IFField.ComparisonOperator
         switch operatorStr {
-        case "=", "==": compOp = .equal
         case "<>", "!=": compOp = .notEqual
         case "<": compOp = .lessThan
         case ">": compOp = .greaterThan
         case "<=": compOp = .lessThanOrEqual
         case ">=": compOp = .greaterThanOrEqual
-        default: compOp = .equal
+        default: compOp = .equal // "=" / "==": every other value is rejected above
         }
 
         let ifField = IFField(
@@ -14784,7 +14898,10 @@ actor WordMCPServer {
         // #232: this used to read "reset_on_heading", a key the schema never
         // declared (it declares "reset_level") — every caller's reset_level
         // value, of any type, was silently ignored.
-        let resetLevel = try optionalInt(args, "reset_level")
+        // SEQ's \s switch names a heading level.
+        let resetLevel = try optionalInt(args, "reset_level").map {
+            try Self.validatedParamRange($0, "reset_level", 1...9)
+        }
 
         let seqField = SequenceField(
             identifier: identifier,
@@ -14824,9 +14941,10 @@ actor WordMCPServer {
         let placeholder = args["placeholder"]?.stringValue
         let contentText = args["content"]?.stringValue ?? ""
 
-        guard let sdtType = SDTType(rawValue: typeStr) else {
+        // "plainText" is the documented name; OOXML's own element is w:text.
+        guard let sdtType = typeStr == "plainText" ? SDTType.plainText : SDTType(rawValue: typeStr) else {
             throw WordError.invalidParameter("type",
-                "Unknown SDT type: '\(typeStr)'. Valid: richText, text, picture, date, dropDownList, comboBox, checkbox, bibliography, citation, group, repeatingSectionItem")
+                "Unknown SDT type: '\(typeStr)'. Valid: richText, plainText, text, picture, date, dropDownList, comboBox, checkbox, bibliography, citation, group, repeatingSectionItem")
         }
         // Phase 7.1: explicit reject for repeatingSection (use insert_repeating_section instead).
         if sdtType == .repeatingSection {
@@ -14842,12 +14960,11 @@ actor WordMCPServer {
         }
 
         let lockType: SDTLockType
-        if let lockStr = args["lock_type"]?.stringValue {
-            guard let parsed = SDTLockType(rawValue: lockStr) else {
-                throw WordError.invalidParameter("lock_type",
-                    "Unknown lock_type: '\(lockStr)'. Valid: unlocked, sdtLocked, contentLocked, sdtContentLocked")
-            }
-            lockType = parsed
+        if let lockStr = try Self.optionalStrictEnumString(
+            args, "lock_type", allowed: ["unlocked", "sdtLocked", "contentLocked", "sdtContentLocked"]
+        ) {
+            // `.unlocked` has no OOXML name, so its raw value is "".
+            lockType = SDTLockType(rawValue: lockStr) ?? .unlocked
         } else {
             lockType = .unlocked
         }
@@ -16585,6 +16702,13 @@ actor WordMCPServer {
         guard let formatType = args["format_type"]?.stringValue?.lowercased() else {
             throw WordError.missingParameter("format_type")
         }
+        // #253: an unknown type matched nothing and was reported as "No …
+        // text found", which reads as an answer about the document.
+        let formatTypes = ["italic", "bold", "underline", "color", "highlight", "strikethrough"]
+        guard formatTypes.contains(formatType) else {
+            throw WordError.invalidParameter(
+                "format_type", "必須是 \(formatTypes.joined(separator: "/")) 之一，不接受 '\(formatType)'")
+        }
         guard let doc = openDocuments[docId] else {
             throw WordError.documentNotFound(docId)
         }
@@ -18215,16 +18339,10 @@ actor WordMCPServer {
         guard let docId = args["doc_id"]?.stringValue else {
             throw WordError.missingParameter("doc_id")
         }
-        guard let direction = args["direction"]?.stringValue else {
-            throw WordError.missingParameter("direction")
-        }
+        let direction = try Self.requiredStrictEnumString(
+            args, "direction", allowed: ["lrTb", "tbRl", "btLr"])
         guard let doc = openDocuments[docId] else {
             throw WordError.documentNotFound(docId)
-        }
-
-        let validDirections = ["lrTb", "tbRl", "btLr"]
-        guard validDirections.contains(direction) else {
-            throw ToolRefusal("Invalid text direction. Valid options: lrTb (left-to-right, top-to-bottom), tbRl (vertical, right-to-left), btLr (bottom-to-top, left-to-right)")
         }
 
         let paragraphIndex = try optionalInt(args, "paragraph_index")
@@ -18923,7 +19041,7 @@ actor WordMCPServer {
 
         let validTypes = ["readOnly", "comments", "trackedChanges", "forms"]
         guard validTypes.contains(protectionType) else {
-            throw ToolRefusal("Invalid protection type. Valid options: \(validTypes.joined(separator: ", "))")
+            throw ToolRefusal("Invalid protection type: protection_type must be one of \(validTypes.joined(separator: ", ")), got '\(protectionType)'")
         }
 
         throw ToolNotImplemented(
@@ -19125,8 +19243,10 @@ actor WordMCPServer {
             throw WordError.documentNotFound(docId)
         }
 
-        let editor = args["editor"]?.stringValue
-        let editorGroupInput = args["editor_group"]?.stringValue
+        // #253: a value of another type used to count as absent, which opened
+        // the region to "everyone".
+        let editor = try Self.optionalStrictString(args, "editor")
+        let editorGroupInput = try Self.optionalStrictString(args, "editor_group")
         // Strict, non-overlapping mapping (#184 open design question,
         // resolved as "take two arguments and refuse to guess"): a caller
         // that wants BOTH a named editor and a group must be refused, not
@@ -19487,9 +19607,8 @@ actor WordMCPServer {
         guard let paragraphIndex = try optionalInt(args, "paragraph_index") else {
             throw WordError.missingParameter("paragraph_index")
         }
-        guard let referenceType = args["reference_type"]?.stringValue else {
-            throw WordError.missingParameter("reference_type")
-        }
+        let referenceType = try Self.requiredStrictEnumString(
+            args, "reference_type", allowed: ["bookmark", "heading", "figure", "table", "equation"])
         guard let referenceTarget = args["reference_target"]?.stringValue else {
             throw WordError.missingParameter("reference_target")
         }
@@ -19509,11 +19628,6 @@ actor WordMCPServer {
         let format = args["format"]?.stringValue ?? "full"
         let includeHyperlink = try optionalBool(args, "include_hyperlink") ?? true
 
-        let validTypes = ["bookmark", "heading", "figure", "table", "equation"]
-        guard validTypes.contains(referenceType) else {
-            throw ToolRefusal("Invalid reference type. Valid options: \(validTypes.joined(separator: ", "))")
-        }
-
         // #310: the REF field was never written; the handler only composed
         // a sentence saying it had been inserted. Fail honestly instead.
         _ = (format, includeHyperlink)
@@ -19530,9 +19644,8 @@ actor WordMCPServer {
         guard let paragraphIndex = try optionalInt(args, "paragraph_index") else {
             throw WordError.missingParameter("paragraph_index")
         }
-        guard let captionLabel = args["caption_label"]?.stringValue else {
-            throw WordError.missingParameter("caption_label")
-        }
+        let captionLabel = try Self.requiredStrictEnumString(
+            args, "caption_label", allowed: ["Figure", "Table", "Equation"])
         guard var doc = openDocuments[docId] else {
             throw WordError.documentNotFound(docId)
         }
@@ -19540,11 +19653,6 @@ actor WordMCPServer {
         let includePageNumbers = try optionalBool(args, "include_page_numbers") ?? true
         let rightAlignPageNumbers = try optionalBool(args, "right_align_page_numbers") ?? true
         let tabLeader = args["tab_leader"]?.stringValue ?? "dot"
-
-        let validLabels = ["Figure", "Table", "Equation"]
-        guard validLabels.contains(captionLabel) else {
-            throw ToolRefusal("Invalid caption label. Valid options: \(validLabels.joined(separator: ", "))")
-        }
 
         // 建立圖表目錄段落
         // 使用 TOC field with \c switch for caption label
@@ -20133,11 +20241,12 @@ actor WordMCPServer {
             case "start":
                 tbl.rows.insert(newRow, at: 0)
             case "after_row":
-                if let rIndex = rowIndex, rIndex >= 0 && rIndex < tbl.rows.count {
-                    tbl.rows.insert(newRow, at: rIndex + 1)
-                } else {
-                    tbl.rows.append(newRow)
-                }
+                // #261: a missing row, or one that does not exist, used to
+                // put the new row at the end and report "after_row".
+                guard let rowIndex else { throw WordError.missingParameter("row_index") }
+                guard !tbl.rows.isEmpty else { throw WordError.invalidIndex(tableIndex) }
+                _ = try Self.validatedParamRange(rowIndex, "row_index", 0...(tbl.rows.count - 1))
+                tbl.rows.insert(newRow, at: rowIndex + 1)
             default: // "end"
                 tbl.rows.append(newRow)
             }
@@ -20178,6 +20287,14 @@ actor WordMCPServer {
 
         let actualIndex = tableIndices[tableIndex]
         if case .table(var tbl) = doc.body.children[actualIndex] {
+            if position == "after_col" {
+                // #261: as for row_index above. Rows may differ in length, so
+                // the column has to exist in the longest one.
+                guard let colIndex else { throw WordError.missingParameter("col_index") }
+                let columnCount = tbl.rows.map(\.cells.count).max() ?? 0
+                guard columnCount > 0 else { throw WordError.invalidIndex(tableIndex) }
+                _ = try Self.validatedParamRange(colIndex, "col_index", 0...(columnCount - 1))
+            }
             for rowIdx in 0..<tbl.rows.count {
                 let text = rowIdx < data.count ? data[rowIdx] : ""
                 let newCell = TableCell(text: text)
@@ -20430,16 +20547,10 @@ actor WordMCPServer {
         guard let tableIndex = try optionalInt(args, "table_index") else {
             throw WordError.missingParameter("table_index")
         }
-        guard let alignment = args["alignment"]?.stringValue else {
-            throw WordError.missingParameter("alignment")
-        }
+        let alignment = try Self.requiredStrictEnumString(
+            args, "alignment", allowed: ["left", "center", "right"])
         guard let doc = openDocuments[docId] else {
             throw WordError.documentNotFound(docId)
-        }
-
-        let validAlignments = ["left", "center", "right"]
-        guard validAlignments.contains(alignment) else {
-            throw ToolRefusal("Invalid alignment. Valid options: \(validAlignments.joined(separator: ", "))")
         }
 
         let tables = doc.getTables()
@@ -20468,16 +20579,10 @@ actor WordMCPServer {
         guard let col = try optionalInt(args, "col") else {
             throw WordError.missingParameter("col")
         }
-        guard let alignment = args["alignment"]?.stringValue else {
-            throw WordError.missingParameter("alignment")
-        }
+        let alignment = try Self.requiredStrictEnumString(
+            args, "alignment", allowed: ["top", "center", "bottom"])
         guard let doc = openDocuments[docId] else {
             throw WordError.documentNotFound(docId)
-        }
-
-        let validAlignments = ["top", "center", "bottom"]
-        guard validAlignments.contains(alignment) else {
-            throw ToolRefusal("Invalid vertical alignment. Valid options: \(validAlignments.joined(separator: ", "))")
         }
 
         let tables = doc.getTables()
@@ -21710,8 +21815,13 @@ actor WordMCPServer {
             // item was never validated. Same class as set_latent_styles.
             guard let obj = item.objectValue else { continue }
             let startArg = try optionalInt(obj, "start")
+            // #253: an unknown format was written as "decimal".
+            let formatArg = try Self.optionalStrictEnumString(
+                obj, "num_format",
+                allowed: ["bullet", "decimal", "lowerLetter", "upperLetter", "lowerRoman", "upperRoman",
+                          "none", "ordinal", "cardinalText", "decimalZero"])
             guard let ilvl = try optionalInt(obj, "ilvl"),
-                  let fmtStr = obj["num_format"]?.stringValue,
+                  let fmtStr = formatArg,
                   let lvlText = obj["lvl_text"]?.stringValue
             else { continue }
             // R8 (independent fuzzer, `rev232b` H-234-1): `indent: 720 *
@@ -21853,7 +21963,9 @@ actor WordMCPServer {
         guard var doc = openDocuments[docId] else { throw WordError.documentNotFound(docId) }
         guard let sectionIndex = try optionalInt(args, "section_index") else { throw WordError.missingParameter("section_index") }
         guard let countBy = try optionalInt(args, "count_by") else { throw WordError.missingParameter("count_by") }
-        let start = try optionalInt(args, "start")
+        let start = try optionalInt(args, "start").map {
+            try Self.validatedParamRange($0, "start", Self.signedHalfPointOrTwipsRange)
+        }
         // #253: neither a wrong JSON type nor an unrecognized value was
         // ever rejected — `RawRepresentable(rawValue:)`'s `nil` on either
         // failure fell straight into `?? .continuous`, and unlike
@@ -21897,7 +22009,9 @@ actor WordMCPServer {
         else {
             throw WordError.invalidParameter("format", "Must be one of: decimal / lowerRoman / upperRoman / lowerLetter / upperLetter")
         }
-        let start = try optionalInt(args, "start")
+        let start = try optionalInt(args, "start").map {
+            try Self.validatedParamRange($0, "start", Self.signedHalfPointOrTwipsRange)
+        }
         do {
             try doc.setSectionPageNumberFormat(sectionIndex: sectionIndex, start: start, format: format)
         } catch WordError.invalidIndex(let i) {
@@ -21993,12 +22107,22 @@ actor WordMCPServer {
 
     // MARK: - #44 Phase 6: Table Tools
 
+    /// The documented names, plus the OOXML spellings the two banded ones
+    /// have as raw values (the only ones accepted for them before #253).
+    private static func tableConditionalStyleType(named name: String) -> TableConditionalStyleType? {
+        switch name {
+        case "bandedRows": return .bandedRows
+        case "bandedCols": return .bandedCols
+        default: return TableConditionalStyleType(rawValue: name)
+        }
+    }
+
     private func setTableConditionalStyleTool(args: [String: Value]) async throws -> String {
         guard let docId = args["doc_id"]?.stringValue else { throw WordError.missingParameter("doc_id") }
         guard var doc = openDocuments[docId] else { throw WordError.documentNotFound(docId) }
         guard let tableIndex = try optionalInt(args, "table_index") else { throw WordError.missingParameter("table_index") }
         guard let typeStr = args["type"]?.stringValue,
-              let type = TableConditionalStyleType(rawValue: typeStr)
+              let type = Self.tableConditionalStyleType(named: typeStr)
         else {
             throw WordError.invalidParameter("type", "Must be one of: firstRow / lastRow / firstCol / lastCol / bandedRows / bandedCols / neCell / nwCell / seCell / swCell")
         }
