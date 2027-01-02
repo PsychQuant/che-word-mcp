@@ -5880,7 +5880,7 @@ actor WordMCPServer {
             // 10.7 insert_drop_cap - 首字放大
             Tool(
                 name: "insert_drop_cap",
-                description: "將段落首字放大（首字下沉效果）",
+                description: "將段落首字放大（首字下沉效果）。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#357）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -18253,7 +18253,7 @@ actor WordMCPServer {
         guard let paragraphIndex = try optionalInt(args, "paragraph_index") else {
             throw WordError.missingParameter("paragraph_index")
         }
-        guard var doc = openDocuments[docId] else {
+        guard let doc = openDocuments[docId] else {
             throw WordError.documentNotFound(docId)
         }
 
@@ -18263,9 +18263,7 @@ actor WordMCPServer {
         // through undetected.
         let validTypes = ["drop", "margin", "none"]
         let dropCapType = try Self.optionalStrictEnumString(args, "type", allowed: validTypes) ?? "drop"
-        let lines = min(max(try optionalInt(args, "lines") ?? 3, 2), 10)
-        let distance = try optionalInt(args, "distance") ?? 0
-        let font = args["font"]?.stringValue
+        _ = (try optionalInt(args, "lines"), try optionalInt(args, "distance"))
 
         // 取得段落
         let paragraphIndices = doc.body.children.enumerated().compactMap { (i, child) -> Int? in
@@ -18277,32 +18275,14 @@ actor WordMCPServer {
             throw WordError.invalidIndex(paragraphIndex)
         }
 
-        let actualIndex = paragraphIndices[paragraphIndex]
-        if case .paragraph(let para) = doc.body.children[actualIndex] {
-            // Drop cap 需要特殊的 framePr 設定
-            // 在 OOXML 中，首字放大是透過 <w:framePr> 實現
-            // 目前 OOXMLSwift 沒有直接支援
-
-            if dropCapType == "none" {
-                // 移除 drop cap（清除 framePr）
-                doc.body.children[actualIndex] = .paragraph(para)
-                try await storeDocument(doc, for: docId)
-                return "Drop cap removed from paragraph \(paragraphIndex)"
-            }
-
-            // 暫時只更新文件
-            doc.body.children[actualIndex] = .paragraph(para)
-        }
-
-        try await storeDocument(doc, for: docId)
-
-        var result = "Drop cap (\(dropCapType)) applied to paragraph \(paragraphIndex)"
-        result += " (lines: \(lines), distance: \(distance) twips"
-        if let fontName = font {
-            result += ", font: \(fontName)"
-        }
-        result += ")"
-        return result
+        // `<w:framePr>` was never written or removed: the handler stored the
+        // paragraph unchanged and answered "applied". Fail honestly, as the
+        // seven tools of #310 do.
+        throw ToolNotImplemented(
+            tool: "insert_drop_cap", issue: "#357",
+            missing: dropCapType == "none"
+                ? "the removal of <w:framePr> from the paragraph properties (<w:pPr>) of paragraph \(paragraphIndex)"
+                : "<w:framePr w:dropCap=\"\(dropCapType)\"/> into the paragraph properties (<w:pPr>) of paragraph \(paragraphIndex)")
     }
 
     /// 插入水平線

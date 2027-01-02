@@ -252,10 +252,6 @@ final class Issue357BodyEditPersistenceTests: XCTestCase {
 
     /// Every handler that assigns into `doc.body` and stores the document has to mark a part.
     func testEveryHandlerThatEditsTheBodyDirectlyMarksThePart() throws {
-        /// Known exceptions, each with its reason. Do not add to it to make this test pass.
-        let exceptions = [
-            "insertDropCap",  // assigns the paragraph back unchanged; it writes nothing at all (#357)
-        ]
         let source = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/CheWordMCP/Server.swift")
@@ -277,7 +273,7 @@ final class Issue357BodyEditPersistenceTests: XCTestCase {
         }
         XCTAssertGreaterThan(editing.count, 10, "the scan found too few handlers to mean anything")
         let unmarked = editing.filter { body in !body.code.contains { $0.contains("doc.markPartDirty(") } }.map(\.name)
-        XCTAssertEqual(unmarked, exceptions,
+        XCTAssertEqual(unmarked, [],
                        "these handlers change doc.body and never mark word/document.xml: a document opened from disk is saved without the change")
     }
 }

@@ -305,6 +305,8 @@ final class Issue253StrictEnumStringParameterTests: XCTestCase {
             name: "insert_drop_cap", arguments: ["doc_id": .string("i253-dc"), "paragraph_index": .int(0), "type": .int(5)]
         )
         XCTAssertEqual(r.isError, true, "type: 5 must be rejected. Got: \(textOf(r))")
+        // #357: every call fails now; the type must still be the reason.
+        XCTAssertFalse(textOf(r).contains("is not implemented"), textOf(r))
     }
 
     // MARK: - insert_horizontal_line.style (value already rejected; type is not)
@@ -447,7 +449,10 @@ final class Issue253StrictEnumStringParameterTests: XCTestCase {
         let dropCap = await server.invokeToolForTesting(
             name: "insert_drop_cap", arguments: ["doc_id": .string("i253-reg"), "paragraph_index": .int(0), "type": .string("drop")]
         )
-        XCTAssertNotEqual(dropCap.isError, true, textOf(dropCap))
+        // #357: a valid `type` passes validation and then gets the honest
+        // "not implemented" failure, like `set_line_numbers` below.
+        XCTAssertEqual(dropCap.isError, true, textOf(dropCap))
+        XCTAssertTrue(textOf(dropCap).contains("insert_drop_cap is not implemented"), textOf(dropCap))
 
         let hLine = await server.invokeToolForTesting(
             name: "insert_horizontal_line", arguments: ["doc_id": .string("i253-reg"), "paragraph_index": .int(0), "style": .string("dashed")]

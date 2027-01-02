@@ -51,6 +51,8 @@ final class Issue210NotImplementedDescriptionTests: XCTestCase {
         "set_table_alignment",
         "set_cell_vertical_alignment",
         "insert_cross_reference",
+        // #357 — stored the paragraph unchanged and reported the drop cap as applied.
+        "insert_drop_cap",
     ]
 
     func testEveryNotImplementedToolDisclosesItInItsDescription() async throws {

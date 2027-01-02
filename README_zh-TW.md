@@ -625,7 +625,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `set_character_spacing` | 設定字元間距 |
 | `set_text_effect` | 設定文字動畫效果 |
 | `insert_horizontal_line` | 在指定段落插入水平線（段落邊框方式） |
-| `insert_drop_cap` | 將段落首字放大（首字下沉效果） |
+| `insert_drop_cap` | 將段落首字放大（首字下沉效果）——尚未實作，呼叫會回 isError（#357） |
 | `insert_symbol` | 在指定段落插入特殊符號（使用字型符號或 Unicode） |
 
 > **備註**：上面的表列出 server 註冊的全部工具；新增或移除工具卻沒有更新這些表時，`Issue306ToolCountDocsTests` 會讓 `swift test` 失敗。每個工具完整的說明與參數，執行 server 後呼叫 `tools/list` 查看。

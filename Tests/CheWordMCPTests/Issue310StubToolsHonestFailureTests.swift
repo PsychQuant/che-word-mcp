@@ -52,6 +52,9 @@ final class Issue310StubToolsHonestFailureTests: XCTestCase {
         ("insert_cross_reference",
          ["paragraph_index": .int(0), "reference_type": .string("bookmark"), "reference_target": .string("bm1")],
          "REF field"),
+        // #357: the eighth tool of the kind.
+        ("insert_drop_cap", ["paragraph_index": .int(0)], "<w:framePr"),
+        ("insert_drop_cap", ["paragraph_index": .int(0), "type": .string("none")], "<w:framePr"),
     ]
 
     func testValidCallsFailNamingTheMissingOOXML() async throws {
@@ -65,7 +68,7 @@ final class Issue310StubToolsHonestFailureTests: XCTestCase {
             XCTAssertEqual(result.isError, true, "\(call.tool) must not report success: \(body)")
             XCTAssertTrue(body.contains("\(call.tool) is not implemented"), "\(call.tool): \(body)")
             XCTAssertTrue(body.contains(call.names), "\(call.tool) names the missing OOXML: \(body)")
-            XCTAssertTrue(body.contains("#310"), "\(call.tool): \(body)")
+            XCTAssertTrue(body.contains(call.tool == "insert_drop_cap" ? "#357" : "#310"), "\(call.tool): \(body)")
         }
     }
 
@@ -114,6 +117,8 @@ final class Issue310StubToolsHonestFailureTests: XCTestCase {
             ("insert_cross_reference",
              ["paragraph_index": .int(99), "reference_type": .string("bookmark"), "reference_target": .string("bm1")]),
             ("set_language", [:]),
+            ("insert_drop_cap", ["paragraph_index": .int(0), "type": .string("sideways")]),
+            ("insert_drop_cap", ["paragraph_index": .int(99)]),
         ]
         for (tool, callArguments) in invalidCalls {
             var arguments = callArguments

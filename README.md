@@ -727,7 +727,7 @@ SDT id allocation uses deterministic max+1 (was random in pre-v3.9.0). `list_cus
 | `set_character_spacing` | Set character spacing |
 | `set_text_effect` | Set text animation effect |
 | `insert_horizontal_line` | Insert a horizontal line |
-| `insert_drop_cap` | Insert a drop cap |
+| `insert_drop_cap` | Insert a drop cap — not implemented: returns isError naming the missing OOXML (#357) |
 | `insert_symbol` | Insert a symbol |
 
 > **Note**: The tables above list every tool the server registers; `Issue306ToolCountDocsTests` fails `swift test` when a tool is added or removed without updating them. Run the server and call `tools/list` for each tool's full description and input schema.
