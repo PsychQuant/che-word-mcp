@@ -6462,7 +6462,7 @@ actor WordMCPServer {
                                         ]),
                                         "required": .array([.string("doc_id"), .string("header_id")])])),
             Tool(name: "delete_header",
-                 description: "刪除指定 header part。同步移除 typed model entry、archiveTempDir 檔案、Relationship、Content_Types Override、document.xml 中的 sectionProperties <w:headerReference>。",
+                 description: "刪除指定 header，並移除所有指向它的 <w:headerReference>：最後一節的 default／first／even，以及以段落結束的各節。存檔時 part、Relationship 與 Content_Types Override 一起移除；另一個 Relationship 還在用同一個 part 時，part 留著。某一節少了某種參照時，Word 顯示前一節的頁首。",
                  inputSchema: .object(["type": .string("object"),
                                         "properties": .object([
                                             "doc_id": .object(["type": .string("string")]),
@@ -6497,7 +6497,7 @@ actor WordMCPServer {
                                         ]),
                                         "required": .array([.string("doc_id"), .string("footer_id")])])),
             Tool(name: "delete_footer",
-                 description: "刪除指定 footer part，與 delete_header 對稱（typed model + tempDir 檔案 + rels + Content_Types + section reference）。",
+                 description: "刪除指定 footer 與所有指向它的 <w:footerReference>，規則與 delete_header 相同。",
                  inputSchema: .object(["type": .string("object"),
                                         "properties": .object([
                                             "doc_id": .object(["type": .string("string")]),
@@ -20985,25 +20985,16 @@ actor WordMCPServer {
         guard var doc = openDocuments[docId] else {
             throw WordError.documentNotFound(docId)
         }
-        guard let idx = doc.headers.firstIndex(where: { $0.id == headerId }) else {
+        guard let header = doc.headers.first(where: { $0.id == headerId }) else {
             throw ToolRefusal("header not found: \(headerId)")
         }
-        let removed = doc.headers.remove(at: idx)
-        // Remove sectionProperties' headerReference (best-effort — full section
-        // tracking is out-of-scope for v3.3.0; the typed model already excludes
-        // the header so future writes won't reference it).
-        if let archiveTempDir = doc.archiveTempDir {
-            let url = archiveTempDir.appendingPathComponent("word/\(removed.fileName)")
-            try? FileManager.default.removeItem(at: url)
+        do {
+            try doc.deleteHeader(id: headerId)
+        } catch WordError.invalidFormat(let reason) {
+            throw ToolRefusal("delete_header: \(reason)")
         }
-        // v3.5.0: deleting a header changes Content_Types overrides + rels —
-        // mark both dirty so DocxWriter overlay mode re-emits them. The header
-        // file itself is already gone from disk, so we don't mark word/<fileName>.
-        doc.markPartDirty("[Content_Types].xml")
-        doc.markPartDirty("word/_rels/document.xml.rels")
-        openDocuments[docId] = doc
-        documentDirtyState[docId] = true
-        return "Deleted header \(headerId) (\(removed.fileName))"
+        try await storeDocument(doc, for: docId)
+        return "Deleted header \(headerId) (\(header.fileName)) and its references; a section left without one shows the header of the section before it"
     }
 
     private func listWatermarks(args: [String: Value]) async throws -> String {
@@ -21101,20 +21092,16 @@ actor WordMCPServer {
         guard var doc = openDocuments[docId] else {
             throw WordError.documentNotFound(docId)
         }
-        guard let idx = doc.footers.firstIndex(where: { $0.id == footerId }) else {
+        guard let footer = doc.footers.first(where: { $0.id == footerId }) else {
             throw ToolRefusal("footer not found: \(footerId)")
         }
-        let removed = doc.footers.remove(at: idx)
-        if let archiveTempDir = doc.archiveTempDir {
-            let url = archiveTempDir.appendingPathComponent("word/\(removed.fileName)")
-            try? FileManager.default.removeItem(at: url)
+        do {
+            try doc.deleteFooter(id: footerId)
+        } catch WordError.invalidFormat(let reason) {
+            throw ToolRefusal("delete_footer: \(reason)")
         }
-        // v3.5.0: parallel reasoning to deleteHeader above.
-        doc.markPartDirty("[Content_Types].xml")
-        doc.markPartDirty("word/_rels/document.xml.rels")
-        openDocuments[docId] = doc
-        documentDirtyState[docId] = true
-        return "Deleted footer \(footerId) (\(removed.fileName))"
+        try await storeDocument(doc, for: docId)
+        return "Deleted footer \(footerId) (\(footer.fileName)) and its references; a section left without one shows the footer of the section before it"
     }
 
     // MARK: - v3.4.0: Phase 2B — Comment threads + people (#29 #30)

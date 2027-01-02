@@ -1443,7 +1443,7 @@ code:
 ---
 ### Requirement: delete_header MCP tool removes header part and all references
 
-The `che-word-mcp` server SHALL provide a `delete_header(doc_id: String, header_id: String)` MCP tool that: (1) removes the typed header from `WordDocument.headers`, (2) deletes the corresponding `header*.xml` file from `archiveTempDir`, (3) removes the `<Relationship>` entry from `_rels/document.xml.rels`, (4) removes the `<Override>` entry from `[Content_Types].xml`, (5) removes any `<w:headerReference r:id="<header_id>">` elements from section properties in `document.xml`. Unknown `header_id` SHALL return an error and SHALL NOT modify state.
+The `che-word-mcp` server SHALL provide a `delete_header(doc_id: String, header_id: String)` MCP tool that: (1) removes the typed header from `WordDocument.headers`, (2) removes every `<w:headerReference r:id="<header_id>">` in `document.xml`, in the last section and in the sections that end at a paragraph, whatever its `w:type`, and, in the saved file, (3) leaves out the `header*.xml` part unless another relationship leads to it, (4) the `<Relationship>` entry in `_rels/document.xml.rels` and (5) the `<Override>` entry in `[Content_Types].xml`. Unknown `header_id` SHALL return an error and SHALL NOT modify state.
 
 #### Scenario: Delete header removes all references
 
@@ -1452,6 +1452,7 @@ The `che-word-mcp` server SHALL provide a `delete_header(doc_id: String, header_
 - **AND** the saved `.docx` ZIP does NOT contain the prior header4.xml entry
 - **AND** the saved `.docx`'s `_rels/document.xml.rels` does NOT contain a Relationship with Id `"rId4"`
 - **AND** the saved `.docx`'s `[Content_Types].xml` does NOT contain an Override for the deleted PartName
+- **AND** no `<w:headerReference r:id="rId4">` element remains in any section's properties
 
 #### Scenario: Delete unknown header_id returns error and does not modify state
 
@@ -4999,7 +5000,7 @@ code:
 ---
 ### Requirement: delete_footer MCP tool removes footer part and all references
 
-The `che-word-mcp` server SHALL provide a `delete_footer(doc_id: String, footer_id: String)` MCP tool with the same five-step removal semantics as `delete_header` (typed model entry + tempDir file + Relationship entry + Content_Types Override + section properties `<w:footerReference r:id="<footer_id>">` elements). Unknown `footer_id` SHALL return an error and SHALL NOT modify state.
+The `che-word-mcp` server SHALL provide a `delete_footer(doc_id: String, footer_id: String)` MCP tool with the same five-step removal semantics as `delete_header` (typed model entry + part + Relationship entry + Content_Types Override + section properties `<w:footerReference r:id="<footer_id>">` elements). Unknown `footer_id` SHALL return an error and SHALL NOT modify state.
 
 #### Scenario: Delete footer removes all references
 
@@ -7187,10 +7188,9 @@ The `che-word-mcp` server's `get_header`, `get_footer`, `delete_header`, `delete
 #### Scenario: delete_header on one of multiple default headers removes only the target file
 
 - **WHEN** `delete_header(doc_id: "ntpu", header_id: "rId10")` is called (where rId10 maps to `header3.xml`)
-- **THEN** `archiveTempDir/word/header3.xml` is deleted
-- **AND** `archiveTempDir/word/header1.xml`, `header2.xml`, `header4-6.xml` are NOT touched
+- **THEN** a file saved afterwards has no `word/header3.xml`
+- **AND** `word/header1.xml`, `header2.xml`, `header4-6.xml` are NOT touched
 - **AND** the typed model's `doc.headers` no longer contains the entry with `id == "rId10"`
-- **AND** `doc.modifiedParts.contains("word/header3.xml") == true` (signals overlay-mode regenerate-on-save will skip the deleted file but Content_Types overlay will drop the entry)
 
 <!-- @trace
 source: che-word-mcp-ooxml-roundtrip-fidelity

@@ -369,6 +369,40 @@ final class OOXMLSwift323BehaviourTests: XCTestCase {
         XCTAssertTrue(plain.hasSuffix("seelink.NEW"), plain)
     }
 
+    // MARK: - #303: deleting a header or footer
+
+    func testDeletingAHeaderOrFooterRemovesEveryReference() async throws {
+        let paragraph = { (text: String) in "<w:p><w:r><w:t>\(text)</w:t></w:r></w:p>" }
+        for (kind, letter) in [("header", "H"), ("footer", "F")] {
+            let reference = { (type: String, n: Int) in #"<w:\#(kind)Reference w:type="\#(type)" r:id="rId\#(letter)\#(n)"/>"# }
+            let first = #"<w:p><w:pPr><w:sectPr>\#(reference("default", 1))\#(reference("first", 1))<w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/></w:sectPr></w:pPr></w:p>"#
+            let last = #"<w:sectPr>\#(reference("default", 1))\#(reference("even", 2))<w:pgSz w:w="11906" w:h="16838"/></w:sectPr>"#
+            let contents = [paragraph("one"), paragraph("two")]
+            let source = try makeDocx(
+                first + Self.tail + last, headers: kind == "header" ? contents : [], footers: kind == "footer" ? contents : [])
+            let (saved, replies) = try await run(at: source, [
+                ("delete_\(kind)", ["\(kind)_id": .string("rId\(letter)9")]),
+                ("delete_\(kind)", ["\(kind)_id": .string("rId\(letter)1")]),
+                ("list_\(kind)s", [:]),
+            ])
+            XCTAssertTrue(replies[0].hasPrefix("ERR") && replies[0].contains("rId\(letter)9"), replies[0])
+            XCTAssertTrue(replies[1].hasPrefix("Deleted \(kind) rId\(letter)1 (\(kind)1.xml)"), replies[1])
+            XCTAssertFalse(replies[2].contains("rId\(letter)1"), replies[2])
+            XCTAssertTrue(replies[2].contains("rId\(letter)2"), replies[2])
+            XCTAssertFalse(saved.contains("rId\(letter)1"), saved)
+            XCTAssertTrue(saved.contains(reference("even", 2)), saved)
+            XCTAssertTrue(saved.contains("landscape"), saved)
+            let output = try XCTUnwrap(lastOutput)
+            XCTAssertNil(try Archive(url: output, accessMode: .read)["word/\(kind)1.xml"])
+            XCTAssertTrue(try packagePart("word/\(kind)2.xml", of: output).contains("two"))
+            for part in ["[Content_Types].xml", "word/_rels/document.xml.rels"] {
+                let xml = try packagePart(part, of: output)
+                XCTAssertFalse(xml.contains("\(kind)1.xml"), xml)
+                XCTAssertTrue(xml.contains("\(kind)2.xml"), xml)
+            }
+        }
+    }
+
     // MARK: - Reopening the last resolved comment
 
     func testReopeningTheLastResolvedCommentReachesTheFile() async throws {

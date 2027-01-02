@@ -379,7 +379,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 |------|------|
 | `list_headers` | 列舉所有 header parts，含 type（default/first/even）+ section_id + has_watermark |
 | `get_header` | 讀取文字 + 完整 XML + watermark 結構 |
-| `delete_header` | 移除 typed model entry + tempDir 檔案 + Relationship + Content_Types Override |
+| `delete_header` | 刪除頁首與各節裡所有指向它的參照；存檔時 part、Relationship 與 Content_Types Override 一起移除 |
 | `list_watermarks` | 掃描所有 header 中的 VML `PowerPlusWaterMarkObject` shapes（text 或 image）|
 | `get_watermark` | 單一 header 的 watermark 詳細資訊（無 watermark 回 `null`）|
 | `list_footers` | 列舉所有 footer parts，含 type + section_id + has_page_number |

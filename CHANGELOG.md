@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`delete_header` 與 `delete_footer` 一併移除所有參照**（#303，ooxml-swift 3.23.0）：以前存出的 `word/document.xml`
+  還引用已刪除的 relationship，Word 可能回報檔案損毀。現在最後一節與以段落結束的各節，default／first／even 三種參照都移除；
+  某一節少了某種參照時，顯示前一節的頁首或頁尾，這是格式本身的規則。
 - **`insert_text` 只加字，不再把整段重寫成一個 run**：以前段落其他文字的格式、tab、圖，以及別人的 `<w:ins>` 都會不見，
   回覆仍說成功。現在文字放進指定位置，沿用該處的格式，其餘原樣。
   - **行為改變**：位置落在別人的追蹤插入裡面、會切開含 tab 或圖的 run，或段落有放在連結、欄位、內容控制項裡的文字而位置

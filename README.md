@@ -473,7 +473,7 @@ Read + delete tools (8, **v3.3.0+**, closes #26 #27):
 |------|-------------|
 | `list_headers` | Enumerate header parts with type (default/first/even) + section_id + has_watermark |
 | `get_header` | Read text + full XML + watermark structure |
-| `delete_header` | Remove typed model entry + tempDir file + Relationship + Content_Types Override |
+| `delete_header` | Delete a header and every reference to it in all sections; on save its part, Relationship and Content_Types Override go too |
 | `list_watermarks` | Scan all headers for VML watermark shapes — text (`PowerPlusWaterMarkObject`) or image (`WordPictureWatermark`, [#209](https://github.com/PsychQuant/che-word-mcp/issues/209)) |
 | `get_watermark` | Single-header watermark detail (returns `null` if no watermark) |
 | `list_footers` | Enumerate footer parts with type + section_id + has_page_number |
