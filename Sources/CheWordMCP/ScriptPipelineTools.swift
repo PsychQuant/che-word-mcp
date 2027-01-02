@@ -49,7 +49,8 @@ struct ScriptCoverageRow: Sendable {
 /// measures no form gaps, so it has no dslParts / formGapsEmpty to report.
 struct ParagraphsOnlyExportSummary: Sendable {
     /// Body-level blocks the paragraphs-only reverse skipped, one entry per
-    /// occurrence in document order ("table", "contentControl", …).
+    /// occurrence in document order ("table", "contentControl", …), and
+    /// content left out of a carried paragraph ("inlineContent:drawing").
     let omittedBodyBlocks: [String]
     /// Number of slot designations baked into the exported script.
     let slotCount: Int
@@ -396,7 +397,17 @@ extension WordMCPServer {
                     throw WordError.invalidParameter(
                         "slots", "slots[\(index)] 需要 {name, para_id} 物件")
                 }
-                slots.append(SlotDesignation(name: name, paraId: paraId))
+                let after: String?
+                switch object["after"] {
+                case nil, .null?: after = nil
+                case .string(let label)?: after = label
+                default: throw WordError.invalidParameter("slots", "slots[\(index)].after 必須是字串")
+                }
+                let isList = try optionalBool(object, "list") ?? false
+                guard after == nil || !isList else {
+                    throw WordError.invalidParameter("slots", "slots[\(index)] 的 after 與 list 不能並用")
+                }
+                slots.append(SlotDesignation(name: name, paraId: paraId, after: after, isList: isList))
             }
         }
         // #227: same strict typing as the other optional parameters —
@@ -506,6 +517,23 @@ extension WordMCPServer {
         ])
     }
 
+    /// `slot_values` for the library: a string, or a list of strings for a
+    /// list slot. Names and kinds are checked there, against the script.
+    private static func scriptSlotValues(_ args: [String: Value]) throws -> [String: SlotValue] {
+        guard let raw = args["slot_values"], raw != .null else { return [:] }
+        guard let object = raw.objectValue else {
+            throw WordError.invalidParameter("slot_values", "必須是物件（收到非物件型別）")
+        }
+        return try object.mapValues { value in
+            if let text = value.stringValue { return .text(text) }
+            if let items = value.arrayValue {
+                let texts = items.compactMap(\.stringValue)
+                if texts.count == items.count { return .list(texts) }
+            }
+            throw WordError.invalidParameter("slot_values", "每個值必須是字串或字串陣列")
+        }
+    }
+
     func executeScriptTool(args: [String: Value]) async throws -> String {
         let profile = try resolveDocumentProfile(args: args, context: .existingDocument)
         guard let scriptPath = args["script_path"]?.stringValue else {
@@ -536,16 +564,19 @@ extension WordMCPServer {
             }
             overwrite = flag
         }
+        let slotValues = try Self.scriptSlotValues(args)
         let result: ScriptExecuteResult
         do {
             result = try scriptPipelineExecute(
                 scriptPath: scriptPath, outputPath: outputPath,
                 verifyAgainst: verifyAgainst, overwrite: overwrite,
-                formattingProfile: profile)
+                formattingProfile: profile, slotValues: slotValues)
         } catch let error as TranscodeError {
             // B2: parse failures surface the transcoder's location-bearing
-            // reason (task 3.4 contract).
-            throw WordError.invalidParameter("script_path", describeTranscodeError(error))
+            // reason (task 3.4 contract). A value the caller gave can be the
+            // cause too, and the reason names the slot.
+            throw WordError.invalidParameter(
+                slotValues.isEmpty ? "script_path" : "script_path / slot_values", describeTranscodeError(error))
         }
         // #180: a failing verdict is a FAILED call, not a successful one
         // carrying bad news. Nothing was published, so there is no result to

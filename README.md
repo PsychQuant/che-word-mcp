@@ -548,9 +548,9 @@ Even/odd + section linkage (4, **v3.11.0**):
 
 | Tool | Description |
 |------|-------------|
-| `export_script` | docx → full-fidelity `.mdocx.swift` rebuild script (same transcoder as `macdoc word reverse`); optional named slots |
+| `export_script` | docx → full-fidelity `.mdocx.swift` rebuild script (same transcoder as `macdoc word reverse`); optional named slots, each for a whole paragraph, the text after a label, or a list of paragraphs |
 | `get_script_coverage` | Per-part DSL/raw coverage report of a docx (same numbers as `macdoc word reverse --coverage`) |
-| `execute_script` | `.mdocx.swift` script → docx; refuses to overwrite an existing `output_path` unless `overwrite: true`; optional byte-equal verification against a reference file |
+| `execute_script` | `.mdocx.swift` script → docx; `slot_values` fills the script's slots; refuses to overwrite an existing `output_path` unless `overwrite: true`; optional byte-equal verification against a reference file |
 
 ### Hyperlinks & Bookmarks (12 tools, **v3.11.0+ typed variants** [#50](https://github.com/PsychQuant/che-word-mcp/issues/50))
 

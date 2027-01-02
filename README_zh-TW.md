@@ -456,7 +456,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 |------|------|
 | `export_script` | docx → full-fidelity .mdocx.swift 重建腳本（與 macdoc word reverse 同一條 transcoder code path：raw byte-equal floor + typed DSL 升級） |
 | `get_script_coverage` | docx 的 dual-track 覆蓋率報告（與 macdoc word reverse --coverage 同數字）：每個 XML part 的 DSL/raw channel、位元組數、DSL ratio，加 aggregate |
-| `execute_script` | `.mdocx.swift` 重建腳本 → docx；`output_path` 已存在時預設拒絕，要帶 `overwrite: true`；可選擇對照參考檔做 byte-equal 驗證 |
+| `execute_script` | `.mdocx.swift` 重建腳本 → docx；`slot_values` 填入腳本的 slot；`output_path` 已存在時預設拒絕，要帶 `overwrite: true`；可選擇對照參考檔做 byte-equal 驗證 |
 
 ### 超連結與書籤 (12 個，**v3.11.0+ 分型變體** [#50](https://github.com/PsychQuant/che-word-mcp/issues/50))
 

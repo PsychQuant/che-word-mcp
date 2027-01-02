@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`execute_script` 可以直接填 slot 的值**（PsychQuant/macdoc#328）：新參數 `slot_values`，key 是 slot 名，value 是字串，
+  清單 slot 是字串陣列，不必改腳本。沒寫到的 slot 用腳本的值；腳本沒有宣告的名稱、型別不符、含換行或 tab 的值
+  都拒絕，不寫出檔案。
+- **`export_script` 的 slot 可以只取代標籤之後的文字，也可以收一串段落**（PsychQuant/macdoc#326、PsychQuant/macdoc#327）：
+  `slots` 的每一項新增選填的 `after`（標籤文字）與 `list`（布林值），兩者不能並用，只適用 `word/document.xml`
+  走 raw channel 的文件。
+
+
 ### Fixed
 
 - **11 個編輯工具在開啟既有檔案後的改動會寫進存檔**（#357）。原本工具與存檔都回報成功，存出的檔案卻沒有變：`add_row_to_table`、`add_column_to_table`、`delete_row_from_table`、`delete_column_from_table`、`insert_symbol`、`insert_horizontal_line`、`insert_continuous_section_break`、`set_keep_with_next`、`set_keep_lines`、`set_page_break_before`、`set_widow_orphan`。原因與 #245 相同；加了一個測試，直接改本文而沒有標記的 handler 會讓它失敗。
@@ -52,6 +62,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **配合 ooxml-swift 3.23.0 的回傳內容**：
+  - `export_script(paragraphs_only: true)` 帶出超連結與內容控制項裡的文字、定位字元與換行，以前無聲漏掉
+    （PsychQuant/ooxml-swift#284）。段落裡仍沒帶出的內容列在 `omitted_body_blocks`，寫成 `inlineContent:<元素名>`，
+    例如 `inlineContent:drawing`，每段每種元素一筆。
+  - `classify_form(include_grid: true)`：屬於表格但不在任何儲存格裡的段落，`position` 是 `t1:-`，`cell` 是
+    `{table, not_on_grid: true}`；這張表不再列入 `unreadable_tables`（PsychQuant/ooxml-swift#255）。
+  - `execute_script` 遇到不認得的操作時拒絕，以前略過那項內容仍寫出檔案（PsychQuant/macdoc#324）。
 - **跨 run 的等長取代由 ooxml-swift 保留格式，這裡的修補層移除**（#190，PsychQuant/ooxml-swift#193，
   **行為改變**）：regex、同一段落有多個這種 match，以及超連結、頁首頁尾、註腳裡的文字，現在也逐字保留原本的
   格式；以前只處理一個段落裡的單一 match。取代文字與原文不等長時仍整段沿用起點那個 run 的格式，並附 WARNING；

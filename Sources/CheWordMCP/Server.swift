@@ -7349,7 +7349,7 @@ actor WordMCPServer {
             // (handlers in ScriptPipelineTools.swift, design Decision 1/5).
             Tool(
                 name: "export_script",
-                description: "docx → full-fidelity .mdocx.swift 重建腳本（與 macdoc word reverse 同一條 transcoder code path：raw byte-equal floor + typed DSL 升級）。可選 slots 指定具名內容槽（strict mode：指定失敗即錯誤、不寫檔）。回傳 JSON summary（dsl_parts / form_gaps_empty / slot_count / output_path）。DSL 升級邊界：只有 word/document.xml 嘗試 DSL 升級（sibling parts 一律 raw by design），且為 part-level 全有全無——本 MCP 自產（ooxml-swift 1.5.0+）與真實 Word 的純段落文件可升級；文件內含 rich table 或 legacy 無 w14:paraId 段落時整個 part 停留 raw channel（byte-equal 可重播、不可讀編輯）。paragraphs_only=true 是另一條路徑，對應 macdoc word reverse --paragraphs-only：只匯出段落文字與 styleId，缺 w14:paraId 的段落依序合成 id（p1、p2…，N 計入所有 body 頂層段落，slots 可指定這些 id）；表格、content control 等非段落 body 內容，以及 run／段落格式、節設定、頁首頁尾、樣式定義與其他 parts 一律省略。這條路徑不保證 byte-equal：重播只還原段落文字與 styleId；來源只要含被省略或改寫的內容，execute_script 的 verify_byte_equal_against 就會回報不符。來源檔旁有 oplog sidecar 時 paragraphs_only 拒絕執行：CLI 此時會改匯出 sidecar，export_script 不讀 sidecar，產不出同一份腳本；要匯出 sidecar 的腳本改用 from_oplog。適用時機：get_script_coverage 顯示 word/document.xml 的 raw_reason 為 paragraph-no-paraId，且需要可讀腳本或 slot；其他 raw_reason 沒有這條替代路徑。from_oplog=true 是第三條路徑，對應 macdoc word reverse --from-oplog：不跑 ReverseExtractor 分析目前 docx 位元組，改直接把來源檔旁 oplog sidecar（<docx>.oplog.jsonl）記錄的實際編輯歷史匯出成腳本，反映的是「怎麼一步步編輯出這份文件」而非「怎麼從零重建出目前的位元組」。strict：沒有 sidecar 就明確報錯，不會悄悄退回一般的反向擷取（這點與 macdoc CLI 不帶旗標時的預設行為不同——CLI 預設在有 sidecar 時就優先用它，export_script 只在明確要求 from_oplog 時才用）。與 paragraphs_only 互斥（同時給兩者會報錯）。回傳 JSON 改為（from_oplog / op_count / slot_count / output_path），不含 dsl_parts 與 form_gaps_empty。",
+                description: "docx → full-fidelity .mdocx.swift 重建腳本（與 macdoc word reverse 同一條 transcoder code path：raw byte-equal floor + typed DSL 升級）。可選 slots 指定具名內容槽（strict mode：指定失敗即錯誤、不寫檔）。回傳 JSON summary（dsl_parts / form_gaps_empty / slot_count / output_path）。DSL 升級邊界：只有 word/document.xml 嘗試 DSL 升級（sibling parts 一律 raw by design），且為 part-level 全有全無——本 MCP 自產（ooxml-swift 1.5.0+）與真實 Word 的純段落文件可升級；文件內含 rich table 或 legacy 無 w14:paraId 段落時整個 part 停留 raw channel（byte-equal 可重播、不可讀編輯）。paragraphs_only=true 是另一條路徑，對應 macdoc word reverse --paragraphs-only：只匯出段落文字與 styleId，缺 w14:paraId 的段落依序合成 id（p1、p2…，N 計入所有 body 頂層段落，slots 可指定這些 id）；表格、content control 等非段落 body 內容，以及 run／段落格式、節設定、頁首頁尾、樣式定義與其他 parts 一律省略。這條路徑不保證 byte-equal：重播只還原段落文字與 styleId；段落文字是接受全部修訂後看得到的文字，包括超連結與內容控制項裡的，定位字元與換行在腳本裡是 Tab() 與 Break()（有這兩者的段落不能指定 slot）。omitted_body_blocks 依文件順序列出省略了什麼：table、contentControl、bookmarkMarker、rawBlockElement 是整個區塊，inlineContent:<元素名>（例 inlineContent:drawing、inlineContent:oMath、inlineContent:footnoteReference）是已匯出段落裡沒帶出的內容，每段每種元素一筆；格式省略不列。來源只要含被省略或改寫的內容，execute_script 的 verify_byte_equal_against 就會回報不符。來源檔旁有 oplog sidecar 時 paragraphs_only 拒絕執行：CLI 此時會改匯出 sidecar，export_script 不讀 sidecar，產不出同一份腳本；要匯出 sidecar 的腳本改用 from_oplog。適用時機：get_script_coverage 顯示 word/document.xml 的 raw_reason 為 paragraph-no-paraId，且需要可讀腳本或 slot；其他 raw_reason 沒有這條替代路徑。from_oplog=true 是第三條路徑，對應 macdoc word reverse --from-oplog：不跑 ReverseExtractor 分析目前 docx 位元組，改直接把來源檔旁 oplog sidecar（<docx>.oplog.jsonl）記錄的實際編輯歷史匯出成腳本，反映的是「怎麼一步步編輯出這份文件」而非「怎麼從零重建出目前的位元組」。strict：沒有 sidecar 就明確報錯，不會悄悄退回一般的反向擷取（這點與 macdoc CLI 不帶旗標時的預設行為不同——CLI 預設在有 sidecar 時就優先用它，export_script 只在明確要求 from_oplog 時才用）。與 paragraphs_only 互斥（同時給兩者會報錯）。回傳 JSON 改為（from_oplog / op_count / slot_count / output_path），不含 dsl_parts 與 form_gaps_empty。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -7368,7 +7368,9 @@ actor WordMCPServer {
                                 "type": .string("object"),
                                 "properties": .object([
                                     "name": .object(["type": .string("string"), "description": .string("slot 名（小寫 Swift identifier）")]),
-                                    "para_id": .object(["type": .string("string"), "description": .string("目標段落的 paragraph id（w14:paraId 屬性值，逐字比對——不限 hex 形式）")])
+                                    "para_id": .object(["type": .string("string"), "description": .string("目標段落的 paragraph id（w14:paraId 屬性值，逐字比對——不限 hex 形式）")]),
+                                    "after": .object(["type": .string("string"), "description": .string("只取代這段文字之後的內容：標籤以前（含標籤）逐位元組不變。必須在段落裡剛好出現一次。只適用 word/document.xml 走 raw channel 的文件，不能與 list 並用")]),
+                                    "list": .object(["type": .string("boolean"), "description": .string("true 時這個 slot 收字串清單，每個元素寫成一個段落。只適用 word/document.xml 走 raw channel 的文件，不能與 after 並用。預設 false")])
                                 ]),
                                 "required": .array([.string("name"), .string("para_id")])
                             ])
@@ -7403,7 +7405,7 @@ actor WordMCPServer {
 
             Tool(
                 name: "execute_script",
-                description: ".mdocx.swift 重建腳本 → docx（ScriptImporter 同一條 code path）。可選 verify_byte_equal_against 對照參考檔做 Stage-B byte-equal 驗證。驗證失敗會以 tool error（isError: true）回報，且不寫出任何檔案——輸出路徑維持原狀；body 仍是結構化 JSON（verified: false / broken_parts，列出不符的 part），與成功時同一 schema（#182），不是純文字訊息。成功時回傳 JSON（written / verified? / broken_parts）；沒給參考檔就沒有 verified 與 broken_parts 欄位，缺席不等於通過。",
+                description: ".mdocx.swift 重建腳本 → docx（ScriptImporter 同一條 code path）。可選 verify_byte_equal_against 對照參考檔做 Stage-B byte-equal 驗證。驗證失敗會以 tool error（isError: true）回報，且不寫出任何檔案——輸出路徑維持原狀；body 仍是結構化 JSON（verified: false / broken_parts，列出不符的 part），與成功時同一 schema（#182），不是純文字訊息。成功時回傳 JSON（written / verified? / broken_parts）；沒給參考檔就沒有 verified 與 broken_parts 欄位，缺席不等於通過。腳本裡有這個版本不認得的操作、或 slot_values 寫了腳本沒有宣告的名稱時拒絕，不寫出檔案。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -7420,6 +7422,10 @@ actor WordMCPServer {
                             "type": .string("string"),
                             "description": .string("參考 .docx 路徑；提供時對 rebuilt XML part set 做 Stage-B byte-equal 驗證。驗證失敗即為 tool error，且不會寫出檔案")
                         ]),
+                        "slot_values": .object([
+                            "type": .string("object"),
+                            "description": .string("腳本的 slot 要填的值，key 是 slot 名，value 是字串；export_script 以 list: true 指定的 slot 則是字串陣列，每個元素一個段落。沒寫到的 slot 用腳本呼叫處的值。值是文字，不是 Swift 原始碼，不用跳脫；不能含換行或 tab。例：{\"title\": \"…\", \"body\": [\"…\", \"…\"]}")
+                        ]),
                         "overwrite": .object([
                             "type": .string("boolean"),
                             "description": .string("允許覆寫已存在的 output_path。預設 false（拒絕）。把同一路徑同時當 output_path 與 verify_byte_equal_against 時必須設為 true，因為那必然指向既有檔案")
@@ -7433,7 +7439,7 @@ actor WordMCPServer {
             // (the library behind `macdoc word form classify|apply`).
             Tool(
                 name: "classify_form",
-                description: "列出 .docx 表單裡帶 w14:paraId 的段落（paraId、類型、全文），供 apply_form 點名要整理的段落；同 macdoc word form classify。只讀磁碟上的檔案（source_path），不用 doc_id：session 裡還沒存檔的編輯看不到，要先 save_document。沒有 w14:paraId 的段落（非 Word 產生的檔案常見）不列出也不計數；paraId 不是 8 位十六進位的段落略過，數量記在 skipped_invalid_para_ids。類型只有四種，依下列順序判定、先符合者為準：list-checkbox（段落自己的清單編號是方框）、checkbox-line（文字含方框字元 □■☐☑☒）、table-field（在表格儲存格內）、body（其餘）；所以儲存格裡含方框的段落是 checkbox-line。回傳 JSON：paragraphs（para_id、kind、text）、skipped_invalid_para_ids、numbering_readable（false 表示 word/numbering.xml 無法解析，list-checkbox 沒有判定；沒有這個 part 時為 true）。include_grid 為 true 時，表格內段落另附 position（例 t1:r2c3，合併儲存格寫範圍）與 cell（table、rows、columns，rows 與 columns 是 [起, 迄]，從 1 起算；格線無法判讀的表格是 {table, unreadable: true}，position 為 t1:?），並回傳 unreadable_tables（無法判讀的表號）。apply_form 的 table_defaults 以 {from, to} 物件指定欄列。",
+                description: "列出 .docx 表單裡帶 w14:paraId 的段落（paraId、類型、全文），供 apply_form 點名要整理的段落；同 macdoc word form classify。只讀磁碟上的檔案（source_path），不用 doc_id：session 裡還沒存檔的編輯看不到，要先 save_document。沒有 w14:paraId 的段落（非 Word 產生的檔案常見）不列出也不計數；paraId 不是 8 位十六進位的段落略過，數量記在 skipped_invalid_para_ids。類型只有四種，依下列順序判定、先符合者為準：list-checkbox（段落自己的清單編號是方框）、checkbox-line（文字含方框字元 □■☐☑☒）、table-field（在表格儲存格內）、body（其餘）；所以儲存格裡含方框的段落是 checkbox-line。回傳 JSON：paragraphs（para_id、kind、text）、skipped_invalid_para_ids、numbering_readable（false 表示 word/numbering.xml 無法解析，list-checkbox 沒有判定；沒有這個 part 時為 true）。include_grid 為 true 時，表格內段落另附 position（例 t1:r2c3，合併儲存格寫範圍）與 cell（table、rows、columns，rows 與 columns 是 [起, 迄]，從 1 起算；格線無法判讀的表格是 {table, unreadable: true}，position 為 t1:?；屬於表格但不在任何儲存格裡的段落是 {table, not_on_grid: true}，position 為 t1:-），並回傳 unreadable_tables（無法判讀的表號）。apply_form 的 table_defaults 以 {from, to} 物件指定欄列。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([

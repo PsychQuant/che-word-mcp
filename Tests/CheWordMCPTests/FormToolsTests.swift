@@ -169,6 +169,23 @@ final class FormToolsTests: XCTestCase {
         XCTAssertEqual(paragraphs.first?["position"] as? String, "t1:?")
     }
 
+    /// A paragraph directly in `w:tbl` belongs to the table but to no cell.
+    /// The table itself is readable, so it is not listed as unreadable.
+    func testClassifyReportsAParagraphThatIsInNoCell() async throws {
+        let stray: [UInt8] = Array((
+            "<w:document \(Self.namespaces)><w:body>"
+            + #"<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:p w14:paraId="0000B001"/>"#
+            + #"<w:tr><w:tc><w:p w14:paraId="0000B002"/></w:tc></w:tr></w:tbl></w:body></w:document>"#).utf8)
+        let source = try makeDocx(stray)
+        let result = try json(await call("classify_form", ["source_path": .string(source), "include_grid": .bool(true)]))
+        XCTAssertEqual(result["unreadable_tables"] as? [Int], [])
+        let paragraphs = try XCTUnwrap(result["paragraphs"] as? [[String: Any]])
+        XCTAssertEqual(paragraphs.map { $0["position"] as? String }, ["t1:-", "t1:r1c1"])
+        let cell = try XCTUnwrap(paragraphs.first?["cell"] as? [String: Any])
+        XCTAssertEqual(cell["table"] as? Int, 1)
+        XCTAssertEqual(cell["not_on_grid"] as? Bool, true)
+    }
+
     func testClassifyRefusesMalformedXMLWithTheCLIMessage() async throws {
         let source = try makeDocx(Array("<w:document><w:body>".utf8))
         let r = try await call("classify_form", ["source_path": .string(source)])
