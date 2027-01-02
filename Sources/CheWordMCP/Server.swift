@@ -19820,7 +19820,9 @@ actor WordMCPServer {
             try await storeDocument(doc, for: docId)
             return "Caption inserted: '\(label)' with real SEQ field"
         } catch let InsertLocationError.invalidParagraphIndex(i) {
-            throw ToolRefusal("insert_caption: invalid paragraph index \(i)")
+            // `i` is the place of the caption, one past the anchor for "below":
+            // name the index the caller gave (#216).
+            throw ToolRefusal("insert_caption: invalid paragraph index \(paragraphIndexArg ?? i)")
         } catch let InsertLocationError.imageIdNotFound(rId) {
             throw ToolRefusal("insert_caption: image with id '\(rId)' not found")
         } catch let InsertLocationError.tableIndexOutOfRange(i) {
