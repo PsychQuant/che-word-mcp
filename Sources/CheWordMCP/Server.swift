@@ -20626,12 +20626,47 @@ actor WordMCPServer {
         let url = archiveTempDir.appendingPathComponent(partPath)
         let dir = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Self.registerDocumentPart(partPath, in: archiveTempDir)
         try content.write(to: url, atomically: true, encoding: .utf8)
         // v3.5.0: ooxml-swift v0.13.0 dirty-tracking contract — see writeThemeXML.
         // Without this, save_document overlay mode would skip re-emitting partPath.
         doc.markPartDirty(partPath)
         openDocuments[docId] = doc
         documentDirtyState[docId] = true
+    }
+
+    /// Parts the typed model does not hold, so the writer keeps their
+    /// declarations but never makes them (#301).
+    private static let rawDocumentParts: [String: (contentType: String, relationship: String)] = [
+        "word/people.xml": (
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.people+xml",
+            "http://schemas.microsoft.com/office/2011/relationships/people"),
+        "word/webSettings.xml": (
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.webSettings+xml",
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/webSettings"),
+    ]
+
+    /// Declares a part this file writes itself in `[Content_Types].xml` and
+    /// `word/_rels/document.xml.rels`, unless the document already does. Word
+    /// ignores a part that is in neither.
+    private static func registerDocumentPart(_ partPath: String, in archiveTempDir: URL) throws {
+        guard let part = rawDocumentParts[partPath] else { return }
+        func add(_ element: String, before end: String, in path: String, unless present: String) throws {
+            let url = archiveTempDir.appendingPathComponent(path)
+            var xml = try String(contentsOf: url, encoding: .utf8)
+            guard !xml.contains(present) else { return }
+            guard let position = xml.range(of: end, options: .backwards) else {
+                throw WordError.parseError("\(path) 沒有 \(end)，無法登記 \(partPath)")
+            }
+            xml.insert(contentsOf: element, at: position.lowerBound)
+            try xml.write(to: url, atomically: true, encoding: .utf8)
+        }
+        let name = (partPath as NSString).lastPathComponent
+        try add("<Override PartName=\"/\(partPath)\" ContentType=\"\(part.contentType)\"/>",
+                before: "</Types>", in: "[Content_Types].xml", unless: "/\(partPath)")
+        // Not an `rIdN`: those are what the library hands out.
+        try add("<Relationship Id=\"rId_\((name as NSString).deletingPathExtension)\" Type=\"\(part.relationship)\" Target=\"\(name)\"/>",
+                before: "</Relationships>", in: "word/_rels/document.xml.rels", unless: part.relationship)
     }
 
     /// Parse `<w:comment w:id="N">` IDs from comments.xml.

@@ -87,16 +87,25 @@ final class OOXMLSwift323BehaviourTests: XCTestCase {
 
     // MARK: - #301: parts created on first use
 
-    func testFirstCommentFootnoteAndEndnoteAreRegisteredInTheSavedPackage() async throws {
+    func testPartsCreatedOnFirstUseAreRegisteredInTheSavedPackage() async throws {
         let cases: [(tool: String, arguments: [String: Value], part: String)] = [
             ("insert_comment", ["paragraph_index": .int(0), "text": .string("note"), "author": .string("R")], "comments"),
             ("insert_footnote", ["paragraph_index": .int(0), "text": .string("note")], "footnotes"),
             ("insert_endnote", ["paragraph_index": .int(0), "text": .string("note")], "endnotes"),
+            ("insert_bullet_list", ["items": .array([.string("note")])], "numbering"),
+            ("add_person", ["display_name": .string("note")], "people"),
+            ("update_web_settings", ["allow_png": .bool(true)], "webSettings"),
         ]
         for (tool, arguments, part) in cases {
-            _ = try await run(Self.tail, [(tool, arguments)])
+            // The second call finds the part there; the link makes the writer
+            // rewrite both package files.
+            _ = try await run(Self.tail, [(tool, arguments), (tool, arguments), (
+                "insert_hyperlink",
+                ["paragraph_index": .int(0), "text": .string("link"), "url": .string("https://example.com/")])])
             let saved = try XCTUnwrap(lastOutput)
-            XCTAssertTrue(try packagePart("word/\(part).xml", of: saved).contains("note"), tool)
+            let written = try packagePart("word/\(part).xml", of: saved)
+            let marker = ["numbering": "w:abstractNum ", "webSettings": "w:allowPNG"][part] ?? "note"
+            XCTAssertTrue(written.contains(marker), written)
             let types = try packagePart("[Content_Types].xml", of: saved)
             XCTAssertEqual(types.components(separatedBy: #"PartName="/word/\#(part).xml""#).count - 1, 1, types)
             let rels = try packagePart("word/_rels/document.xml.rels", of: saved)

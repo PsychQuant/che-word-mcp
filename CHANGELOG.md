@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `insert_comment` 寫出的 `word/comments.xml` 以前沒有列進 `[Content_Types].xml` 與 `word/_rels/document.xml.rels`，
   Word 顯示空白的註解。修正在 ooxml-swift 3.23.0；這裡加上從開檔到存檔的測試，並移除 #134 為
   `commentsExtended.xml` 自行標記那兩個檔的作法。
+  - `add_person` 與 `update_web_settings` 第一次建立 `word/people.xml`、`word/webSettings.xml` 時也一樣沒有登記，
+    這兩個 part 由這裡寫出，所以在這裡補上。說明以前就寫會建立 Override 與 Relationship，實際上沒有。
 - **編輯帶有分節設定的段落，該節的版面設定不再遺失**（PsychQuant/ooxml-swift#228）：`w:pPr` 裡的 `w:sectPr` 以前
   在任何段落工具改過那一段之後消失，紙張方向、邊界與頁首頁尾參照併入下一節。
 - **Word 存成審閱模式的文件，開檔後回報追蹤修訂是開著的**（#320，PsychQuant/ooxml-swift#227）：Word 寫的是
