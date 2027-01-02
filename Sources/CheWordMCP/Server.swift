@@ -11320,6 +11320,11 @@ actor WordMCPServer {
             guard let endCol = endColArg else {
                 throw WordError.missingParameter("end_col")
             }
+            // The library builds the range (col + 1)...end_col, which stops the
+            // whole server when both are the same column.
+            guard endCol > col else {
+                throw WordError.invalidParameter("end_col", "必須大於 col（\(col)），不接受 \(endCol)")
+            }
             try doc.mergeCellsHorizontal(tableIndex: tableIndex, row: row, startCol: col, endCol: endCol)
             try await storeDocument(doc, for: docId)
             return "Merged cells horizontally: row \(row), columns \(col) to \(endCol)"
@@ -11333,6 +11338,22 @@ actor WordMCPServer {
             }
             guard let endRow = endRowArg else {
                 throw WordError.missingParameter("end_row")
+            }
+            guard endRow > row else {
+                throw WordError.invalidParameter("end_row", "必須大於 row（\(row)），不接受 \(endRow)")
+            }
+            // The library does not check the column: a negative one stops the
+            // server, and a row without that column is left out of the merge.
+            let tables: [Table] = doc.body.children.compactMap {
+                if case .table(let table) = $0 { return table }
+                return nil
+            }
+            guard tables.indices.contains(tableIndex) else { throw WordError.invalidIndex(tableIndex) }
+            let rows = tables[tableIndex].rows
+            guard rows.indices.contains(row) else { throw WordError.invalidIndex(row) }
+            guard rows.indices.contains(endRow) else { throw WordError.invalidIndex(endRow) }
+            guard rows[row...endRow].allSatisfy({ $0.cells.indices.contains(col) }) else {
+                throw WordError.invalidParameter("col", "第 \(row) 到 \(endRow) 列不是每一列都有第 \(col) 欄")
             }
             try doc.mergeCellsVertical(tableIndex: tableIndex, col: col, startRow: row, endRow: endRow)
             try await storeDocument(doc, for: docId)

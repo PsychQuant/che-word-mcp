@@ -86,6 +86,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `set_table_style` 的 `cell_row`、`cell_col`、`shading_color` 沒有給齊，同時又設定邊框：略過底色。
   - `insert_dropdown` 的 `selected_index` 不在選項之內；`insert_sequence_field` 的 `reset_level` 不在 1 到 9 之間。
   - `set_paragraph_border` 的 `size`、`set_table_style` 的 `border_size`、`set_page_number_format` 與 `set_line_numbers_for_section` 的 `start`：寫入超出該屬性型別的數值。
+- **`merge_cells` 的起點與終點相同，或直向合併的 `col` 是負數時，不再讓伺服器當掉**（#261，**行為改變**）。原本整個程序停止，所有開啟中的文件都會消失；現在回 `isError` 並寫出參數名稱。直向合併的範圍裡有某一列沒有 `col` 這一欄時也拒絕，原本會略過那一列並回報成功。
 - **`insert_if_field` 用 `<`、`<=`、`<>`、`!=` 之後文件可以存檔**（#253）。原本欄位指令沒有跳脫就寫進 `<w:instrText>`，`word/document.xml` 因此壞掉，這份文件之後每次存檔都失敗。六個欄位工具都改了，文字裡的 `&` 也一樣處理。
 
 ### Changed
