@@ -43,6 +43,14 @@ final class Issue210NotImplementedDescriptionTests: XCTestCase {
         "unprotect_document",
         "set_document_password",
         "remove_document_password",
+        // #310 — seven tools that reported success without writing anything.
+        "set_language",
+        "set_text_direction",
+        "set_line_numbers",
+        "insert_index_entry",
+        "set_table_alignment",
+        "set_cell_vertical_alignment",
+        "insert_cross_reference",
     ]
 
     func testEveryNotImplementedToolDisclosesItInItsDescription() async throws {

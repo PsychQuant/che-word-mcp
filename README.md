@@ -335,7 +335,7 @@ for the per-tool inventory before reusing an index across tools.
 | `format_text` | Apply text formatting (bold, italic, color, font) |
 | `set_paragraph_format` | Set paragraph formatting (alignment, spacing) |
 | `apply_style` | Apply built-in or custom styles |
-| `set_language` | Set the proofing language of text (spell check) — not implemented: reports success but writes nothing |
+| `set_language` | Set the proofing language of text (spell check) — not implemented: returns isError naming the missing OOXML (#310) |
 
 ### Paragraph Layout (6 tools)
 
@@ -368,9 +368,9 @@ Row / column / cell (10):
 | `add_column_to_table` | Add a column |
 | `delete_column_from_table` | Delete a column |
 | `set_cell_width` | Set cell width |
-| `set_cell_vertical_alignment` | Set cell vertical alignment — not implemented: reports success but writes nothing |
+| `set_cell_vertical_alignment` | Set cell vertical alignment — not implemented: returns isError naming the missing OOXML (#310) |
 | `set_row_height` | Set row height |
-| `set_table_alignment` | Set table alignment — not implemented: reports success but writes nothing |
+| `set_table_alignment` | Set table alignment — not implemented: returns isError naming the missing OOXML (#310) |
 | `get_cell_paragraphs` | Paragraphs inside a table cell with their `paragraph_index` (Direct Mode), for addressing `update_cell_paragraph` |
 | `update_cell_paragraph` | Rewrite the text of one paragraph inside a cell; the cell's other paragraphs stay as they are |
 
@@ -437,9 +437,9 @@ Basic page setup (12):
 | `insert_continuous_section_break` | Insert a continuous section break (no page break) |
 | `insert_column_break` | Insert a column break at a paragraph |
 | `set_columns` | Number of equal-width columns (1–4), column spacing and separator line of the document's last section; `equal_width: false` is refused, because the tool takes no column widths |
-| `set_line_numbers` | Show line numbers for the document — not implemented: reports success but writes nothing (use `set_line_numbers_for_section`) |
+| `set_line_numbers` | Show line numbers for the document — not implemented: returns isError naming the missing OOXML (#310); use `set_line_numbers_for_section` |
 | `set_page_borders` | Page borders: each side on or off; style, colour, width and measure-from shared by all sides |
-| `set_text_direction` | Text direction of a paragraph or the document (vertical text) — not implemented: reports success but writes nothing |
+| `set_text_direction` | Text direction of a paragraph or the document (vertical text) — not implemented: returns isError naming the missing OOXML (#310) |
 
 Section properties (7, **v3.10.0**):
 | Tool | Description |
@@ -559,7 +559,7 @@ Generic + bookmarks (9):
 |------|-------------|
 | `insert_hyperlink` | Insert external hyperlink |
 | `insert_internal_link` | Insert link to bookmark |
-| `insert_cross_reference` | Insert cross-reference — not implemented: reports success but writes nothing |
+| `insert_cross_reference` | Insert cross-reference — not implemented: returns isError naming the missing OOXML (#310) |
 | `update_hyperlink` | Update hyperlink |
 | `delete_hyperlink` | Delete hyperlink |
 | `list_hyperlinks` | List all hyperlinks (Direct Mode) |
@@ -721,7 +721,7 @@ SDT id allocation uses deterministic max+1 (was random in pre-v3.9.0). `list_cus
 | `insert_toc` | Insert table of contents |
 | `insert_table_of_figures` | Insert table of figures |
 | `insert_index` | Insert an index |
-| `insert_index_entry` | Mark an index entry — not implemented: reports success but writes nothing |
+| `insert_index_entry` | Mark an index entry — not implemented: returns isError naming the missing OOXML (#310) |
 | `set_paragraph_border` | Set paragraph border |
 | `set_paragraph_shading` | Set paragraph background color |
 | `set_character_spacing` | Set character spacing |

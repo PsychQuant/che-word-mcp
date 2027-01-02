@@ -454,9 +454,16 @@ final class Issue253StrictEnumStringParameterTests: XCTestCase {
         )
         XCTAssertNotEqual(hLine.isError, true, textOf(hLine))
 
+        // #310: `set_line_numbers` no longer reports a success it never
+        // delivered. A legitimate `restart` still passes VALIDATION — the
+        // failure it gets is the honest "not implemented" one, not the
+        // parameter rejection the two tests above pin for a bad value.
         let lineNumbers = await server.invokeToolForTesting(
             name: "set_line_numbers", arguments: ["doc_id": .string("i253-reg"), "enable": .bool(true), "restart": .string("newPage")]
         )
-        XCTAssertNotEqual(lineNumbers.isError, true, textOf(lineNumbers))
+        XCTAssertEqual(lineNumbers.isError, true, textOf(lineNumbers))
+        XCTAssertTrue(textOf(lineNumbers).contains("not implemented"), textOf(lineNumbers))
+        XCTAssertFalse(textOf(lineNumbers).contains("restart"),
+                       "a valid restart must not be reported as the problem: \(textOf(lineNumbers))")
     }
 }
