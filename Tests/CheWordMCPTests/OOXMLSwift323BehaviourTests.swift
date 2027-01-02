@@ -130,6 +130,23 @@ final class OOXMLSwift323BehaviourTests: XCTestCase {
         }
     }
 
+    /// The same for the parts the library writes by itself. The fixture has none of them.
+    func testPropertiesSettingsAndStylesAreRegisteredWhenFirstWritten() async throws {
+        _ = try await run(Self.tail, [
+            ("set_document_properties", ["title": .string("T")]),
+            ("enable_track_changes", ["author": .string("R")]),
+            ("create_style", ["style_id": .string("Mine"), "name": .string("Mine")]),
+        ])
+        let saved = try XCTUnwrap(lastOutput)
+        let types = try packagePart("[Content_Types].xml", of: saved)
+        for (part, owner) in [("docProps/core", "_rels/.rels"), ("word/settings", "word/_rels/document.xml.rels"), ("word/styles", "word/_rels/document.xml.rels")] {
+            XCTAssertFalse(try packagePart("\(part).xml", of: saved).isEmpty)
+            XCTAssertEqual(types.components(separatedBy: "PartName=\"/\(part).xml\"").count - 1, 1, types)
+            let name = try XCTUnwrap(part.split(separator: "/").last)
+            XCTAssertTrue(try packagePart(owner, of: saved).contains("\(name).xml\""), part)
+        }
+    }
+
     // MARK: - #187: the whitespace retry, on a text that has no whitespace at all
 
     func testWhitespaceRetryStillFindsAndReplacesTextWithoutWhitespace() async throws {

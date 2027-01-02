@@ -73,7 +73,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`add_person` 與 `update_web_settings` 第一次建立的 part 會登記進套件**（#359）。原本只把 `word/people.xml`、`word/webSettings.xml` 放進套件，`[Content_Types].xml` 沒有 Override，`word/_rels/document.xml.rels` 沒有 relationship，Word 看不到它們。兩個檔的其他位元組不變；舊版存出的檔案在下一次編輯同一個 part 時補上登記。
   - `add_person`／`update_person` 的名字含 `&`、`<`、`"` 時先跳脫再寫入，之後也找得到同一個人；原本會寫出壞掉的 XML。
   - `update_web_settings` 依 schema 的順序放元素。
-  - 還沒處理：`docProps/core.xml`、`word/settings.xml`、`word/styles.xml` 由 ooxml-swift 寫出，登記也要在那裡做。
+  - `docProps/core.xml`、`word/settings.xml`、`word/styles.xml` 由 ooxml-swift 寫出，3.23.0 起第一次建立時也會登記（PsychQuant/ooxml-swift#203）。
 - **11 個編輯工具在開啟既有檔案後的改動會寫進存檔**（#357）。原本工具與存檔都回報成功，存出的檔案卻沒有變：`add_row_to_table`、`add_column_to_table`、`delete_row_from_table`、`delete_column_from_table`、`insert_symbol`、`insert_horizontal_line`、`insert_continuous_section_break`、`set_keep_with_next`、`set_keep_lines`、`set_page_break_before`、`set_widow_orphan`。原因與 #245 相同；加了一個測試，直接改本文而沒有標記的 handler 會讓它失敗。
 - **`set_widow_orphan` 寫的是 `<w:widowControl>`**（#357）。原本設定的是「段落中不分頁」（`keepLines`），`enable: false` 還會把既有的 `keepLines` 拿掉；現在不再碰 `keepLines`。
 - **上面這些工具的改動開始寫進存檔後，另外四處會寫錯的地方**（#357）：`insert_symbol` 的 `position: "start"` 在開啟的檔案上把符號放到段尾；`insert_horizontal_line` 蓋掉段落原有的上、左、右等邊框，現在只設下邊框；`delete_row_from_table` 刪掉最後一列、`delete_column_from_table` 刪掉某一列的最後一格，會留下不合規格的空表格，現在回 `isError` 並指向 `delete_table`。
