@@ -7,8 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`set_paragraph_format` 可以設定縮排**（#278）：新參數 `first_line_indent`、`hanging_indent`、`left_indent`、`right_indent`，單位 twips，也可以搭配 `as_revision: true`。首行縮排與凸排不能同時給；設定其中一個會清掉段落原有的另一個。
+  - **行為改變**：這個工具現在只改有給的參數。原本只給段前距離時，段落原有的行距與段後距離會消失；`as_revision: true` 時，樣式、編號等其他段落格式也會消失。
+- **`enable_track_changes` 遇到只差大小寫或前後空白的既有作者時會說明**（#287）：作者和 `word/people.xml` 裡的人、或既有修訂的作者，是同一個名字的不同寫法時，回覆附上 Advisory 並寫出既有的寫法。Word 把兩種寫法當成兩個人。名字照呼叫端給的使用，不自動改。
+
 ### Fixed
 
+- **文字浮水印的四個問題**（#354）：
+  - `insert_watermark` 的 `size` 現在會改變大小：文字撐滿外框，所以外框依 `size` 等比例縮放，預設值 72 的外框不變。**行為改變**：以前給了別的 `size`，畫面都和 72 一樣大；超過 1638 的值現在拒絕。
+  - `color` 接受有 `#` 與沒有 `#` 的六位十六進位色碼，寫進檔案時只有一個 `#`。**行為改變**：其他寫法（例如 `red`）現在拒絕，原本會寫出 `#red`。
+  - 浮水印和頁首文字在同一段、或包在 Word 圖庫的內容控制項裡時，`remove_watermark` 只拿掉浮水印，文字保留；再插入一次是取代，不會變成兩個。
+  - 文件只有首頁或偶數頁頁首時，文字與圖片浮水印都會補一個 default 頁首，讓一般頁也有浮水印。已有分節的文件補在最後一節。
+- **`list_images`（與 `get_document_info` 的圖片列）五種錯的狀態**（#353）：
+  - 開檔時就有的孤兒不再說成會擋存檔，和這次編輯新增的分開列；以 `source_path` 讀檔時不預告存檔結果。
+  - id 與檔名裡的換行與控制字元先跳脫，不能在清單裡多出一列。
+  - 讀不到的 part 裡的圖片標 `unknown`，不再標 `yes`。
+  - `word/document.xml` 宣告、但套件裡沒有圖檔的圖片列在它自己的 part 下，註明缺檔或外部連結，以及有沒有被引用。
+  - 開啟中的文件用存檔會寫出的內容檢查，圖表 part 裡的孤兒現在認得出來。
+- **字形提醒與 `update_cell` 的字型繼承認得佈景主題字型**（#286、#255）。同一軸有佈景主題字型時，它優先於旁邊寫的字型名稱（ECMA-376 §17.3.2.26）；原本查的是被蓋掉的那個名稱。
+  - `replace_text` 的字形提醒現在依文件佈景主題查出實際字型，並一路查到 `<w:docDefaults>`。佈景主題沒有寫出字型（東亞字型常是空的）時不提醒，也不改查別的字型。
+  - `update_cell` 填入沒有文字的儲存格時，只有佈景主題字型的鄰格也算有宣告字型。
+- **`format_text` 與 `update_style` 的 `font_name` 對已有 `<w:rFonts>` 的文字與樣式有效**（#285）。原本回報成功卻沒有變，因為存檔時既有的 `rFonts` 優先於新的字型；Word 產生的文件裡幾乎每個 run 都有它，只寫 `w:hint` 也算。現在四個軸（ascii、hAnsi、eastAsia、cs）都設成指定的字型，蓋住它的佈景主題字型一併移除；`as_revision: true` 也一樣，原本的字型記在 `w:rPrChange`。
+- **`add_person` 與 `update_web_settings` 第一次建立的 part 會登記進套件**（#359）。原本只把 `word/people.xml`、`word/webSettings.xml` 放進套件，`[Content_Types].xml` 沒有 Override，`word/_rels/document.xml.rels` 沒有 relationship，Word 看不到它們。兩個檔的其他位元組不變；舊版存出的檔案在下一次編輯同一個 part 時補上登記。
+  - `add_person`／`update_person` 的名字含 `&`、`<`、`"` 時先跳脫再寫入，之後也找得到同一個人；原本會寫出壞掉的 XML。
+  - `update_web_settings` 依 schema 的順序放元素。
+  - 還沒處理：`docProps/core.xml`、`word/settings.xml`、`word/styles.xml` 由 ooxml-swift 寫出，登記也要在那裡做。
 - **11 個編輯工具在開啟既有檔案後的改動會寫進存檔**（#357）。原本工具與存檔都回報成功，存出的檔案卻沒有變：`add_row_to_table`、`add_column_to_table`、`delete_row_from_table`、`delete_column_from_table`、`insert_symbol`、`insert_horizontal_line`、`insert_continuous_section_break`、`set_keep_with_next`、`set_keep_lines`、`set_page_break_before`、`set_widow_orphan`。原因與 #245 相同；加了一個測試，直接改本文而沒有標記的 handler 會讓它失敗。
 - **`set_widow_orphan` 寫的是 `<w:widowControl>`**（#357）。原本設定的是「段落中不分頁」（`keepLines`），`enable: false` 還會把既有的 `keepLines` 拿掉；現在不再碰 `keepLines`。
 - **上面這些工具的改動開始寫進存檔後，另外四處會寫錯的地方**（#357）：`insert_symbol` 的 `position: "start"` 在開啟的檔案上把符號放到段尾；`insert_horizontal_line` 蓋掉段落原有的上、左、右等邊框，現在只設下邊框；`delete_row_from_table` 刪掉最後一列、`delete_column_from_table` 刪掉某一列的最後一格，會留下不合規格的空表格，現在回 `isError` 並指向 `delete_table`。
@@ -65,6 +90,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **`tools/list` 對只接受固定值的字串參數一律列出 `enum`**（#253，60 個參數），並補上 `set_paragraph_shading` 的 `pattern` 與 `insert_content_control` 的 `lock_type`。測試會逐一呼叫每個列出的值，也會檢查程式裡拿來和固定值比對的參數都有列出。
+- **`source_path` 的說明**（#321）：伺服器說明與 README 寫明 `source_path` 與 `doc_id` 只給一個，兩個都給時各工具的取捨不同；`splice_omath_from_source`、`splice_paragraph_omath_from_source` 的參數說明不再寫「Direct mode」；`list_custom_xml_parts` 的參數說明寫明尚未實作。沒有工具的行為改變。
 - **`insert_paragraph` 以 `after_text`／`before_text` 定位且未給 `style` 時，照 Word 按 Enter 的
   規則沿用 anchor 格式**（#275）。`after_text`（在段尾按 Enter）：anchor 樣式有 `w:next`（例如
   標題 1 → 內文）時改用該樣式，不帶 anchor 的直接格式；否則沿用段落屬性（編號、大綱層級延續）。

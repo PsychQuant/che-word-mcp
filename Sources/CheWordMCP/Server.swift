@@ -1189,6 +1189,8 @@ actor WordMCPServer {
     **Properties**: `get_document_properties`, `get_section_properties`, `get_all_sections`, `get_section_header_map`, `get_word_count_by_section`
     **Export**: `export_markdown`, `export_script`, `get_script_coverage`, `export_revision_summary_markdown`, `export_comment_threads_markdown`
 
+    Pass either the path or the document id, not both: with both, some tools read the file on disk and others the open document.
+
     ## Common Workflows
 
     **Inspection** (Direct Mode):
@@ -2175,7 +2177,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "set_paragraph_format",
-                description: "設定段落格式（對齊、間距等）",
+                description: "設定段落格式（對齊、間距、縮排）。只改有給的參數，段落其他格式不變",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -2203,6 +2205,22 @@ actor WordMCPServer {
                         "space_after": .object([
                             "type": .string("integer"),
                             "description": .string("段後間距（點數）")
+                        ]),
+                        "first_line_indent": .object([
+                            "type": .string("integer"),
+                            "description": .string("首行縮排（twips，0 到 31680；1 公分約 567）。與 hanging_indent 不能同時給；設定時會清掉原有的凸排")
+                        ]),
+                        "hanging_indent": .object([
+                            "type": .string("integer"),
+                            "description": .string("凸排（twips，0 到 31680），通常搭配 left_indent，例如參考文獻清單。與 first_line_indent 不能同時給；設定時會清掉原有的首行縮排")
+                        ]),
+                        "left_indent": .object([
+                            "type": .string("integer"),
+                            "description": .string("左縮排（twips，-31680 到 31680）")
+                        ]),
+                        "right_indent": .object([
+                            "type": .string("integer"),
+                            "description": .string("右縮排（twips，-31680 到 31680）")
                         ]),
                         "as_revision": .object([
                             "type": .string("boolean"),
@@ -3072,7 +3090,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "list_images",
-                description: "列出文件中的圖片：word/document.xml 的 body 圖片（含尺寸）＋ 每個 header/footer 的圖片關係 ＋ 每個 chart part（word/charts/chartN.xml）的圖片關係（#199/#219）。每列帶 `referenced: yes|NO (orphan)|unknown` —— 以序列化後的 package 用 PackageInspector 實際掃描為準（與 save_document 的 E_IMAGE_CONSISTENCY 閘門同一份真相），relationship 存在但該 part 沒有 <w:drawing>／<v:imagedata> 引用的孤兒會被具名標示，不會被當成「存在」。孤兒會讓下次 save_document 拒絕（除非 allow_orphan_images: true）。另外會具名列出 word/media/ 裡沒有任何 relationship 指向的殘留檔案（反方向的孤兒——relationship 已不存在、只剩檔案，例如浮水印圖片移除後的遺留，R2 F2）。支援 Direct Mode",
+                description: "列出文件中的圖片：word/document.xml 的 body 圖片（含尺寸）＋ 每個 header/footer 的圖片關係 ＋ 每個 chart part（word/charts/chartN.xml）的圖片關係（#199/#219）。每列帶 `referenced: yes|NO (orphan)|unknown` —— 以序列化後的 package 用 PackageInspector 實際掃描為準（與 save_document 的 E_IMAGE_CONSISTENCY 閘門同一份真相），relationship 存在但該 part 沒有 <w:drawing>／<v:imagedata> 引用的孤兒會被具名標示，不會被當成「存在」。開檔之後新出現的孤兒會讓下次 save_document 拒絕（除非 allow_orphan_images: true），開檔時就有的不會，兩者分開列出。word/document.xml 宣告了、但套件裡沒有圖檔的圖片也會列出，註明缺檔或是外部連結（#353）。另外會具名列出 word/media/ 裡沒有任何 relationship 指向的殘留檔案（反方向的孤兒——relationship 已不存在、只剩檔案，例如浮水印圖片移除後的遺留，R2 F2）。支援 Direct Mode",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -3515,7 +3533,7 @@ actor WordMCPServer {
                         ]),
                         "author": .object([
                             "type": .string("string"),
-                            "description": .string("修訂作者名稱（可選）")
+                            "description": .string("修訂作者名稱（可選）。文件裡已有只差大小寫或前後空白的作者時，回覆附上 Advisory 並寫出既有的寫法，不會自動改名（#287）")
                         ])
                     ]),
                     "required": .array([.string("doc_id")])
@@ -4588,7 +4606,7 @@ actor WordMCPServer {
                     "type": .string("object"),
                     "properties": .object([
                         "doc_id": .object(["type": .string("string"), "description": .string("文件識別碼（session 模式）")]),
-                        "source_path": .object(["type": .string("string"), "description": .string("文件路徑（direct 模式）")])
+                        "source_path": .object(["type": .string("string"), "description": .string("文件路徑。工具尚未實作，目前不會讀取它")])
                     ])
                 ])
             ),
@@ -6040,7 +6058,7 @@ actor WordMCPServer {
             // 11.1 insert_watermark - 文字浮水印
             Tool(
                 name: "insert_watermark",
-                description: "插入文字浮水印（斜向置中於頁面背景）。#208：把 VML <v:shape id=\"PowerPlusWaterMarkObject…\"> 寫進每個 header part（default/first/even，文件目前沒有 header 時自動建一個 default header）。同一 header 再呼叫一次會取代舊浮水印，不會疊加。",
+                description: "插入文字浮水印（斜向置中於頁面背景）。#208：把 VML <v:shape id=\"PowerPlusWaterMarkObject…\"> 寫進每個 header part（default/first/even，文件沒有 default header 時自動建一個，讓一般頁也有浮水印）。同一 header 再呼叫一次會取代舊浮水印，不會疊加；頁首原有的文字保留。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -6058,11 +6076,11 @@ actor WordMCPServer {
                         ]),
                         "color": .object([
                             "type": .string("string"),
-                            "description": .string("文字顏色（RGB 十六進位，預設 C0C0C0 淡灰色）")
+                            "description": .string("文字顏色（6 位十六進位 RRGGBB，前面可以有 #，預設 C0C0C0 淡灰色；其他寫法會拒絕）")
                         ]),
                         "size": .object([
                             "type": .string("integer"),
-                            "description": .string("字型大小（點數，預設 72）")
+                            "description": .string("大小（點數，預設 72）。文字會撐滿外框，所以外框依這個值等比例縮放：72 是 415 × 207.5 pt，36 是一半")
                         ]),
                         "semitransparent": .object([
                             "type": .string("boolean"),
@@ -6697,7 +6715,7 @@ actor WordMCPServer {
                     "properties": .object([
                         "source_path": .object([
                             "type": .string("string"),
-                            "description": .string("source docx 路徑（Direct mode；read-only）。與 source_doc_id 二擇一。")
+                            "description": .string("source docx 路徑（直接從磁碟讀取，不修改該檔）。與 source_doc_id 二擇一。")
                         ]),
                         "source_doc_id": .object([
                             "type": .string("string"),
@@ -6756,7 +6774,7 @@ actor WordMCPServer {
                     "properties": .object([
                         "source_path": .object([
                             "type": .string("string"),
-                            "description": .string("source docx 路徑（Direct mode；read-only）")
+                            "description": .string("source docx 路徑（直接從磁碟讀取，不修改該檔）")
                         ]),
                         "source_doc_id": .object([
                             "type": .string("string"),
@@ -8965,8 +8983,11 @@ actor WordMCPServer {
         let info = doc.getInfo()
         let label = args["doc_id"]?.stringValue ?? args["source_path"]?.stringValue ?? "unknown"
         let rows = Self.collectImageRows(doc)
-        let (report, failureReason, unreferencedMedia) = imageConsistencyInspection(forDoc: doc, args: args)
-        let imagesLine = Self.documentInfoImagesLine(rows: rows, report: report, inspectionFailureReason: failureReason, unreferencedMediaFiles: unreferencedMedia)
+        let (report, failureReason, unreferencedMedia, absentImages) = imageConsistencyInspection(
+            forDoc: doc, packageData: packageBytesForPartEnumeration(doc: doc, args: args))
+        let imagesLine = Self.documentInfoImagesLine(
+            rows: rows, report: report, inspectionFailureReason: failureReason, unreferencedMediaFiles: unreferencedMedia,
+            absentImages: absentImages, orphansAtOpen: orphansAtOpen(args))
         return """
         Document Info (\(label)):
         - Paragraphs: \(info.paragraphCount)
@@ -9005,9 +9026,11 @@ actor WordMCPServer {
 
     /// #199 — the same authoritative signal `imageConsistencySaveRefusal`
     /// (the save gate) reads: `PackageInspector.imageConsistencyReport` over
-    /// the serialized package bytes (Direct Mode: the bytes on disk; Session
-    /// Mode: `DocxWriter.writeData(doc)`, a pure call that does not dirty the
-    /// session). `report == nil` means the check itself could not run — the
+    /// the package bytes (Direct Mode: the bytes on disk; Session Mode:
+    /// `persistableBytes(for:)`, what a save would write; see
+    /// `packageBytesForPartEnumeration`). `DocxWriter.writeData` is not that:
+    /// it leaves out the parts the typed model does not manage, so an orphan
+    /// in a chart part was missing from the report (#353). `report == nil` means the check itself could not run — the
     /// caller gets `failureReason`, never a silent "assume consistent".
     ///
     /// #208 R2 F2: also returns `unreferencedMediaFiles` — the "reverse
@@ -9022,14 +9045,10 @@ actor WordMCPServer {
     /// the package's actual `word/media/` directory listing needs no rels
     /// re-parsing (the #137/#138 rabbit hole `PackageInspector` itself exists
     /// to avoid re-treading).
-    private func imageConsistencyInspection(forDoc doc: WordDocument, args: [String: Value]) -> (report: ImageConsistencyReport?, failureReason: String?, unreferencedMediaFiles: [String]) {
-        let packageData: Data?
-        if let sourcePath = args["source_path"]?.stringValue {
-            packageData = FileManager.default.contents(atPath: sourcePath)
-        } else {
-            packageData = try? DocxWriter.writeData(doc)
-        }
-        guard let packageData else { return (nil, "package bytes unavailable", []) }
+    private func imageConsistencyInspection(
+        forDoc doc: WordDocument, packageData: Data?
+    ) -> (report: ImageConsistencyReport?, failureReason: String?, unreferencedMediaFiles: [String], absentImages: [AbsentImage]) {
+        guard let packageData else { return (nil, "package bytes unavailable", [], []) }
 
         let report: ImageConsistencyReport?
         let failureReason: String?
@@ -9042,14 +9061,94 @@ actor WordMCPServer {
         }
 
         var unreferenced: [String] = []
+        var absent: [AbsentImage] = []
         if let tempDir = try? ZipHelper.unzip(data: packageData) {
             defer { ZipHelper.cleanup(tempDir) }
+            absent = Self.absentDocumentImages(
+                declared: report?.declaredImageRelationshipRefs ?? [], listedIds: Set(doc.getImages().map(\.id)), tempDir: tempDir)
             let mediaDir = tempDir.appendingPathComponent("word/media")
             if let files = try? FileManager.default.contentsOfDirectory(atPath: mediaDir.path) {
                 unreferenced = Self.unreferencedMediaFiles(mediaDirFiles: files, doc: doc)
             }
         }
-        return (report, failureReason, unreferenced)
+        return (report, failureReason, unreferenced, absent)
+    }
+
+    /// An image relationship of `word/document.xml` without image bytes in the
+    /// package: the reader leaves it out of `doc.images` (#353).
+    struct AbsentImage: Equatable {
+        let id: String
+        let target: String
+        /// Why there is no image to read, in words for the listing.
+        let reason: String
+    }
+
+    static func absentDocumentImages(
+        declared: [ImageRelationshipRef], listedIds: Set<String>, tempDir: URL
+    ) -> [AbsentImage] {
+        let missing = declared.filter { $0.part == "word/document.xml" && !listedIds.contains($0.id) }
+        let relsPath = tempDir.appendingPathComponent("word/_rels/document.xml.rels").path
+        guard !missing.isEmpty,
+              let data = FileManager.default.contents(atPath: relsPath),
+              let root = try? XmlTreeReader.parse(data).root else { return [] }
+        func attribute(_ name: String, of id: String) -> String? {
+            let row = root.children.first {
+                $0.kind == .element && $0.attributeValue(prefix: nil, localName: "Id") == id
+            }
+            return row?.attributeValue(prefix: nil, localName: name)
+        }
+        return missing.map { ref in
+            let target = attribute("Target", of: ref.id) ?? ""
+            if attribute("TargetMode", of: ref.id) == "External" {
+                return AbsentImage(id: ref.id, target: target, reason: "linked, not stored in the package")
+            }
+            let file = UntypedPartImages.resolvePackageRelativeTarget(
+                target, baseDir: tempDir.appendingPathComponent("word"), packageRoot: tempDir)
+            guard let file else {
+                return AbsentImage(id: ref.id, target: target, reason: "target refused, not read")
+            }
+            let exists = FileManager.default.fileExists(atPath: file.path)
+            return AbsentImage(id: ref.id, target: target, reason: exists ? "not read" : "MISSING from the package")
+        }
+    }
+
+    /// The orphans the save check lets through because the file had them when
+    /// it was opened. `nil` in Direct Mode: there is no session to save.
+    private func orphansAtOpen(_ args: [String: Value]) -> Set<String>? {
+        guard args["source_path"]?.stringValue == nil, let docId = args["doc_id"]?.stringValue else { return nil }
+        return documentImageOrphanBaseline[docId] ?? []
+    }
+
+    /// Part names, ids and file names come from the document. A line break or
+    /// control character in one could add a made-up row to the listing (#353).
+    static func listingEscape(_ value: String) -> String {
+        var out = ""
+        for scalar in value.unicodeScalars {
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator:
+                out += "\\u{" + String(scalar.value, radix: 16) + "}"
+            default:
+                out.unicodeScalars.append(scalar)
+            }
+        }
+        return out
+    }
+
+    /// Whether the scan could not read `part` or its rels, so that nothing is
+    /// known about the references in it.
+    private static func isUninspected(_ part: String, in report: ImageConsistencyReport) -> Bool {
+        let path = part as NSString
+        let rels = path.deletingLastPathComponent + "/_rels/" + path.lastPathComponent + ".rels"
+        return report.unparsableParts.contains(part) || report.unparsableParts.contains(rels)
+    }
+
+    /// "2 referenced, 1 orphan", with ", 1 unknown" only when there is one.
+    private static func imageStatusCounts(_ refs: [ImageRelationshipRef], report: ImageConsistencyReport) -> String {
+        let orphans = Set(report.orphanImageRelationshipRefs)
+        let unknown = refs.filter { isUninspected($0.part, in: report) }.count
+        let orphan = refs.filter { !isUninspected($0.part, in: report) && orphans.contains($0) }.count
+        let counts = "\(refs.count - orphan - unknown) referenced, \(orphan) orphan"
+        return unknown > 0 ? counts + ", \(unknown) unknown" : counts
     }
 
     /// #208 R2 F2: media file names present in `word/media/` that no
@@ -9078,39 +9177,50 @@ actor WordMCPServer {
         rows: [(part: String, id: String, fileName: String, widthPx: Int?, heightPx: Int?)],
         report: ImageConsistencyReport?,
         inspectionFailureReason: String?,
-        unreferencedMediaFiles: [String] = []
+        unreferencedMediaFiles: [String] = [],
+        absentImages: [AbsentImage] = [],
+        orphansAtOpen: Set<String>? = []
     ) -> String {
+        let absentSuffix = absentImages.isEmpty ? "" : "; \(absentImages.count) without an image file in the package — see list_images"
         let mediaSuffix = unreferencedMediaFiles.isEmpty ? "" : "; \(unreferencedMediaFiles.count) unreferenced media file(s) in word/media/ — see list_images"
-        guard !rows.isEmpty else {
+        let suffix = absentSuffix + mediaSuffix
+        let refs = rows.map { ImageRelationshipRef(part: $0.part, id: $0.id) }
+            + absentImages.map { ImageRelationshipRef(part: "word/document.xml", id: $0.id) }
+        guard !refs.isEmpty else {
             if let report, report.imageRelationshipCount > 0 {
-                return "0 referenced here, but the package declares \(report.imageRelationshipCount) image relationship(s) elsewhere (see list_images)" + mediaSuffix
+                return "0 referenced here, but the package declares \(report.imageRelationshipCount) image relationship(s) elsewhere (see list_images)" + suffix
             }
-            return "0" + mediaSuffix
+            return "0" + suffix
         }
         guard let report else {
-            return "\(rows.count) declared (referenced/orphan status unknown: \(inspectionFailureReason ?? "check unavailable"); see list_images)" + mediaSuffix
+            return "\(refs.count) declared (referenced/orphan status unknown: \(inspectionFailureReason ?? "check unavailable"); see list_images)" + suffix
         }
         let orphanSet = Set(report.orphanImageRelationshipRefs)
-        let knownRefs = rows.map { ImageRelationshipRef(part: $0.part, id: $0.id) }
-        let orphanCount = knownRefs.filter { orphanSet.contains($0) }.count
-        let referencedCount = rows.count - orphanCount
-        if orphanCount > 0 {
-            return "\(referencedCount) referenced, \(orphanCount) orphan (declared but not referenced in their own part — see list_images; save_document refuses to write NEW orphans unless allow_orphan_images: true)" + mediaSuffix
+        let orphans = refs.filter { orphanSet.contains($0) && !isUninspected($0.part, in: report) }
+        let counts = imageStatusCounts(refs, report: report)
+        guard !orphans.isEmpty else {
+            return counts.replacingOccurrences(of: ", 0 orphan", with: "") + suffix
         }
-        return "\(referencedCount) referenced" + mediaSuffix
+        var note = "declared but not referenced in their own part — see list_images"
+        if let orphansAtOpen, orphans.contains(where: { !orphansAtOpen.contains($0.qualified) }) {
+            note += "; save_document refuses to write NEW orphans unless allow_orphan_images: true"
+        }
+        return counts + " (\(note))" + suffix
     }
 
     /// #199/#219 — package-authoritative image listing text. `report` is the
-    /// same signal `save_document`'s gate reads (see
-    /// `imageConsistencyInspection`); a row's `referenced` status here can
-    /// never diverge from what a subsequent save would refuse on.
+    /// same signal `save_document`'s gate reads, over the same bytes (see
+    /// `imageConsistencyInspection`).
     static func imageListing(
         rows: [(part: String, id: String, fileName: String, widthPx: Int?, heightPx: Int?)],
         report: ImageConsistencyReport?,
         inspectionFailureReason: String?,
-        unreferencedMediaFiles: [String] = []
+        unreferencedMediaFiles: [String] = [],
+        absentImages: [AbsentImage] = [],
+        orphansAtOpen: Set<String>? = []
     ) -> String {
-        if rows.isEmpty {
+        let unreferencedMediaFiles = unreferencedMediaFiles.map(listingEscape)
+        if rows.isEmpty && absentImages.isEmpty {
             if let report, report.imageRelationshipCount > 0 {
                 var text = "Document part and known header/footer parts have no images; the package declares \(report.imageRelationshipCount) image relationship(s) elsewhere (not listed here).\n"
                     + "Package: bodyDrawings=\(report.bodyDrawingCount), imageRelationships=\(report.imageRelationshipCount), mediaEntries=\(report.mediaEntryCount)"
@@ -9128,40 +9238,53 @@ actor WordMCPServer {
         }
 
         let orphanSet = Set(report?.orphanImageRelationshipRefs ?? [])
-        let knownRefs = Set(rows.map { ImageRelationshipRef(part: $0.part, id: $0.id) })
-        var referencedCount = 0
-        var orphanCount = 0
-        var rowLines: [String] = []
-        for row in rows {
-            let ref = ImageRelationshipRef(part: row.part, id: row.id)
-            let status: String
-            if report == nil {
-                status = "unknown"
-            } else if orphanSet.contains(ref) {
-                status = "NO (orphan)"; orphanCount += 1
-            } else {
-                status = "yes"; referencedCount += 1
-            }
-            var line = "- part: \(row.part), id: \(row.id), file: \(row.fileName)"
-            if let w = row.widthPx, let h = row.heightPx { line += ", size: \(w)x\(h)px" }
-            line += ", referenced: \(status)"
-            rowLines.append(line)
+        func status(_ ref: ImageRelationshipRef) -> String {
+            guard let report, !isUninspected(ref.part, in: report) else { return "unknown" }
+            return orphanSet.contains(ref) ? "NO (orphan)" : "yes"
         }
+        var refs: [ImageRelationshipRef] = []
+        var rowLines: [String] = []
+        func addRow(part: String, id: String, file: String, extra: String) {
+            let ref = ImageRelationshipRef(part: part, id: id)
+            refs.append(ref)
+            rowLines.append("- part: \(listingEscape(part)), id: \(listingEscape(id)), file: \(listingEscape(file))\(extra), referenced: \(status(ref))")
+        }
+        for row in rows {
+            var size = ""
+            if let w = row.widthPx, let h = row.heightPx { size = ", size: \(w)x\(h)px" }
+            addRow(part: row.part, id: row.id, file: row.fileName, extra: size)
+        }
+        for image in absentImages {
+            addRow(part: "word/document.xml", id: image.id, file: image.target, extra: " (\(image.reason))")
+        }
+        let knownRefs = Set(refs)
 
-        let headerLine = report == nil
-            ? "Found \(rows.count) image(s):"
-            : "Found \(rows.count) image(s) — \(referencedCount) referenced, \(orphanCount) orphan (relationship declared, no reference in its own part):"
-
-        var blocks: [String] = [([headerLine] + rowLines).joined(separator: "\n")]
+        var headerLine = "Found \(refs.count) image(s)"
+        if let report {
+            headerLine += " — \(imageStatusCounts(refs, report: report)) (relationship declared, no reference in its own part)"
+        }
+        var blocks: [String] = [([headerLine + ":"] + rowLines).joined(separator: "\n")]
 
         if let inspectionFailureReason {
             blocks.append("⚠ body-reference check unavailable: \(inspectionFailureReason)")
         }
 
-        if orphanCount > 0, let report {
-            let namedOrphans = report.orphanImageRelationshipRefs.filter { knownRefs.contains($0) }.map(\.qualified)
-            blocks.append((["⚠ Orphan image relationship(s) — declared but not referenced in their own part (PsychQuant/macdoc#175 signature). save_document will refuse (E_IMAGE_CONSISTENCY) unless allow_orphan_images: true:"]
-                + namedOrphans.map { "  - \($0)" }).joined(separator: "\n"))
+        // Only an orphan that appeared after opening makes a save refuse.
+        func addOrphans(_ names: [String], _ consequence: String) {
+            guard !names.isEmpty else { return }
+            let heading = "⚠ Orphan image relationship(s) — declared but not referenced in their own part (PsychQuant/macdoc#175 signature)."
+            blocks.append(([heading + consequence] + names.map { "  - \(listingEscape($0))" }).joined(separator: "\n"))
+        }
+        let orphans = refs.filter { status($0) == "NO (orphan)" }.map(\.qualified)
+        if let orphansAtOpen {
+            addOrphans(
+                orphans.filter { !orphansAtOpen.contains($0) },
+                " New since the file was opened: save_document will refuse (E_IMAGE_CONSISTENCY) unless allow_orphan_images: true:")
+            addOrphans(
+                orphans.filter { orphansAtOpen.contains($0) },
+                " Already there when the file was opened, so save_document does not refuse because of them:")
+        } else {
+            addOrphans(orphans, "")
         }
 
         if let report {
@@ -9170,10 +9293,10 @@ actor WordMCPServer {
             let otherUnique = Array(Set(otherRefs)).sorted { $0.qualified < $1.qualified }
             if !otherUnique.isEmpty {
                 blocks.append("⚠ Declared elsewhere in the package (not listed above — this reader only enumerates word/document.xml + headers/footers): "
-                    + otherUnique.map(\.qualified).joined(separator: ", "))
+                    + otherUnique.map { listingEscape($0.qualified) }.joined(separator: ", "))
             }
             if !report.unparsableParts.isEmpty {
-                blocks.append("⚠ package parts that could not be inspected (image references there are unknown): " + report.unparsableParts.joined(separator: ", "))
+                blocks.append("⚠ package parts that could not be inspected (image references there are unknown): " + report.unparsableParts.map(listingEscape).joined(separator: ", "))
             }
             blocks.append("Package: bodyDrawings=\(report.bodyDrawingCount), imageRelationships=\(report.imageRelationshipCount), mediaEntries=\(report.mediaEntryCount)")
         }
@@ -10229,6 +10352,17 @@ actor WordMCPServer {
 
     // MARK: - Formatting
 
+    /// #285: names one font on all four axes. ooxml-swift writes `rFonts` and
+    /// ignores `fontName` when both are set, and a run or style read from a
+    /// file nearly always has `rFonts`, so `fontName` alone changes nothing
+    /// there. The new value has no theme fonts: a theme font on an axis
+    /// overrides the named one.
+    static func setFont(_ fontName: String, on properties: inout RunProperties) {
+        properties.fontName = fontName
+        properties.rFonts = RFontsProperties(
+            ascii: fontName, hAnsi: fontName, eastAsia: fontName, cs: fontName)
+    }
+
     private func formatText(args: [String: Value]) async throws -> String {
         guard let docId = args["doc_id"]?.stringValue else {
             throw WordError.missingParameter("doc_id")
@@ -10248,7 +10382,7 @@ actor WordMCPServer {
         if let fontSize = try optionalInt(args, "font_size") {
             format.fontSize = try Self.validatedScaledMeasurement(fontSize, key: "font_size", range: Self.fontSizePointsRange, multiplier: 2)
         }
-        if let fontName = args["font_name"]?.stringValue { format.fontName = fontName }
+        if let fontName = args["font_name"]?.stringValue { Self.setFont(fontName, on: &format) }
         if let color = args["color"]?.stringValue { format.color = color }
 
         // v3.12.0+ (#45): per-call opt-in for revision-tracked formatting.
@@ -10303,7 +10437,7 @@ actor WordMCPServer {
                 replacement.fontSize = try Self.validatedScaledMeasurement(fontSize, key: "font_size", range: Self.fontSizePointsRange, multiplier: 2)
             }
             if let fontName = args["font_name"]?.stringValue {
-                replacement.fontName = fontName
+                Self.setFont(fontName, on: &replacement)
             }
             if let color = args["color"]?.stringValue { replacement.color = color }
             let revId = try doc.applyRunPropertiesAsRevision(
@@ -10320,6 +10454,31 @@ actor WordMCPServer {
         return "Applied formatting to paragraph \(paragraphIndex)"
     }
 
+    /// #278: the indentation parameters of `set_paragraph_format` on top of
+    /// what the paragraph has, or `nil` when none was given.
+    private func indentation(from args: [String: Value], over current: Indentation?) throws -> Indentation? {
+        func twips(_ value: Int?, _ key: String, _ range: ClosedRange<Int>) throws -> Int? {
+            guard let value else { return nil }
+            return try Self.validatedScaledMeasurement(value, key: key, range: range, multiplier: 1)
+        }
+        // 22 inches, the largest measurement Word accepts.
+        let firstLine = try twips(optionalInt(args, "first_line_indent"), "first_line_indent", 0...31680)
+        let hanging = try twips(optionalInt(args, "hanging_indent"), "hanging_indent", 0...31680)
+        let left = try twips(optionalInt(args, "left_indent"), "left_indent", -31680...31680)
+        let right = try twips(optionalInt(args, "right_indent"), "right_indent", -31680...31680)
+        if firstLine != nil && hanging != nil {
+            throw WordError.invalidParameter("first_line_indent", "不能和 hanging_indent 同時給：一個段落只能是首行縮排或凸排")
+        }
+        guard firstLine != nil || hanging != nil || left != nil || right != nil else { return nil }
+        var result = current ?? Indentation()
+        if let left { result.left = left }
+        if let right { result.right = right }
+        // With both attributes w:firstLine is ignored (ECMA-376 §17.3.1.12).
+        if let firstLine { (result.firstLine, result.hanging) = (firstLine, nil) }
+        if let hanging { (result.firstLine, result.hanging) = (nil, hanging) }
+        return result
+    }
+
     private func setParagraphFormat(args: [String: Value]) async throws -> String {
         guard let docId = args["doc_id"]?.stringValue else {
             throw WordError.missingParameter("doc_id")
@@ -10331,7 +10490,18 @@ actor WordMCPServer {
             throw WordError.documentNotFound(docId)
         }
 
-        var props = ParagraphProperties()
+        // Start from the paragraph as it is: applyParagraphPropertiesAsRevision
+        // replaces all properties, and a new Spacing or Indentation replaces
+        // the whole element, so anything not copied here would be lost (#278).
+        // Same indexing as both library calls: direct body children only.
+        let paragraphs: [Paragraph] = doc.body.children.compactMap {
+            if case .paragraph(let paragraph) = $0 { return paragraph }
+            return nil
+        }
+        guard paragraphs.indices.contains(paragraphIndex) else {
+            throw WordError.invalidIndex(paragraphIndex)
+        }
+        var props = paragraphs[paragraphIndex].properties
         if let alignment = try Self.optionalStrictEnumString(args, "alignment", allowed: Self.paragraphAlignments) {
             props.alignment = Alignment(rawValue: alignment)
         }
@@ -10345,7 +10515,9 @@ actor WordMCPServer {
         // out-of-range value; `Self.twipsLine(fromLineSpacingMultiplier:)`
         // validates finiteness, positivity, and the OOXML-typed range first.
         if let lineSpacing = try optionalDouble(args, "line_spacing") {
-            props.spacing = Spacing(line: try Self.twipsLine(fromLineSpacingMultiplier: lineSpacing)) // 轉換為 1/240 點
+            if props.spacing == nil { props.spacing = Spacing() }
+            props.spacing?.line = try Self.twipsLine(fromLineSpacingMultiplier: lineSpacing) // 轉換為 1/240 點
+            props.spacing?.lineRule = nil   // a multiple, whatever rule the paragraph had
         }
         // #234: validate before ×20 (points→twips); Int*Int overflow traps the process.
         if let spaceBefore = try optionalInt(args, "space_before") {
@@ -10355,6 +10527,9 @@ actor WordMCPServer {
         if let spaceAfter = try optionalInt(args, "space_after") {
             if props.spacing == nil { props.spacing = Spacing() }
             props.spacing?.after = try Self.validatedScaledMeasurement(spaceAfter, key: "space_after", range: Self.paragraphSpacingPointsRange, multiplier: 20)
+        }
+        if let indentation = try indentation(from: args, over: props.indentation) {
+            props.indentation = indentation
         }
 
         let asRevision = try optionalBool(args, "as_revision") ?? false
@@ -10701,11 +10876,7 @@ actor WordMCPServer {
     /// exactly the failure mode this issue is about — so a "fallback" run's
     /// properties only count as usable if they'd actually pin a font.
     private func hasDeclaredFont(_ properties: RunProperties) -> Bool {
-        if let rFonts = properties.rFonts,
-           rFonts.ascii != nil || rFonts.hAnsi != nil || rFonts.eastAsia != nil || rFonts.cs != nil {
-            return true
-        }
-        return properties.fontName != nil
+        Self.effectiveFontAxes(properties).contains { $0 != nil }
     }
 
     /// A short, stable key distinguishing declared fonts for frequency
@@ -10713,10 +10884,23 @@ actor WordMCPServer {
     /// (bold/italic/etc. don't matter for "which font renders this text") —
     /// only the axes that determine which face Word picks.
     private func declaredFontFingerprint(_ properties: RunProperties) -> String {
-        if let rFonts = properties.rFonts {
-            return "rFonts:\(rFonts.ascii ?? "")|\(rFonts.hAnsi ?? "")|\(rFonts.eastAsia ?? "")|\(rFonts.cs ?? "")"
+        Self.effectiveFontAxes(properties).map { $0 ?? "" }.joined(separator: "|")
+    }
+
+    /// What each axis (ascii, hAnsi, eastAsia, cs) is drawn with. A theme font
+    /// wins over the named font beside it (ECMA-376 §17.3.2.26, #286);
+    /// `fontName` is written to all four axes, and only without `rFonts`.
+    static func effectiveFontAxes(_ properties: RunProperties) -> [String?] {
+        guard let rFonts = properties.rFonts else {
+            return Array(repeating: properties.fontName, count: 4)
         }
-        return "fontName:\(properties.fontName ?? "")"
+        func axis(_ theme: String?, _ named: String?) -> String? { theme.map { "theme:" + $0 } ?? named }
+        return [
+            axis(rFonts.asciiTheme, rFonts.ascii),
+            axis(rFonts.hAnsiTheme, rFonts.hAnsi),
+            axis(rFonts.eastAsiaTheme, rFonts.eastAsia),
+            axis(rFonts.csTheme, rFonts.cs),
+        ]
     }
 
     /// che-word-mcp#191 Tier 2: the most common declared-font `RunProperties`
@@ -11372,7 +11556,11 @@ actor WordMCPServer {
         if args["font_name"] != nil || args["font_size"] != nil ||
            args["bold"] != nil || args["italic"] != nil || args["color"] != nil {
             runProps = RunProperties()
-            if let fontName = args["font_name"]?.stringValue { runProps?.fontName = fontName }
+            if let fontName = args["font_name"]?.stringValue {
+                var withFont = runProps ?? RunProperties()
+                Self.setFont(fontName, on: &withFont)
+                runProps = withFont
+            }
             // #234: validate before ×2 (points→half-points); Int*Int overflow traps the process.
             if let fontSize = try optionalInt(args, "font_size") {
                 runProps?.fontSize = try Self.validatedScaledMeasurement(fontSize, key: "font_size", range: Self.fontSizePointsRange, multiplier: 2)
@@ -12178,7 +12366,8 @@ actor WordMCPServer {
         // removed from the ordinary listing and folded into the same
         // "refused for security" line chart rows already used.
         var refusedEntries: [UntypedPartImages.RefusedEntry] = []
-        if let packageData = packageBytesForPartEnumeration(doc: doc, args: args),
+        let packageData = packageBytesForPartEnumeration(doc: doc, args: args)
+        if let packageData,
            let tempDir = try? ZipHelper.unzip(data: packageData) {
             defer { ZipHelper.cleanup(tempDir) }
             let (allEntries, refused) = UntypedPartImages.entries(doc: doc, tempDir: tempDir)
@@ -12190,15 +12379,18 @@ actor WordMCPServer {
             let refusedKeys = Set(refused.map { "\($0.part)|\($0.id)" })
             rows.removeAll { refusedKeys.contains("\($0.part)|\($0.id)") }
         }
-        let (report, failureReason, unreferencedMedia) = imageConsistencyInspection(forDoc: doc, args: args)
-        var text = Self.imageListing(rows: rows, report: report, inspectionFailureReason: failureReason, unreferencedMediaFiles: unreferencedMedia)
+        let (report, failureReason, unreferencedMedia, absentImages) = imageConsistencyInspection(
+            forDoc: doc, packageData: packageData)
+        var text = Self.imageListing(
+            rows: rows, report: report, inspectionFailureReason: failureReason, unreferencedMediaFiles: unreferencedMedia,
+            absentImages: absentImages, orphansAtOpen: orphansAtOpen(args))
         // Security: a header/footer/chart rels Target that would have
         // escaped the unzipped package (or declares TargetMode="External")
         // is refused, never read — but never silently dropped either. See
         // `UntypedPartImages`'s doc comment.
         if !refusedEntries.isEmpty {
             text += "\n\n⚠ \(refusedEntries.count) image relationship(s) refused for security and NOT listed above (Target escapes the package, or is TargetMode=\"External\"): "
-                + refusedEntries.map { "\($0.part):\($0.id) (\($0.reason))" }.joined(separator: ", ")
+                + refusedEntries.map { Self.listingEscape("\($0.part):\($0.id) (\($0.reason))") }.joined(separator: ", ")
         }
         return text
     }
@@ -12897,6 +13089,17 @@ actor WordMCPServer {
         return String(text.suffix(maxLength))
     }
 
+    /// #287: the names in `known` that are `author` except for letter case and
+    /// whitespace at the ends. Empty when `author` itself is among them: the
+    /// caller then continues with a spelling the document has.
+    static func sameNameSpelledDifferently(_ author: String, among known: [String]) -> [String] {
+        func folded(_ name: String) -> String {
+            name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
+        guard !known.contains(author), !folded(author).isEmpty else { return [] }
+        return Set(known.filter { folded($0) == folded(author) }).sorted()
+    }
+
     private func enableTrackChanges(args: [String: Value]) async throws -> String {
         guard let docId = args["doc_id"]?.stringValue else {
             throw WordError.missingParameter("doc_id")
@@ -12909,6 +13112,12 @@ actor WordMCPServer {
         // #275 round 4: insert_paragraph writes the session author by default.
         if let bad = Self.firstXMLIllegalScalar(in: author) {
             throw ToolRefusal("enable_track_changes: author contains U+\(String(bad.value, radix: 16, uppercase: true)), which XML 1.0 cannot store")
+        }
+        let people = extractPeople(readArchivePart(docId: docId, partPath: "word/people.xml") ?? "").map(\.author)
+        let known = people + doc.revisions.revisions.map(\.author)
+        for existing in Self.sameNameSpelledDifferently(author, among: known) {
+            recordAdvisory(
+                "this document already has the reviewer '\(existing)', which differs from '\(author)' only in letter case or spaces. Word treats them as two people. To keep one, call enable_track_changes again with author '\(existing)'.")
         }
         doc.enableTrackChanges(author: author)
         trackChangesOptedIn[docId] = true
@@ -18574,17 +18783,85 @@ actor WordMCPServer {
             .replacingOccurrences(of: "'", with: "&apos;")
     }
 
-    /// A paragraph this section itself inserted, and only such a paragraph:
-    /// every run carries nothing but a watermark `<w:pict>` rawElement. Used
-    /// both to make insert idempotent (replace, not accumulate) and to find
-    /// what `remove_watermark` must remove.
-    private static func paragraphIsWatermarkOnly(_ paragraph: Paragraph) -> Bool {
-        !paragraph.runs.isEmpty && paragraph.runs.allSatisfy { run in
-            guard let elements = run.rawElements, !elements.isEmpty else { return false }
-            return elements.allSatisfy { el in
-                el.name == "pict" && (el.xml.contains("PowerPlusWaterMarkObject") || el.xml.contains("WordPictureWatermark"))
+    /// The five predefined entities back to their characters (`&amp;` last, so
+    /// `&amp;lt;` stays `&lt;`).
+    private static func xmlAttributeUnescape(_ s: String) -> String {
+        s.replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&apos;", with: "'")
+            .replacingOccurrences(of: "&amp;", with: "&")
+    }
+
+    /// `<v:shape>` ids Word and this section give a watermark.
+    private static func isWatermarkXML(_ xml: String) -> Bool {
+        xml.contains("PowerPlusWaterMarkObject") || xml.contains("WordPictureWatermark")
+    }
+
+    /// Takes the watermark pictures out of `paragraph` and returns their XML.
+    /// Text and every other object of the paragraph stay, in their runs (#354:
+    /// Word puts a watermark into the paragraph that holds the header's text).
+    private static func removeWatermarkPicts(from paragraph: inout Paragraph) -> [String] {
+        var removed: [String] = []
+        var runs: [Run] = []
+        for run in paragraph.runs {
+            let elements = run.rawElements ?? []
+            let picts = elements.filter { $0.name == "pict" && isWatermarkXML($0.xml) }
+            guard !picts.isEmpty else { runs.append(run); continue }
+            removed.append(contentsOf: picts.map(\.xml))
+            guard elements.count > picts.count || !run.text.isEmpty else { continue }
+            var rest = run
+            rest.rawElements = elements.filter { !($0.name == "pict" && isWatermarkXML($0.xml)) }
+            runs.append(rest)
+        }
+        // Word's own gallery wraps the watermark run in a content control.
+        for control in paragraph.contentControls
+        where isWatermarkXML(control.content) && !control.content.contains("<w:t") {
+            removed.append(control.content)
+        }
+        if !removed.isEmpty {
+            paragraph.runs = runs
+            paragraph.contentControls.removeAll { isWatermarkXML($0.content) && !$0.content.contains("<w:t") }
+        }
+        return removed
+    }
+
+    /// Whether nothing is left in `paragraph` that a reader could see or that
+    /// another part of the document could point at.
+    private static func isEmptyAfterRemoval(_ paragraph: Paragraph) -> Bool {
+        let content = [
+            paragraph.runs.isEmpty, paragraph.hyperlinks.isEmpty, paragraph.contentControls.isEmpty,
+            paragraph.fieldSimples.isEmpty, paragraph.alternateContents.isEmpty, paragraph.smartTags.isEmpty,
+            paragraph.customXmlBlocks.isEmpty, paragraph.bidiOverrides.isEmpty, paragraph.unrecognizedChildren.isEmpty,
+        ]
+        let anchors = [
+            paragraph.bookmarkMarkers.isEmpty, paragraph.commentRangeMarkers.isEmpty,
+            paragraph.permissionRangeMarkers.isEmpty,
+        ]
+        return content.allSatisfy { $0 } && anchors.allSatisfy { $0 }
+    }
+
+    /// Removes the watermarks in `children`, going into content controls. A
+    /// paragraph or control that held nothing else goes with them.
+    private static func removeWatermarks(from children: inout [BodyChild]) -> [String] {
+        var removed: [String] = []
+        var kept: [BodyChild] = []
+        for child in children {
+            switch child {
+            case .paragraph(var paragraph):
+                let found = removeWatermarkPicts(from: &paragraph)
+                removed.append(contentsOf: found)
+                if found.isEmpty || !isEmptyAfterRemoval(paragraph) { kept.append(.paragraph(paragraph)) }
+            case .contentControl(let control, var inner):
+                let found = removeWatermarks(from: &inner)
+                removed.append(contentsOf: found)
+                if found.isEmpty || !inner.isEmpty { kept.append(.contentControl(control, children: inner)) }
+            default:
+                kept.append(child)
             }
         }
+        children = kept
+        return removed
     }
 
     private static func firstRegexCapture(_ pattern: String, in text: String) -> String? {
@@ -18594,8 +18871,8 @@ actor WordMCPServer {
         return ns.substring(with: m.range(at: 1))
     }
 
-    /// Removes any existing watermark paragraph(s) from `header` (see
-    /// `paragraphIsWatermarkOnly`) and, for an image watermark, the
+    /// Removes any existing watermark from `header` (see
+    /// `removeWatermarks`) and, for an image watermark, the
     /// header-local image relationship its `<v:imagedata r:id="…">`
     /// referenced — leaving that relationship behind would be exactly the
     /// #175/#199 orphan signature (declared, no longer referenced) on the
@@ -18615,19 +18892,15 @@ actor WordMCPServer {
     /// check.
     @discardableResult
     private static func stripWatermark(from header: inout Header) -> (changed: Bool, removedMediaTargets: [String]) {
-        var staleRelationshipIds: Set<String> = []
-        let before = header.bodyChildren.count
-        header.bodyChildren.removeAll { child in
-            guard case .paragraph(let para) = child, paragraphIsWatermarkOnly(para) else { return false }
-            for run in para.runs {
-                for el in run.rawElements ?? [] where el.name == "pict" {
-                    if let rid = firstRegexCapture(#"<v:imagedata[^>]*\br:id="([^"]+)""#, in: el.xml) {
-                        staleRelationshipIds.insert(rid)
-                    }
-                }
-            }
-            return true
-        }
+        var children = header.bodyChildren
+        let removed = removeWatermarks(from: &children)
+        guard !removed.isEmpty else { return (false, []) }
+        // A header part needs at least one block.
+        if children.isEmpty { children.append(.paragraph(Paragraph())) }
+        header.bodyChildren = children
+        let staleRelationshipIds = Set(removed.compactMap {
+            firstRegexCapture(#"<v:imagedata[^>]*\br:id="([^"]+)""#, in: $0)
+        })
         var removedTargets: [String] = []
         if !staleRelationshipIds.isEmpty {
             removedTargets = header.relationships.relationships
@@ -18635,7 +18908,7 @@ actor WordMCPServer {
                 .map(\.target)
             header.relationships.relationships.removeAll { staleRelationshipIds.contains($0.id) }
         }
-        return (header.bodyChildren.count != before || !staleRelationshipIds.isEmpty, removedTargets)
+        return (true, removedTargets)
     }
 
     /// True when `target` (a relationship `Target` string, e.g.
@@ -18720,9 +18993,15 @@ actor WordMCPServer {
     /// The `<w:pict>` fragment for a text watermark — see #208's target shape.
     private static func textWatermarkPictXML(font: String, color: String, size: Int, semitransparent: Bool, rotation: Int, text: String) -> String {
         let opacity = semitransparent ? "0.5" : "1"
+        // `fitshape` stretches the text to the box, so the box carries the
+        // size (#354). 415 × 207.5 pt is the box of the default, 72.
+        func points(_ atDefault: Double) -> String {
+            let value = (atDefault * Double(size) / 72 * 10).rounded() / 10
+            return value == value.rounded() ? String(Int(value)) : String(value)
+        }
         return "<w:pict>" + watermarkShapetypeXML
             + "<v:shape id=\"PowerPlusWaterMarkObject1\" o:spid=\"_x0000_s2051\" type=\"#_x0000_t136\" "
-            + "style=\"position:absolute;margin-left:0;margin-top:0;width:415pt;height:207.5pt;"
+            + "style=\"position:absolute;margin-left:0;margin-top:0;width:\(points(415))pt;height:\(points(207.5))pt;"
             + "rotation:\(rotation);z-index:-251654144;mso-position-horizontal:center;"
             + "mso-position-horizontal-relative:margin;mso-position-vertical:center;"
             + "mso-position-vertical-relative:margin\" o:allowincell=\"f\" "
@@ -18791,6 +19070,38 @@ actor WordMCPServer {
 
     private static let watermarkImageMaxBytes = 10 * 1024 * 1024
 
+    /// A watermark lives in the headers. Pages without a first-page or
+    /// even-page header of their own use the default one, so a document that
+    /// has none gets an empty one (#208, #354), as Word does.
+    ///
+    /// `Header.type` cannot answer this: ooxml-swift reads every header of a
+    /// file as `.default`. The references in the document do. A default header
+    /// in an earlier section is inherited by the later ones, so any default
+    /// reference is enough; the new one goes into the last section.
+    private func ensureDefaultHeader(in doc: inout WordDocument) {
+        if !doc.headers.isEmpty {
+            // What a save would write; `currentPackageSnapshot` loses the
+            // section settings of earlier sections.
+            guard let data = try? Self.persistableBytes(for: doc),
+                  let snapshot = try? ZipHelper.unzip(data: data) else { return }
+            defer { ZipHelper.cleanup(snapshot) }
+            let url = snapshot.appendingPathComponent("word/document.xml")
+            let pattern = #"<w:headerReference\b[^>]*\bw:type\s*=\s*["']default["']"#
+            guard let xml = try? String(contentsOf: url, encoding: .utf8),
+                  xml.range(of: pattern, options: .regularExpression) == nil else { return }
+        }
+        _ = doc.addHeader(text: "", type: .default)
+    }
+
+    /// `RRGGBB` from a value with or without `#` (#354).
+    static func watermarkColor(_ value: String) throws -> String {
+        let hex = value.hasPrefix("#") ? String(value.dropFirst()) : value
+        guard hex.utf8.count == 6, hex.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
+            throw WordError.invalidParameter("color", "必須是 6 位十六進位 RRGGBB，前面可以有 #；不接受 '\(value)'")
+        }
+        return hex
+    }
+
     /// 插入文字浮水印 (#208)
     private func insertWatermark(args: [String: Value]) async throws -> String {
         guard let docId = args["doc_id"]?.stringValue else {
@@ -18804,21 +19115,16 @@ actor WordMCPServer {
         }
 
         let font = args["font"]?.stringValue ?? "Calibri Light"
-        let color = args["color"]?.stringValue ?? "C0C0C0"
+        let color = try Self.watermarkColor(args["color"]?.stringValue ?? "C0C0C0")
         let size = try optionalInt(args, "size") ?? 72
-        guard size > 0 else {
-            throw WordError.invalidParameter("size", "必須是正整數（字型點數），不接受 \(size)")
+        guard Self.fontSizePointsRange.contains(size) else {
+            throw WordError.invalidParameter(
+                "size", "必須是 \(Self.fontSizePointsRange.lowerBound) 到 \(Self.fontSizePointsRange.upperBound) 的整數（字型點數），不接受 \(size)")
         }
         let semitransparent = try optionalBool(args, "semitransparent") ?? true
         let rotation = try optionalInt(args, "rotation") ?? -45
 
-        // #208 residual note: a document with zero headers gets one
-        // auto-created default header (mirrors Word's own "Insert Watermark"
-        // behavior on a document with none) so the watermark has somewhere
-        // to live.
-        if doc.headers.isEmpty {
-            _ = doc.addHeader(text: "", type: .default)
-        }
+        ensureDefaultHeader(in: &doc)
 
         var touchedHeaderIds: [String] = []
         var removedMediaTargets: [String] = []
@@ -18900,9 +19206,7 @@ actor WordMCPServer {
             """)
         }
 
-        if doc.headers.isEmpty {
-            _ = doc.addHeader(text: "", type: .default)
-        }
+        ensureDefaultHeader(in: &doc)
 
         let mediaFileName = Self.freshWatermarkMediaFileName(ext: ext, in: archiveTempDir)
         let mediaDir = archiveTempDir.appendingPathComponent("word/media", isDirectory: true)
@@ -21204,6 +21508,8 @@ actor WordMCPServer {
         guard let archiveTempDir = doc.archiveTempDir else {
             throw WordError.parseError("文件無 preserved archive (initializer-built doc)")
         }
+        // #359: a part Word cannot find through the package files does not exist for it.
+        try ArchivePartRegistration.known[partPath]?.register(in: archiveTempDir)
         let url = archiveTempDir.appendingPathComponent(partPath)
         let dir = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -21313,6 +21619,7 @@ actor WordMCPServer {
     /// with v3.4.0 callers.
     struct ParsedPerson {
         let author: String          // = display_name_id (v3.4.0 legacy identifier)
+        let rawAuthor: String       // the attribute as written, entities included
         let providerId: String?     // e.g., "AD", "None"
         let userId: String?         // raw `S::email::guid` value
         let email: String?          // middle segment of userId triple
@@ -21341,7 +21648,7 @@ actor WordMCPServer {
             } else {
                 inner = ""
             }
-            guard let author = extractAttribute(openAttrs, name: "w15:author") else { continue }
+            guard let rawAuthor = extractAttribute(openAttrs, name: "w15:author") else { continue }
             // presenceInfo attributes — providerId / userId / color (color rare but valid)
             let providerId = extractAttribute(inner, prefix: "<w15:presenceInfo", name: "w15:providerId")
             let userId = extractAttribute(inner, prefix: "<w15:presenceInfo", name: "w15:userId")
@@ -21360,7 +21667,7 @@ actor WordMCPServer {
                 }
             }
             people.append(ParsedPerson(
-                author: author, providerId: providerId,
+                author: Self.xmlAttributeUnescape(rawAuthor), rawAuthor: rawAuthor, providerId: providerId,
                 userId: userId, email: email, guid: guid, color: color
             ))
         }
@@ -21423,7 +21730,8 @@ actor WordMCPServer {
             assignedId = "\(displayName)_\(n)"
         }
         // Inject new <w15:person> entry before </w15:people>
-        let entry = "<w15:person w15:author=\"\(jsonEscape(assignedId))\"><w15:presenceInfo w15:providerId=\"None\" w15:userId=\"\(jsonEscape(assignedId))\"/></w15:person>"
+        let author = Self.vmlAttributeEscape(assignedId)
+        let entry = "<w15:person w15:author=\"\(author)\"><w15:presenceInfo w15:providerId=\"None\" w15:userId=\"\(author)\"/></w15:person>"
         if xml.contains("</w15:people>") {
             xml = xml.replacingOccurrences(of: "</w15:people>", with: "\(entry)</w15:people>")
         } else {
@@ -21442,14 +21750,8 @@ actor WordMCPServer {
     /// (per #34): caller may pass EITHER the GUID (preferred, stable across
     /// rename) OR the legacy display_name_id (= author). We try GUID first,
     /// then fall back to author.
-    private func resolveAuthor(in people: [ParsedPerson], for identifier: String) -> String? {
-        if let byGuid = people.first(where: { $0.personId == identifier }) {
-            return byGuid.author
-        }
-        if let byAuthor = people.first(where: { $0.author == identifier }) {
-            return byAuthor.author
-        }
-        return nil
+    private func resolvePerson(in people: [ParsedPerson], for identifier: String) -> ParsedPerson? {
+        people.first(where: { $0.personId == identifier }) ?? people.first(where: { $0.author == identifier })
     }
 
     private func updatePerson(args: [String: Value]) async throws -> String {
@@ -21460,19 +21762,19 @@ actor WordMCPServer {
             throw WordError.missingParameter("person_id")
         }
         var xml = readArchivePart(docId: docId, partPath: "word/people.xml") ?? ""
-        guard let actualAuthor = resolveAuthor(in: extractPeople(xml), for: personId) else {
+        guard let person = resolvePerson(in: extractPeople(xml), for: personId) else {
             throw ToolRefusal("person_id not found: \(personId)")
         }
         // For MVP: only display_name update is supported via author attribute swap.
         if let newName = args["display_name"]?.stringValue {
             // Replace the matching <w15:person w15:author="OLD"> with new name.
-            let pattern = #"(<w15:person\s+[^>]*\bw15:author=")\#(NSRegularExpression.escapedPattern(for: actualAuthor))""#
+            let pattern = #"(<w15:person\s+[^>]*\bw15:author=")\#(NSRegularExpression.escapedPattern(for: person.rawAuthor))""#
             if let regex = try? NSRegularExpression(pattern: pattern) {
                 let nsString = xml as NSString
                 xml = regex.stringByReplacingMatches(
                     in: xml,
                     range: NSRange(location: 0, length: nsString.length),
-                    withTemplate: "$1\(jsonEscape(newName))\""
+                    withTemplate: "$1" + NSRegularExpression.escapedTemplate(for: Self.vmlAttributeEscape(newName)) + "\""
                 )
             }
         }
@@ -21488,16 +21790,16 @@ actor WordMCPServer {
             throw WordError.missingParameter("person_id")
         }
         var xml = readArchivePart(docId: docId, partPath: "word/people.xml") ?? ""
-        guard let actualAuthor = resolveAuthor(in: extractPeople(xml), for: personId) else {
+        guard let person = resolvePerson(in: extractPeople(xml), for: personId) else {
             throw ToolRefusal("person_id not found: \(personId)")
         }
         // Count comments that reference this author
         var orphaned = 0
         if let doc = openDocuments[docId] {
-            orphaned = doc.comments.comments.filter { $0.author == actualAuthor }.count
+            orphaned = doc.comments.comments.filter { $0.author == person.author }.count
         }
         // Remove the <w15:person> entry
-        let pattern = #"<w15:person\s+[^>]*\bw15:author="\#(NSRegularExpression.escapedPattern(for: actualAuthor))"[^>]*>[\s\S]*?</w15:person>"#
+        let pattern = #"<w15:person\s+[^>]*\bw15:author="\#(NSRegularExpression.escapedPattern(for: person.rawAuthor))"[^>]*>[\s\S]*?</w15:person>"#
         if let regex = try? NSRegularExpression(pattern: pattern) {
             let nsString = xml as NSString
             xml = regex.stringByReplacingMatches(
@@ -21507,7 +21809,7 @@ actor WordMCPServer {
             )
         } else {
             // Self-closing variant
-            let altPattern = #"<w15:person\s+[^>]*\bw15:author="\#(NSRegularExpression.escapedPattern(for: actualAuthor))"[^>]*/>"#
+            let altPattern = #"<w15:person\s+[^>]*\bw15:author="\#(NSRegularExpression.escapedPattern(for: person.rawAuthor))"[^>]*/>"#
             if let regex = try? NSRegularExpression(pattern: altPattern) {
                 let nsString = xml as NSString
                 xml = regex.stringByReplacingMatches(
@@ -21658,12 +21960,21 @@ actor WordMCPServer {
         }
         // Insert new element before </w:webSettings>
         if value {
+            // CT_WebSettings is a sequence: the element goes before the first
+            // one that must follow it.
+            let order = ["optimizeForBrowser", "relyOnVML", "allowPNG", "doNotRelyOnCSS",
+                         "doNotSaveAsSingleFile", "doNotOrganizeInFolder", "doNotUseLongFileNames",
+                         "pixelsPerInch", "targetScreenSz", "saveSmartTagsAsXml"]
             let element = "<w:\(name)/>"
-            if result.contains("</w:webSettings>") {
+            let later = order.drop { $0 != name }.dropFirst()
+            let next = later.compactMap { result.range(of: "<w:\($0)\\b", options: .regularExpression)?.lowerBound }.min()
+            if let next {
+                result.insert(contentsOf: element, at: next)
+            } else if result.contains("</w:webSettings>") {
                 result = result.replacingOccurrences(of: "</w:webSettings>", with: "\(element)</w:webSettings>")
             } else {
                 // Self-closing root variant — convert to open/close
-                result = result.replacingOccurrences(of: "/>", with: "><w:\(name)/></w:webSettings>")
+                result = result.replacingOccurrences(of: "/>", with: ">\(element)</w:webSettings>")
             }
         }
         return result
@@ -21793,6 +22104,8 @@ actor WordMCPServer {
         return Self.renderNumberingDefinitionsJSON(doc.numbering, scope: nil)
     }
 
+    // `loadDocumentFromArgs` would take a `source_path` too; the schema does not
+    // offer it, so this is a session tool and not in the Direct Mode lists (#321).
     private func getNumberingDefinition(args: [String: Value]) async throws -> String {
         let doc = try await loadDocumentFromArgs(args)
         guard let numId = try optionalInt(args, "num_id") else { throw WordError.missingParameter("num_id") }

@@ -241,7 +241,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | 工具 | 說明 |
 |------|------|
 | `format_text` | 設定文字格式（粗體、斜體、顏色、字型）|
-| `set_paragraph_format` | 設定段落格式（對齊、間距）|
+| `set_paragraph_format` | 設定段落格式（對齊、間距、縮排）|
 | `apply_style` | 套用內建或自訂樣式 |
 | `set_language` | 設定文字的校訂語言（用於拼字檢查）——尚未實作，呼叫會回 isError（#310） |
 
@@ -412,7 +412,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `insert_floating_image` | 插入浮動圖片（文繞圖）|
 | `update_image` | 更新圖片屬性 |
 | `delete_image` | 刪除圖片 |
-| `list_images` | 列出所有圖片（支援 Direct Mode） |
+| `list_images` | 列出圖片：本文、頁首頁尾與圖表，每張標明有沒有被引用（`referenced: yes`／`NO (orphan)`／`unknown`）、是否缺檔或為外部連結（[#199](https://github.com/PsychQuant/che-word-mcp/issues/199)、[#353](https://github.com/PsychQuant/che-word-mcp/issues/353)）（支援 Direct Mode） |
 | `set_image_style` | 設定圖片邊框和效果 |
 | `export_image` | 匯出單一圖片到檔案（會在內文、頁首頁尾與圖表的圖片中查找） |
 | `export_all_images` | 匯出所有圖片（內文、頁首頁尾、圖表）到目錄；同名檔案加上 `_2`、`_3` 等後綴 |

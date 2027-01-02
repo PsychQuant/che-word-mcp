@@ -206,7 +206,7 @@ save_document: { "doc_id": "mydoc", "path": "/path/to/output.docx" }
 close_document: { "doc_id": "mydoc" }
 ```
 
-> **Dual-mode tools** accept both `source_path` and `doc_id`. If you already have a document open, use `doc_id` to avoid re-reading from disk.
+> **Dual-mode tools** accept both `source_path` and `doc_id`. If you already have a document open, use `doc_id` to avoid re-reading from disk. Pass only one of them: with both, some tools read the file on disk and others the open document, including its unsaved changes.
 
 ### File-to-file form tools (`source_path` → `output_path`)
 
@@ -335,7 +335,7 @@ for the per-tool inventory before reusing an index across tools.
 | Tool | Description |
 |------|-------------|
 | `format_text` | Apply text formatting (bold, italic, color, font) |
-| `set_paragraph_format` | Set paragraph formatting (alignment, spacing) |
+| `set_paragraph_format` | Set paragraph formatting (alignment, spacing, indentation) |
 | `apply_style` | Apply built-in or custom styles |
 | `set_language` | Set the proofing language of text (spell check) — not implemented: returns isError naming the missing OOXML (#310) |
 
