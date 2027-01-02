@@ -11,6 +11,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **11 個編輯工具在開啟既有檔案後的改動會寫進存檔**（#357）。原本工具與存檔都回報成功，存出的檔案卻沒有變：`add_row_to_table`、`add_column_to_table`、`delete_row_from_table`、`delete_column_from_table`、`insert_symbol`、`insert_horizontal_line`、`insert_continuous_section_break`、`set_keep_with_next`、`set_keep_lines`、`set_page_break_before`、`set_widow_orphan`。原因與 #245 相同；加了一個測試，直接改本文而沒有標記的 handler 會讓它失敗。
 - **`set_widow_orphan` 寫的是 `<w:widowControl>`**（#357）。原本設定的是「段落中不分頁」（`keepLines`），`enable: false` 還會把既有的 `keepLines` 拿掉；現在不再碰 `keepLines`。
+- **7 個只回報成功、不寫入的工具改回 `isError`**（#310，行為變更）：`set_language`、`set_text_direction`、`set_line_numbers`、`insert_index_entry`、`set_table_alignment`、`set_cell_vertical_alignment`、`insert_cross_reference` 現在回報尚未實作，並寫出缺少的是哪個 OOXML 元素；工具說明與 README 同步。
+- **`insert_paragraph` 在本 session 開啟修訂時改為追蹤修訂插入**（#275）。過去即使
+  `open_document(track_changes: true)` 並呼叫 `enable_track_changes(author:)`，新段落仍以原文寫入——
+  沒有 `<w:ins>`、沒有作者，在 Word 裡看起來就是原作者寫的。現在新段落的 run 包在 `<w:ins>` 內，
+  段落記號標上 `<w:pPr><w:rPr><w:ins …/></w:rPr></w:pPr>`，兩者共用一個修訂 id；每一種定位方式都一樣。
+  作者是新參數 `author`，省略時用 session 作者；時間可用新參數 `date` 指定；結果訊息附上修訂 id。
+  觸發條件是**本 session 的明確開啟**（`open_document`／`create_document` 傳 `track_changes: true`，
+  或呼叫 `enable_track_changes`）；只看文件本身的修訂設定不會觸發，避免 session 沒有要求修訂，
+  卻寫出作者為 "Unknown" 的修訂。
+  - `author`／`date` 只在追蹤時讀取與驗證：必須是字串，`author` 不能含 XML 1.0 存不下的字元（tab／換行
+    以外的控制字元、U+FFFE、U+FFFF），`date` 必須是帶時區、不帶小數秒的 ISO 8601 日期時間
+    （`2026-10-01T00:00:00Z`）。`enable_track_changes` 的 `author` 也擋同一批字元。未追蹤時這兩個
+    參數不論型別都忽略。
+- **批次接受／拒絕會列出沒有處理成功的修訂**（#275）：`accept_all_revisions`、`reject_all_revisions`，以及
+  `accept_revision`／`reject_revision` 的 `all: true`。過去函式庫拒絕處理的修訂留在文件裡，工具仍回報全部
+  完成（4.10.0 記載的已知缺陷）；現在逐筆處理，寫成「Rejected N of M revision(s); K left pending」並列出
+  每筆留下的修訂 id 與原因，原因與單筆 `accept_revision`／`reject_revision` 的說法相同。全部成功時四條路徑
+  都回報「Accepted N revision(s)」／「Rejected N revision(s)」（`all: true` 過去回報「Accepted all revisions」／
+  「Rejected all revisions」）；筆數包含頁首、頁尾、註腳與尾註的修訂，過去只算內文。
+  - 已知限制（函式庫的行為，單筆呼叫也一樣，這次沒有改）：
+    - 算成已處理，但檔案裡沒有處理完：從檔案讀入的格式修訂（`w:rPrChange`、`w:pPrChange`）存檔仍保留標記；
+      拒絕從檔案讀入的刪除後，文字留在 `<w:delText>` 裡（#291）；接受或拒絕追蹤的搬移
+      （`w:moveFrom`／`w:moveTo`）後，搬移的文字在原處與新處都留著。
+    - 函式庫不當成修訂的變更：`get_revisions` 不列出，上面的筆數不含它們，批次接受或拒絕後標記仍在檔案裡。
+      有刪除或搬移的段落記號（段落記號 `w:rPr` 裡的 `<w:del/>`、`<w:moveFrom/>`、`<w:moveTo/>`），以及
+      插入或刪除的表格列（`w:trPr` 裡的 `<w:ins/>`、`<w:del/>`）。
+- **`open_document(track_changes: true)` 開啟本身已在修訂模式的文件時，作者不再是 "Unknown"**（#275）：
+  檔案不帶作者（Word 依使用者記錄），過去因為文件已啟用就略過設定作者；現在補上預設作者。
+- **`revert_to_disk`／`reload_from_disk`／`recover_from_autosave` 之後，session 開啟的修訂與作者仍然有效**
+  （#275）。過去重新讀檔就回到檔案本身的設定。
+- 補上 #280 的 MCP 端回歸測試：在修訂上方插入段落後，`accept_revision`／`reject_revision` 仍作用在同一筆修訂。
+  修正本身在 4.10.0（函式庫端）。
+
+### Changed
+
+- **`insert_paragraph` 以 `after_text`／`before_text` 定位且未給 `style` 時，照 Word 按 Enter 的
+  規則沿用 anchor 格式**（#275）。`after_text`（在段尾按 Enter）：anchor 樣式有 `w:next`（例如
+  標題 1 → 內文）時改用該樣式，不帶 anchor 的直接格式；否則沿用段落屬性（編號、大綱層級延續）。
+  `before_text`（在段首按 Enter）：沿用同一樣式與段落屬性。新文字的 run 格式取段落記號的 rPr，
+  沒有時取插入點旁的 run（after 取最後一個、before 取第一個）。分節符號、段落前分頁、隱藏文字
+  （`vanish`／`specVanish`／`webHidden`）與修訂標記一律不複製。過去新段落不帶任何格式，插在
+  內文中間時缺首行縮排等。給了 `style` 時只套用該樣式；`inherit_format: false` 取回舊行為；
+  `index`／`into_table_cell`／`after_image_id`／附加到最後的定位方式不受影響；anchor 文字在表格或
+  內容控制項裡時，新段落落在它旁邊，也不沿用格式。此預設也適用於未開修訂的呼叫。縮排參數另見 #278。
 
 ## [5.0.0] - 2026-12-26
 

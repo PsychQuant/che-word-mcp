@@ -311,7 +311,7 @@ for the per-tool inventory before reusing an index across tools.
 | `get_paragraph_runs` | Runs of one paragraph with their formatting (colour, bold, italic, …) |
 | `get_text_with_formatting` | Document text with formatting written as Markdown marks (`**bold**`, `*italic*`, `{{color:red}}`) |
 | `estimate_paragraph_for_page` | **v3.18.0+** — estimate a Word UI page number to a `get_paragraphs` candidate range (heuristic JSON with confidence + warning). See [docs/estimate-paragraph-for-page.md](docs/estimate-paragraph-for-page.md) for the `chars_per_page` derivation formula, confidence-tier table, and known limitations. |
-| `insert_paragraph` | Insert a new paragraph |
+| `insert_paragraph` | Insert a new paragraph. A tracked insertion (optional `author`, `date`; the result names the revision id) when this session turned track changes on. With `after_text` / `before_text` and no `style` it takes the formatting Word's Enter would give it; `inherit_format: false` turns that off |
 | `insert_text` | Insert text at a position inside a paragraph |
 | `update_paragraph` | Update paragraph content |
 | `delete_paragraph` | Delete a paragraph |
@@ -599,13 +599,13 @@ Comment thread tools (2, **v3.4.0+**, closes #29):
 Revision tracking — accept/reject side (7):
 | Tool | Description |
 |------|-------------|
-| `enable_track_changes` | Enable track changes (sets `revisions.settings.author` for default author resolution) |
+| `enable_track_changes` | Enable track changes (sets `revisions.settings.author` for default author resolution); `insert_paragraph` is tracked from then on |
 | `disable_track_changes` | Disable track changes |
 | `get_revisions` | Enumerate all revisions (Direct Mode supported) |
 | `accept_revision` | Accept revision by id |
 | `reject_revision` | Reject revision by id |
-| `accept_all_revisions` | Bulk accept |
-| `reject_all_revisions` | Bulk reject |
+| `accept_all_revisions` | Bulk accept, one revision at a time; lists the id and reason of each one it could not accept |
+| `reject_all_revisions` | Bulk reject, one revision at a time; lists the id and reason of each one it could not reject |
 
 Revision tracking — programmatic write side (3, **v3.12.0** [#45](https://github.com/PsychQuant/che-word-mcp/issues/45)):
 | Tool | Description |

@@ -217,7 +217,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `get_paragraph_runs` | 取得指定段落的所有 runs（文字片段）及其格式資訊，包含顏色、粗體、斜體等 |
 | `get_text_with_formatting` | 取得文件文字，格式以 Markdown 記號標出（粗體、斜體、`{{color:red}}`） |
 | `estimate_paragraph_for_page` | 估算 Word UI 第 N 頁大約落在哪些 get_paragraphs 段落索引 |
-| `insert_paragraph` | 插入新段落 |
+| `insert_paragraph` | 插入新段落。本 session 開啟修訂時以追蹤修訂插入（可帶 `author`、`date`，結果附修訂 id）；以 `after_text`／`before_text` 定位且沒給 `style` 時，照 Word 按 Enter 的規則沿用格式，`inherit_format: false` 可關閉 |
 | `insert_text` | 在指定段落的指定位置插入文字 |
 | `update_paragraph` | 更新段落內容 |
 | `delete_paragraph` | 刪除段落 |
@@ -505,13 +505,13 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 修訂追蹤——接受與拒絕 (7)：
 | 工具 | 說明 |
 |------|------|
-| `enable_track_changes` | 啟用追蹤修訂 |
+| `enable_track_changes` | 啟用追蹤修訂；之後的 `insert_paragraph` 以追蹤修訂插入 |
 | `disable_track_changes` | 停用追蹤修訂 |
 | `get_revisions` | 取得文件中所有的修訂追蹤記錄 |
 | `accept_revision` | 接受修訂 |
 | `reject_revision` | 拒絕修訂 |
-| `accept_all_revisions` | 接受文件中所有的修訂 |
-| `reject_all_revisions` | 拒絕文件中所有的修訂 |
+| `accept_all_revisions` | 逐筆接受文件中所有的修訂；無法接受的會列出 id 與原因 |
+| `reject_all_revisions` | 逐筆拒絕文件中所有的修訂；無法拒絕的會列出 id 與原因 |
 
 修訂追蹤——以程式寫入 (3，**v3.12.0** [#45](https://github.com/PsychQuant/che-word-mcp/issues/45))：
 | 工具 | 說明 |
