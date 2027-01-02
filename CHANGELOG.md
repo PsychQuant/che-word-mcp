@@ -61,6 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   內文中間時缺首行縮排等。給了 `style` 時只套用該樣式；`inherit_format: false` 取回舊行為；
   `index`／`into_table_cell`／`after_image_id`／附加到最後的定位方式不受影響；anchor 文字在表格或
   內容控制項裡時，新段落落在它旁邊，也不沿用格式。此預設也適用於未開修訂的呼叫。縮排參數另見 #278。
+- **兩份 README 的工具表與 `docs/two_mode.md` 的 Direct Mode 說明和 33 個工具一致**（#319）。沒有工具的行為改變。
+  - 支援 Direct Mode 的工具，在兩份 README 的工具表裡都寫上 `Direct Mode`（英文版補 17 列，中文版補 21 列）；測試從 schema 推導工具清單，比對每一列有沒有標、有沒有標錯。
+  - `docs/two_mode.md` 不再說每個工具只屬於一種模式，工具表改成和 `README.md` 相同的分組清單，也有測試比對。`compare_documents` 移到 Memory Mode：它要 `doc_id_a` 與 `doc_id_b`，不接受檔案路徑。
 
 ## [5.0.0] - 2026-12-26
 

@@ -832,6 +832,44 @@ A tool is a Direct Mode tool when it is registered by `allTools`, its input sche
 - **THEN** the check reports the category `Read content` as named more than once
 
 ---
+### Requirement: Direct Mode marks and the two-mode guide match the Direct Mode tools
+
+A Direct Mode tool is what the requirement "Direct Mode lists match the tools using source_path instead of doc_id" says it is, its closed list of exceptions included. In `README.md` and `README_zh-TW.md`, a table row whose first cell is one backticked identifier and nothing else is the row of that tool, and it is marked when a later cell of it contains the text `Direct Mode`. In each of the two files, the marked rows SHALL name every Direct Mode tool exactly once and no other tool. `docs/two_mode.md` SHALL have exactly one line that reads `### 支援 Direct Mode 的工具`; the table rows between that line and the next line that starts with `#` SHALL be one table with the header cells `分類` and `工具` and exactly two cells in every row, and the backticked identifiers in the last cells of its rows below the separator row SHALL name every Direct Mode tool exactly once and no other tool.
+
+#### Scenario: The row of a Direct Mode tool has no mark
+
+- **WHEN** the row of `get_text` in `README.md` or `README_zh-TW.md` does not contain `Direct Mode`
+- **THEN** the documentation test fails and names `get_text` and the file
+
+#### Scenario: The row of another tool is marked
+
+- **WHEN** the row of `list_custom_xml_parts`, which is not a Direct Mode tool, contains `Direct Mode`
+- **THEN** the documentation test fails and names `list_custom_xml_parts` and the file
+
+##### Example: Marks of both READMEs
+
+- **GIVEN** `README.md`, `README_zh-TW.md` and the tools registered by `allTools`
+- **WHEN** the tools of the marked rows of each file are collected
+- **THEN** in both files they equal the set of Direct Mode tools, each named once
+
+##### Example: Row with and without the mark
+
+- **GIVEN** a README whose lines are `Direct Mode`, a blank line, `| Tool | Description |`, `|---|---|`, ``| `get_text` | Read text (Direct Mode) |``, ``| `insert_table` | Insert a table |``, a blank line, `| Category | Tools |`, `|---|---|` and ``| Direct Mode | `list_images` |``
+- **WHEN** its marks are read
+- **THEN** the row of `get_text` is marked, the row of `insert_table` is not, and no other row is the row of a tool
+
+#### Scenario: The two-mode guide misses a tool
+
+- **WHEN** the table under `### 支援 Direct Mode 的工具` in `docs/two_mode.md` does not name `get_tables`, or names `compare_documents`
+- **THEN** the documentation test fails and names that tool
+
+##### Example: Two-mode guide lists every Direct Mode tool
+
+- **GIVEN** `docs/two_mode.md` and the tools registered by `allTools`
+- **WHEN** the backticked identifiers in the last cells of the table under `### 支援 Direct Mode 的工具` are collected
+- **THEN** they equal the set of Direct Mode tools, each named once
+
+---
 ### Requirement: Server instructions state the track-changes default of open_document
 
 The server instructions SHALL NOT state that `open_document` enables track changes by default. Where the instructions describe opening a document for editing, they SHALL say that `open_document` turns track changes on only when `track_changes: true` is passed, and that a document that already has track changes on keeps them on, because the default of the `track_changes` parameter is false and `open_document` never turns track changes off.
