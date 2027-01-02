@@ -5573,7 +5573,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "estimate_paragraph_for_page",
-                description: "估算 Word UI 第 N 頁大約落在哪些 get_paragraphs 段落索引。OOXML 不儲存頁面邊界；此工具使用 section page size / margins 與字元數啟發式估計（表格／圖片／顯示公式段落另有結構權重，見 #142），回傳 JSON、confidence 與 warning（支援 Direct Mode）。`confidence` 三級＋`confidence_reason`（#143）：`high`／`caller_provided_chars_per_page`＝caller 提供了 chars_per_page；`medium`／`default_heuristic_simple_layout`＝用預設推導、無表格圖片顯示公式、且段落數 >= 10；`low`／`beyond_estimated_document`＝目標頁超出估計總頁數（優先於其他判斷，caller 校準也救不回來）；`low`／`complex_layout_default_heuristic`＝用預設推導但含表格圖片顯示公式；`low`／`short_doc_or_fallback_layout`＝用預設推導、簡單版面但段落數 < 10。`page`／`chars_per_page`／`context_paragraphs` 超出範圍或文件無段落（empty_document）皆回結構化錯誤（isError=true），不會回報成功（#145）。`chars_per_page` 預設推導公式、confidence 各檔案完整說明、`assumed_chars_per_page` 命名取捨（見 `layout_basis` 欄位）、與 raw per-paragraph char breakdown 的 Option A/B 取捨（#147，暫不做，見文件），一律見 docs/estimate-paragraph-for-page.md。",
+                description: "估算 Word UI 第 N 頁大約落在哪些 get_paragraphs 段落索引。OOXML 不儲存頁面邊界；此工具使用 section page size / margins 與字元數啟發式估計（表格／圖片／顯示公式段落另有結構權重，見 #142），回傳 JSON、confidence 與 warning（支援 Direct Mode）。`confidence` 三級＋`confidence_reason`（#143）：`high`／`caller_provided_chars_per_page`＝caller 提供了 chars_per_page 且無表格圖片顯示公式；`medium`／`caller_chars_per_page_uncalibrated_structural_weights`＝caller 提供了 chars_per_page 但含表格圖片顯示公式，warning 列出沒有校準的權重（#247）；`medium`／`default_heuristic_simple_layout`＝用預設推導、無表格圖片顯示公式、且段落數 >= 10；`low`／`beyond_estimated_document`＝目標頁超出估計總頁數（優先於其他判斷，caller 校準也救不回來）；`low`／`complex_layout_default_heuristic`＝用預設推導但含表格圖片顯示公式；`low`／`short_doc_or_fallback_layout`＝用預設推導、簡單版面但段落數 < 10。`page`／`chars_per_page`／`context_paragraphs` 超出範圍或文件無段落（empty_document）皆回結構化錯誤（isError=true），不會回報成功（#145）。`chars_per_page` 預設推導公式、confidence 各檔案完整說明、`assumed_chars_per_page` 命名取捨（見 `layout_basis` 欄位）、與 raw per-paragraph char breakdown 的 Option A/B 取捨（#147，暫不做，見文件），一律見 docs/estimate-paragraph-for-page.md。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -17403,7 +17403,11 @@ actor WordMCPServer {
         //      matter how chars_per_page was obtained — this must outrank
         //      caller calibration, not lose to it.
         //   2. Caller-provided chars_per_page is the most reliable
-        //      remaining case.
+        //      remaining case. It calibrates page density only: the weights
+        //      of tables, images and display equations stay the server's
+        //      fixed constants, so with any of those the tier is "medium"
+        //      and `warning` names the weights that were not calibrated
+        //      (#247).
         //   3. Complex layout (tables / images / display equations) under
         //      the DEFAULT heuristic is the least reliable remaining case —
         //      these are exactly the structural weights (#142) that are the
@@ -17418,6 +17422,9 @@ actor WordMCPServer {
         if beyondEstimatedDocument {
             confidence = "low"
             confidenceReason = "beyond_estimated_document"
+        } else if layoutBasis == "caller_chars_per_page" && hasComplexLayout {
+            confidence = "medium"
+            confidenceReason = "caller_chars_per_page_uncalibrated_structural_weights"
         } else if layoutBasis == "caller_chars_per_page" {
             confidence = "high"
             confidenceReason = "caller_provided_chars_per_page"
@@ -17430,6 +17437,19 @@ actor WordMCPServer {
         } else {
             confidence = "low"
             confidenceReason = "short_doc_or_fallback_layout"
+        }
+
+        // #247: say which weights `chars_per_page` did not calibrate.
+        var warning = Self.pageEstimateWarning
+        if layoutBasis == "caller_chars_per_page" && hasComplexLayout {
+            var weights: [String] = []
+            if tablesCounted > 0 {
+                weights.append("tables (the characters in their cells)")
+            }
+            if imageOnlyCount > 0 { weights.append("images (\(Self.imageCharsPerDrawing) characters each)") }
+            if displayEqCount > 0 { weights.append("display equations (\(Self.displayEquationChars) characters each)") }
+            warning += " chars_per_page calibrates the page density only; these weights are fixed and were not calibrated: "
+                + weights.joined(separator: ", ") + "."
         }
 
         // #142 structural_breakdown: per-block-type tally so callers can see
@@ -17461,7 +17481,7 @@ actor WordMCPServer {
             "context_paragraphs": contextParagraphs,
             "requested_page_beyond_estimated_document": beyondEstimatedDocument,
             "structural_breakdown": structuralBreakdown,
-            "warning": Self.pageEstimateWarning,
+            "warning": warning,
         ])
     }
 

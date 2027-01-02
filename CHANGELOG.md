@@ -91,6 +91,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`estimate_paragraph_for_page` 給了 `chars_per_page`、但文件含表格、圖片或顯示公式時，`confidence` 是 `medium`**（#247，**行為改變**）。原本一律 `high`，但 `chars_per_page` 只校準頁面密度，這三種結構的權重是固定常數。`confidence_reason` 是新值 `caller_chars_per_page_uncalibrated_structural_weights`，`warning` 列出文件裡有哪些權重沒有校準。
 - **`tools/list` 對只接受固定值的字串參數一律列出 `enum`**（#253，60 個參數），並補上 `set_paragraph_shading` 的 `pattern` 與 `insert_content_control` 的 `lock_type`。測試會逐一呼叫每個列出的值，也會檢查程式裡拿來和固定值比對的參數都有列出。
 - **`source_path` 的說明**（#321）：伺服器說明與 README 寫明 `source_path` 與 `doc_id` 只給一個，兩個都給時各工具的取捨不同；`splice_omath_from_source`、`splice_paragraph_omath_from_source` 的參數說明不再寫「Direct mode」；`list_custom_xml_parts` 的參數說明寫明尚未實作。沒有工具的行為改變。
 - **`insert_paragraph` 以 `after_text`／`before_text` 定位且未給 `style` 時，照 Word 按 Enter 的
