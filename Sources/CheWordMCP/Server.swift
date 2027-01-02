@@ -2109,7 +2109,7 @@ actor WordMCPServer {
             // 格式化
             Tool(
                 name: "format_text",
-                description: "格式化指定段落的文字（粗體、斜體、顏色等）（需先 open_document）",
+                description: "格式化指定段落的文字（粗體、斜體、顏色等）。預設改整個段落；給 find 時只改段落裡的那段文字，其餘文字的格式不變。（需先 open_document）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -2144,6 +2144,14 @@ actor WordMCPServer {
                         "color": .object([
                             "type": .string("string"),
                             "description": .string("文字顏色（RGB 十六進位，如 FF0000 表示紅色）")
+                        ]),
+                        "find": .object([
+                            "type": .string("string"),
+                            "description": .string("只格式化段落裡的這段文字（逐字比對，區分大小寫，可以跨 run）。連結、欄位、內容控制項與已刪除的文字不搜尋；找不到時拒絕，不改任何內容。不能和 run_index 同時給")
+                        ]),
+                        "text_instance": .object([
+                            "type": .string("integer"),
+                            "description": .string("（搭配 find）同一段文字出現多次時，選第幾個（從 1 起算，預設 1）")
                         ]),
                         "as_revision": .object([
                             "type": .string("boolean"),
@@ -10377,11 +10385,62 @@ actor WordMCPServer {
         if let fontName = args["font_name"]?.stringValue { Self.setFont(fontName, on: &format) }
         if let color = args["color"]?.stringValue { format.color = color }
 
+        // The given parameters on top of what a run has: an omitted one leaves
+        // the run as it is, `underline: false` removes the underline.
+        func applyGivenFormat(_ properties: inout RunProperties) throws {
+            if let bold = try optionalBool(args, "bold") { properties.bold = bold }
+            if let italic = try optionalBool(args, "italic") { properties.italic = italic }
+            if let underline = try optionalBool(args, "underline") { properties.underline = underline ? .single : nil }
+            if let fontSize = format.fontSize { properties.fontSize = fontSize }
+            if let fontName = args["font_name"]?.stringValue { Self.setFont(fontName, on: &properties) }
+            if let color = args["color"]?.stringValue { properties.color = color }
+        }
+
         // v3.12.0+ (#45): per-call opt-in for revision-tracked formatting.
         let asRevision = try optionalBool(args, "as_revision") ?? false
         // #232 R4: parsed before the as_revision gate — a mistyped run_index
         // supplied without as_revision:true used to be silently ignored.
         let runIndexIfPresent = try optionalInt(args, "run_index")
+        let find = try Self.optionalStrictString(args, "find")
+        let textInstance = try optionalInt(args, "text_instance")
+        if find == nil, textInstance != nil {
+            throw ToolRefusal("format_text: text_instance is only used together with find")
+        }
+        if let find {
+            guard runIndexIfPresent == nil else {
+                throw ToolRefusal("format_text: find and run_index cannot be given together; find decides which runs are changed")
+            }
+            // The library's own format calls change whole runs, so the match is
+            // split off first (#324). `doc` is a copy until it is stored.
+            let paragraphPlaces = doc.body.children.indices.filter {
+                if case .paragraph = doc.body.children[$0] { return true }
+                return false
+            }
+            guard paragraphPlaces.indices.contains(paragraphIndex),
+                  case .paragraph(var paragraph) = doc.body.children[paragraphPlaces[paragraphIndex]] else {
+                throw WordError.invalidIndex(paragraphIndex)
+            }
+            let match = try FormatTextMatch.isolate(find, instance: textInstance ?? 1, in: &paragraph)
+            let place = "'\(find)' (match \(textInstance ?? 1) of \(match.occurrences)) in paragraph \(paragraphIndex)"
+            if asRevision {
+                doc.body.children[paragraphPlaces[paragraphIndex]] = .paragraph(paragraph)
+                var ids: [String] = []
+                for run in match.runs {
+                    var properties = paragraph.runs[run].properties
+                    try applyGivenFormat(&properties)
+                    ids.append(String(try doc.applyRunPropertiesAsRevision(
+                        atParagraph: paragraphIndex, atRunIndex: run, newProperties: properties,
+                        author: args["author"]?.stringValue, date: parseISODate(args["date"]?.stringValue))))
+                }
+                try await storeDocument(doc, for: docId)
+                return "Applied formatting to \(place) as revision \(ids.joined(separator: ", "))"
+            }
+            for run in match.runs { try applyGivenFormat(&paragraph.runs[run].properties) }
+            doc.body.children[paragraphPlaces[paragraphIndex]] = .paragraph(paragraph)
+            doc.markPartDirty("word/document.xml")
+            try await storeDocument(doc, for: docId)
+            return "Applied formatting to \(place)"
+        }
         if asRevision {
             let runIndex = runIndexIfPresent ?? 0
             let author = args["author"]?.stringValue
@@ -10405,33 +10464,7 @@ actor WordMCPServer {
             // Start from the existing run so omitted MCP arguments remain
             // unchanged; explicit false/nil assignments remain intentional.
             var replacement = runs[runIndex].properties
-            if let bold = try optionalBool(args, "bold") { replacement.bold = bold }
-            if let italic = try optionalBool(args, "italic") { replacement.italic = italic }
-            if let underline = try optionalBool(args, "underline") {
-                replacement.underline = underline ? .single : nil
-            }
-            // R8 (`rev232b` review of #234, LOW-1): this call is
-            // defense-in-depth, not an independently reachable second
-            // failure site. `font_size` was already read and validated
-            // UNCONDITIONALLY above (line ~8197) before this `asRevision`
-            // branch is even entered — `optionalInt`/`validatedScaledMeasurement`
-            // are pure functions of the same `args`, so if that earlier
-            // call didn't throw, this identical call can't throw either.
-            // #234's CHANGELOG describes 8 independently-triggerable sites
-            // including this one as a separate count; that overcounts by
-            // one — 7 sites are independently reachable, this is the 8th
-            // only in the sense that it duplicates the same validation
-            // logic, not a second exposure. Left in place (not deleted)
-            // because it costs nothing at runtime and keeps this branch
-            // safe on its own terms if the unconditional check above is
-            // ever made conditional by a future change.
-            if let fontSize = try optionalInt(args, "font_size") {
-                replacement.fontSize = try Self.validatedScaledMeasurement(fontSize, key: "font_size", range: Self.fontSizePointsRange, multiplier: 2)
-            }
-            if let fontName = args["font_name"]?.stringValue {
-                Self.setFont(fontName, on: &replacement)
-            }
-            if let color = args["color"]?.stringValue { replacement.color = color }
+            try applyGivenFormat(&replacement)
             let revId = try doc.applyRunPropertiesAsRevision(
                 atParagraph: paragraphIndex, atRunIndex: runIndex,
                 newProperties: replacement, author: author, date: date

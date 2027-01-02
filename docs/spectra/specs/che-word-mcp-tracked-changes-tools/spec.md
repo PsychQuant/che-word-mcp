@@ -3641,6 +3641,25 @@ code:
 -->
 
 ---
+### Requirement: format_text formats part of a paragraph
+
+The MCP tool `format_text` SHALL accept an optional `find` string. With it, only that text in the paragraph SHALL get the given formatting; every other character SHALL keep its formatting. A run that is only partly inside the match SHALL be split, and each piece SHALL keep the run's other properties. `text_instance` (from 1, default 1) SHALL choose the occurrence when the text occurs more than once, and the result text SHALL say which of how many it was. With `as_revision: true` each changed run SHALL carry its own `<w:rPrChange>`.
+
+The search SHALL cover the text of the paragraph's own runs, compared literally. Text in links, fields and content controls, and text that is pending deletion, SHALL NOT be searched, and a match SHALL NOT reach across a link, a field, a tab or a line break.
+
+The tool SHALL return an error and leave the document unchanged when `find` is empty or does not occur, when `text_instance` is out of range or is given without `find`, when `find` and `run_index` are both given, and when a run that would have to be split also holds a tab, a line break, a reference or a pending format change.
+
+#### Scenario: Italic for a few words
+
+- **WHEN** `format_text(paragraph_index: 0, find: "Journal Name, 12", italic: true)` is called on a paragraph with one bold run "Author. Title. Journal Name, 12(3)."
+- **THEN** the saved paragraph has three bold runs, and only "Journal Name, 12" is italic
+
+#### Scenario: Text that is not there
+
+- **WHEN** `find` names a text that the paragraph has only inside a link
+- **THEN** the tool returns an error that says where it looked, and the document is unchanged
+
+---
 ### Requirement: insert_paragraph writes a tracked insertion in a session that opted in to track changes
 
 A session opts in to track changes through `open_document` or `create_document` with `track_changes: true`, or through `enable_track_changes`; `disable_track_changes` ends the opt-in. The review-mode setting stored in the file does not count as opting in.

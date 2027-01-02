@@ -240,7 +240,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 
 | 工具 | 說明 |
 |------|------|
-| `format_text` | 設定文字格式（粗體、斜體、顏色、字型）|
+| `format_text` | 設定文字格式（粗體、斜體、顏色、字型）：整個段落，或給 `find` 只改其中一段文字 |
 | `set_paragraph_format` | 設定段落格式（對齊、間距、縮排）|
 | `apply_style` | 套用內建或自訂樣式 |
 | `set_language` | 設定文字的校訂語言（用於拼字檢查）——尚未實作，呼叫會回 isError（#310） |

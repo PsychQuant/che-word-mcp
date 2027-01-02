@@ -282,6 +282,7 @@ OV_PARAM = {
  ("set_table_style", "cell_row"): {"table_index": 0, "cell_col": 0, "shading_color": "FFFF00"},
  ("set_table_style", "cell_col"): {"table_index": 0, "cell_row": 0, "shading_color": "FFFF00"},
  ("format_text", "run_index"): {"paragraph_index": 0, "bold": True, "as_revision": True},
+ ("format_text", "text_instance"): {"paragraph_index": 0, "bold": True, "find": "bold"},
  ("add_comment_reply", "parent_comment_id"): {"text": "r"},
  # The fixture has one content control (id 1), so PRE's section gets id 2.
  ("update_repeating_section_item", "item_index"): {"parent_id": 2, "text": "n"},
