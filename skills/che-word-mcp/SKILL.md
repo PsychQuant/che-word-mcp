@@ -90,7 +90,7 @@ export_markdown(documentId: "...")
 ### Formatting
 
 - `format_text` - Bold, italic, color, font
-- `set_paragraph_format` - Alignment, spacing
+- `set_paragraph_format` - Alignment, spacing, indentation (twips)
 - `apply_style` - Apply Word styles
 - `set_character_spacing` - Letter spacing
 - `set_text_effect` - Text effects

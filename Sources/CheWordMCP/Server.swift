@@ -2176,7 +2176,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "set_paragraph_format",
-                description: "設定段落格式（對齊、間距等）",
+                description: "設定段落格式（對齊、間距、縮排）。只改有給的參數，段落其他格式不變",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -2203,6 +2203,22 @@ actor WordMCPServer {
                         "space_after": .object([
                             "type": .string("integer"),
                             "description": .string("段後間距（點數）")
+                        ]),
+                        "first_line_indent": .object([
+                            "type": .string("integer"),
+                            "description": .string("首行縮排（twips，0 到 31680；1 公分約 567）。與 hanging_indent 不能同時給；設定時會清掉原有的凸排")
+                        ]),
+                        "hanging_indent": .object([
+                            "type": .string("integer"),
+                            "description": .string("凸排（twips，0 到 31680），通常搭配 left_indent，例如參考文獻清單。與 first_line_indent 不能同時給；設定時會清掉原有的首行縮排")
+                        ]),
+                        "left_indent": .object([
+                            "type": .string("integer"),
+                            "description": .string("左縮排（twips，-31680 到 31680）")
+                        ]),
+                        "right_indent": .object([
+                            "type": .string("integer"),
+                            "description": .string("右縮排（twips，-31680 到 31680）")
                         ]),
                         "as_revision": .object([
                             "type": .string("boolean"),
@@ -10377,6 +10393,31 @@ actor WordMCPServer {
         return "Applied formatting to paragraph \(paragraphIndex)"
     }
 
+    /// #278: the indentation parameters of `set_paragraph_format` on top of
+    /// what the paragraph has, or `nil` when none was given.
+    private func indentation(from args: [String: Value], over current: Indentation?) throws -> Indentation? {
+        func twips(_ value: Int?, _ key: String, _ range: ClosedRange<Int>) throws -> Int? {
+            guard let value else { return nil }
+            return try Self.validatedScaledMeasurement(value, key: key, range: range, multiplier: 1)
+        }
+        // 22 inches, the largest measurement Word accepts.
+        let firstLine = try twips(optionalInt(args, "first_line_indent"), "first_line_indent", 0...31680)
+        let hanging = try twips(optionalInt(args, "hanging_indent"), "hanging_indent", 0...31680)
+        let left = try twips(optionalInt(args, "left_indent"), "left_indent", -31680...31680)
+        let right = try twips(optionalInt(args, "right_indent"), "right_indent", -31680...31680)
+        if firstLine != nil && hanging != nil {
+            throw WordError.invalidParameter("first_line_indent", "不能和 hanging_indent 同時給：一個段落只能是首行縮排或凸排")
+        }
+        guard firstLine != nil || hanging != nil || left != nil || right != nil else { return nil }
+        var result = current ?? Indentation()
+        if let left { result.left = left }
+        if let right { result.right = right }
+        // With both attributes w:firstLine is ignored (ECMA-376 §17.3.1.12).
+        if let firstLine { (result.firstLine, result.hanging) = (firstLine, nil) }
+        if let hanging { (result.firstLine, result.hanging) = (nil, hanging) }
+        return result
+    }
+
     private func setParagraphFormat(args: [String: Value]) async throws -> String {
         guard let docId = args["doc_id"]?.stringValue else {
             throw WordError.missingParameter("doc_id")
@@ -10388,9 +10429,20 @@ actor WordMCPServer {
             throw WordError.documentNotFound(docId)
         }
 
-        var props = ParagraphProperties()
-        if let alignment = args["alignment"]?.stringValue {
-            props.alignment = Alignment(rawValue: alignment)
+        // Start from the paragraph as it is: applyParagraphPropertiesAsRevision
+        // replaces all properties, and a new Spacing or Indentation replaces
+        // the whole element, so anything not copied here would be lost (#278).
+        // Same indexing as both library calls: direct body children only.
+        let paragraphs: [Paragraph] = doc.body.children.compactMap {
+            if case .paragraph(let paragraph) = $0 { return paragraph }
+            return nil
+        }
+        guard paragraphs.indices.contains(paragraphIndex) else {
+            throw WordError.invalidIndex(paragraphIndex)
+        }
+        var props = paragraphs[paragraphIndex].properties
+        if let alignment = args["alignment"]?.stringValue.flatMap(Alignment.init(rawValue:)) {
+            props.alignment = alignment
         }
         // #232 R6: `.doubleValue` only matches the `.double` JSON case — a
         // whole-valued `line_spacing` (JSON `2`, decoded as `.int` on this
@@ -10402,7 +10454,9 @@ actor WordMCPServer {
         // out-of-range value; `Self.twipsLine(fromLineSpacingMultiplier:)`
         // validates finiteness, positivity, and the OOXML-typed range first.
         if let lineSpacing = try optionalDouble(args, "line_spacing") {
-            props.spacing = Spacing(line: try Self.twipsLine(fromLineSpacingMultiplier: lineSpacing)) // 轉換為 1/240 點
+            if props.spacing == nil { props.spacing = Spacing() }
+            props.spacing?.line = try Self.twipsLine(fromLineSpacingMultiplier: lineSpacing) // 轉換為 1/240 點
+            props.spacing?.lineRule = nil   // a multiple, whatever rule the paragraph had
         }
         // #234: validate before ×20 (points→twips); Int*Int overflow traps the process.
         if let spaceBefore = try optionalInt(args, "space_before") {
@@ -10412,6 +10466,9 @@ actor WordMCPServer {
         if let spaceAfter = try optionalInt(args, "space_after") {
             if props.spacing == nil { props.spacing = Spacing() }
             props.spacing?.after = try Self.validatedScaledMeasurement(spaceAfter, key: "space_after", range: Self.paragraphSpacingPointsRange, multiplier: 20)
+        }
+        if let indentation = try indentation(from: args, over: props.indentation) {
+            props.indentation = indentation
         }
 
         let asRevision = try optionalBool(args, "as_revision") ?? false

@@ -333,7 +333,7 @@ for the per-tool inventory before reusing an index across tools.
 | Tool | Description |
 |------|-------------|
 | `format_text` | Apply text formatting (bold, italic, color, font) |
-| `set_paragraph_format` | Set paragraph formatting (alignment, spacing) |
+| `set_paragraph_format` | Set paragraph formatting (alignment, spacing, indentation) |
 | `apply_style` | Apply built-in or custom styles |
 | `set_language` | Set the proofing language of text (spell check) — not implemented: returns isError naming the missing OOXML (#310) |
 
