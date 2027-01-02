@@ -147,8 +147,8 @@ Exit code is 0 only when there is no crash or hang (including the save
 that follows every probe), every "(must reject)" probe was rejected, the
 **peak** resident memory during the largest-legal-table probe (sampled
 throughout the sequence, not read once when it finishes — #239) stays
-under a ceiling, and at least `FUZZ_MIN_COVERAGE` (default **0.80**, down
-from 0.97 — see below) of the schema's integer/number parameters were
+under a ceiling, and at least `FUZZ_MIN_COVERAGE` (default **0.90**
+— see below) of the schema's integer/number parameters were
 judged **reached** — a probe stopped by an unrelated precondition proves
 nothing, so a fuzzer that stops reaching its targets fails instead of
 reporting zero crashes. "Reached" requires positive evidence (the response
@@ -156,11 +156,11 @@ names the parameter or echoes its value, or is an index/not-found error
 addressed at it); a bare successful response is no longer enough by itself
 ([#239](https://github.com/PsychQuant/che-word-mcp/issues/239) — the old
 criterion counted 241/245 on 4.4.0 while an independent audit found about
-227/245 actually reached). The honest criterion measures lower coverage
-than the old one ever did (~85% against the current, larger parameter
-set), which is why the default moved from 0.97 to 0.80: 0.97 was
-calibrated against the over-counting criterion and was never really met
-once measured honestly. A summary line, a coverage line (with the
+227/245 actually reached). The honest criterion measured about 85%; after
+[#261](https://github.com/PsychQuant/che-word-mcp/issues/261) went through
+the unreached parameters it is 93.7%, and the default is 0.90. Parameters
+of tools that answer "not implemented" are listed apart and not counted.
+A summary line, a coverage line (with the
 unreached parameters) and a per-probe TSV (`<workdir>/fuzz_results.tsv`)
 are always produced. It's also
 wired into `swift test` behind an opt-in gate (not run by default — about

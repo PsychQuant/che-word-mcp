@@ -10911,7 +10911,15 @@ actor WordMCPServer {
         // additions later if a real case ever needs it). `doc.updateCell`
         // has no nested addressing at all, so this path writes the whole
         // way through `doc.body.children` itself rather than delegating.
-        if let nestedTableIndex = try optionalInt(args, "nested_table_index") {
+        let nestedTableIndexIfPresent = try optionalInt(args, "nested_table_index")
+        if nestedTableIndexIfPresent == nil {
+            // #261: on their own these two used to be ignored, and the text
+            // went into the outer cell.
+            for key in ["nested_row", "nested_col"] where try optionalInt(args, key) != nil {
+                throw WordError.invalidParameter(key, "只有同時提供 nested_table_index 時才有作用")
+            }
+        }
+        if let nestedTableIndex = nestedTableIndexIfPresent {
             guard let nestedRow = try optionalInt(args, "nested_row") else {
                 throw WordError.missingParameter("nested_row")
             }
@@ -11171,9 +11179,23 @@ actor WordMCPServer {
         // when cell_row was absent. Parse both unconditionally first so a
         // present-but-mistyped value always errors, then gate activation as
         // before.
-        let borderSizeIfPresent = try optionalInt(args, "border_size")
+        let borderSizeIfPresent = try optionalInt(args, "border_size").map {
+            try Self.validatedParamRange($0, "border_size", Self.unsignedHpsOrTwipsRange)
+        }
         let cellRowIfPresent = try optionalInt(args, "cell_row")
         let cellColIfPresent = try optionalInt(args, "cell_col")
+
+        // #261: one or two of these used to be ignored when a border was set in
+        // the same call.
+        let shadingArguments = [
+            ("cell_row", cellRowIfPresent != nil),
+            ("cell_col", cellColIfPresent != nil),
+            ("shading_color", args["shading_color"]?.stringValue != nil),
+        ]
+        if let given = shadingArguments.first(where: { $0.1 }), let missing = shadingArguments.first(where: { !$0.1 }) {
+            throw WordError.invalidParameter(
+                given.0, "cell_row、cell_col 與 shading_color 要一起提供，缺少 \(missing.0)")
+        }
 
         // 設定邊框
         // #253: an unrecognized value drew a single line, and so did the
@@ -12464,6 +12486,10 @@ actor WordMCPServer {
         let paragraphIndex = try optionalInt(args, "paragraph_index")
         let tooltip = args["tooltip"]?.stringValue
 
+        // #261: the library drops a link whose paragraph does not exist, and
+        // the reply still said it was inserted.
+        if let paragraphIndex { try requireExistingTopLevelParagraphIndex(paragraphIndex, in: doc) }
+
         let hyperlinkId = doc.insertHyperlink(
             url: url,
             text: text,
@@ -12492,6 +12518,8 @@ actor WordMCPServer {
 
         let paragraphIndex = try optionalInt(args, "paragraph_index")
         let tooltip = args["tooltip"]?.stringValue
+
+        if let paragraphIndex { try requireExistingTopLevelParagraphIndex(paragraphIndex, in: doc) }
 
         let hyperlinkId = doc.insertInternalLink(
             bookmarkName: bookmarkName,
@@ -13167,7 +13195,8 @@ actor WordMCPServer {
             throw WordError.missingParameter("options (array of strings)")
         }
 
-        let selectedIndex = try optionalInt(args, "selected_index") ?? 0
+        let selectedIndex = try Self.validatedParamRange(
+            try optionalInt(args, "selected_index") ?? 0, "selected_index", 0...(options.count - 1))
 
         try doc.insertDropdown(at: paragraphIndex, name: name, options: options, selectedIndex: selectedIndex)
         try await storeDocument(doc, for: docId)
@@ -13983,7 +14012,8 @@ actor WordMCPServer {
         let declaredType = try Self.optionalStrictEnumString(args, "border_type", allowed: borderTypes)
         let legacyType = try Self.optionalStrictEnumString(args, "type", allowed: borderTypes)
         let typeStr = declaredType ?? legacyType ?? "single"
-        let size = try optionalInt(args, "size") ?? 4
+        let size = try Self.validatedParamRange(
+            try optionalInt(args, "size") ?? 4, "size", Self.unsignedHpsOrTwipsRange)
         let color = args["color"]?.stringValue ?? "000000"
         let space = try optionalInt(args, "space") ?? 1
 
@@ -14865,7 +14895,10 @@ actor WordMCPServer {
         // #232: this used to read "reset_on_heading", a key the schema never
         // declared (it declares "reset_level") — every caller's reset_level
         // value, of any type, was silently ignored.
-        let resetLevel = try optionalInt(args, "reset_level")
+        // SEQ's \s switch names a heading level.
+        let resetLevel = try optionalInt(args, "reset_level").map {
+            try Self.validatedParamRange($0, "reset_level", 1...9)
+        }
 
         let seqField = SequenceField(
             identifier: identifier,
@@ -20204,11 +20237,12 @@ actor WordMCPServer {
             case "start":
                 tbl.rows.insert(newRow, at: 0)
             case "after_row":
-                if let rIndex = rowIndex, rIndex >= 0 && rIndex < tbl.rows.count {
-                    tbl.rows.insert(newRow, at: rIndex + 1)
-                } else {
-                    tbl.rows.append(newRow)
-                }
+                // #261: a missing row, or one that does not exist, used to
+                // put the new row at the end and report "after_row".
+                guard let rowIndex else { throw WordError.missingParameter("row_index") }
+                guard !tbl.rows.isEmpty else { throw WordError.invalidIndex(tableIndex) }
+                _ = try Self.validatedParamRange(rowIndex, "row_index", 0...(tbl.rows.count - 1))
+                tbl.rows.insert(newRow, at: rowIndex + 1)
             default: // "end"
                 tbl.rows.append(newRow)
             }
@@ -20249,6 +20283,14 @@ actor WordMCPServer {
 
         let actualIndex = tableIndices[tableIndex]
         if case .table(var tbl) = doc.body.children[actualIndex] {
+            if position == "after_col" {
+                // #261: as for row_index above. Rows may differ in length, so
+                // the column has to exist in the longest one.
+                guard let colIndex else { throw WordError.missingParameter("col_index") }
+                let columnCount = tbl.rows.map(\.cells.count).max() ?? 0
+                guard columnCount > 0 else { throw WordError.invalidIndex(tableIndex) }
+                _ = try Self.validatedParamRange(colIndex, "col_index", 0...(columnCount - 1))
+            }
             for rowIdx in 0..<tbl.rows.count {
                 let text = rowIdx < data.count ? data[rowIdx] : ""
                 let newCell = TableCell(text: text)
@@ -21912,7 +21954,9 @@ actor WordMCPServer {
         guard var doc = openDocuments[docId] else { throw WordError.documentNotFound(docId) }
         guard let sectionIndex = try optionalInt(args, "section_index") else { throw WordError.missingParameter("section_index") }
         guard let countBy = try optionalInt(args, "count_by") else { throw WordError.missingParameter("count_by") }
-        let start = try optionalInt(args, "start")
+        let start = try optionalInt(args, "start").map {
+            try Self.validatedParamRange($0, "start", Self.signedHalfPointOrTwipsRange)
+        }
         // #253: neither a wrong JSON type nor an unrecognized value was
         // ever rejected — `RawRepresentable(rawValue:)`'s `nil` on either
         // failure fell straight into `?? .continuous`, and unlike
@@ -21956,7 +22000,9 @@ actor WordMCPServer {
         else {
             throw WordError.invalidParameter("format", "Must be one of: decimal / lowerRoman / upperRoman / lowerLetter / upperLetter")
         }
-        let start = try optionalInt(args, "start")
+        let start = try optionalInt(args, "start").map {
+            try Self.validatedParamRange($0, "start", Self.signedHalfPointOrTwipsRange)
+        }
         do {
             try doc.setSectionPageNumberFormat(sectionIndex: sectionIndex, start: start, format: format)
         } catch WordError.invalidIndex(let i) {
