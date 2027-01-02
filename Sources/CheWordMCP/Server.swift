@@ -18775,9 +18775,9 @@ actor WordMCPServer {
         guard let archiveTempDir = doc.archiveTempDir else {
             throw ToolRefusal("""
             insert_image_watermark: this document has no package archive to host a header-scoped media file \
-            (it was created with create_document and has not been saved+reopened). Save the document, reopen \
-            it with open_document, then retry — or use insert_watermark for a text watermark, which has no \
-            such requirement.
+            (it was created with create_document and has not been read back from disk). Call save_document, \
+            then reload_from_disk with the same doc_id (or close_document and then open_document), and retry — \
+            or use insert_watermark for a text watermark, which has no such requirement.
             """)
         }
 

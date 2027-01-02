@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   （#275）。過去重新讀檔就回到檔案本身的設定。
 - 補上 #280 的 MCP 端回歸測試：在修訂上方插入段落後，`accept_revision`／`reject_revision` 仍作用在同一筆修訂。
   修正本身在 4.10.0（函式庫端）。
+- **`insert_image_watermark` 的拒絕訊息改寫成做得到的步驟**（#337，**行為改變**：只有訊息文字）。以 `create_document` 新建、還沒從磁碟讀回的文件，訊息原本叫人存檔後用 `open_document` 重新開啟，但同一個 `doc_id` 還開著時 `open_document` 會拒絕；現在寫 `save_document` 之後對同一個 `doc_id` 呼叫 `reload_from_disk`，或 `close_document` 之後再 `open_document`。規格同時補上這一條，並訂正 `replace_content_control_content`（不檢查 SDT 的類型）與文件測試規格的措辭。
 
 ### Changed
 

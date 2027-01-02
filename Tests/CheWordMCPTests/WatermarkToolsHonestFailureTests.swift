@@ -335,6 +335,11 @@ final class WatermarkToolsHonestFailureTests: XCTestCase {
             arguments: ["doc_id": .string("scratch"), "image_path": .string(image.path)])
         XCTAssertEqual(result.isError, true)
         XCTAssertTrue(resultText(result).contains("package archive"), "Got: \(resultText(result))")
+        // #337: open_document refuses a doc_id that is still open, so the message names the
+        // steps that work.
+        for name in ["save_document", "reload_from_disk", "close_document", "open_document", "insert_watermark"] {
+            XCTAssertTrue(resultText(result).contains(name), "the refusal does not name \(name): \(resultText(result))")
+        }
 
         // Text watermark has no such requirement.
         let textResult = await server.invokeToolForTesting(
@@ -343,6 +348,35 @@ final class WatermarkToolsHonestFailureTests: XCTestCase {
 
         _ = await server.invokeToolForTesting(
             name: "close_document", arguments: ["doc_id": .string("scratch"), "discard_changes": .bool(true)])
+    }
+
+    /// #337: the steps the refusal names work for the same `doc_id`, and the one it used to
+    /// name alone (`open_document` after saving) is refused while the document is open.
+    // spec-example: che-word-mcp-headers-footers-tools / The named steps work
+    func testInsertImageWatermarkWorksAfterSaveAndReloadOfANewDocument() async throws {
+        let server = await WordMCPServer()
+        let image = try makeThrowawayImage()
+        defer { try? FileManager.default.removeItem(at: image) }
+        let saved = FileManager.default.temporaryDirectory.appendingPathComponent("wm337-\(UUID().uuidString).docx")
+        defer { try? FileManager.default.removeItem(at: saved) }
+        func run(_ name: String, _ arguments: [String: Value]) async -> CallTool.Result {
+            await server.invokeToolForTesting(
+                name: name, arguments: arguments.merging(["doc_id": .string("scratch")]) { first, _ in first })
+        }
+
+        _ = await run("create_document", [:])
+        let save = await run("save_document", ["path": .string(saved.path)])
+        XCTAssertNotEqual(save.isError, true, "Got: \(resultText(save))")
+
+        let reopen = await run("open_document", ["path": .string(saved.path)])
+        XCTAssertEqual(reopen.isError, true, "open_document accepted a doc_id that is open: \(resultText(reopen))")
+
+        let reload = await run("reload_from_disk", [:])
+        XCTAssertNotEqual(reload.isError, true, "Got: \(resultText(reload))")
+        let insert = await run("insert_image_watermark", ["image_path": .string(image.path)])
+        XCTAssertNotEqual(insert.isError, true, "Got: \(resultText(insert))")
+
+        _ = await run("close_document", ["discard_changes": .bool(true)])
     }
 
     // MARK: - remove_watermark: real removal

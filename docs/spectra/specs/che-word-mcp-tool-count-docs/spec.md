@@ -2,7 +2,7 @@
 
 ## Purpose
 
-User-facing documents of che-word-mcp state how many tools the server offers and list them. This capability keeps those statements equal to the tools the server registers (`allTools`), and lets `swift test` fail when they drift apart.
+User-facing documents of che-word-mcp state how many tools the server offers and list them. This capability keeps those statements equal to the tools the server registers (`allTools`), keeps the wording about Direct Mode and about the track-changes default of `open_document` in line with what the server does, and lets `swift test` and the release pre-flight fail when they drift apart.
 
 ## Requirements
 
@@ -910,7 +910,7 @@ The server instructions SHALL NOT state that `open_document` enables track chang
 
 - **GIVEN** `WordMCPServer.serverInstructions`, `README.md` and `README_zh-TW.md`
 - **WHEN** every line that contains `Direct Mode` is read
-- **THEN** each of the three texts has at least one such line, and none of them contains `read-only`, compared in lower case, or `唯讀`
+- **THEN** each of the three texts has at least one such line, and none of those lines contains `read-only`, compared in lower case, or `唯讀`
 
 ---
 ### Requirement: Release pre-flight runs the documentation tests
