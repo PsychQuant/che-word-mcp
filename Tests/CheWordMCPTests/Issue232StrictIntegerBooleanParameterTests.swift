@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 import OOXMLSwift
 @testable import CheWordMCP
 
@@ -572,7 +572,7 @@ final class Issue232StrictIntegerBooleanParameterTests: XCTestCase {
     /// (`TablesHyperlinksHeadersToolsTests.swift`'s own verification seam)
     /// directly off the in-memory document instead.
     private func headerFlags(_ server: WordMCPServer, id: String, tableIndex: Int = 0) async -> [Bool] {
-        let doc = await server.openDocuments[id]
+        let doc = await server.documentForTesting(id)
         let tables = doc?.getTables() ?? []
         guard tableIndex < tables.count else { return [] }
         return tables[tableIndex].rows.map(\.properties.isHeader)
@@ -754,7 +754,7 @@ final class Issue232StrictIntegerBooleanParameterTests: XCTestCase {
             arguments: ["doc_id": .string(id), "paragraph_index": .int(0), "line_spacing": .int(2)]
         )
         XCTAssertNotEqual(result.isError, true, resultText(result))
-        let doc = await server.openDocuments[id]
+        let doc = await server.documentForTesting(id)
         let paragraphs = doc?.getParagraphs() ?? []
         XCTAssertFalse(paragraphs.isEmpty)
         // 2 (whole-valued) * 240 (1/240-point units) = 480 — see the
@@ -902,7 +902,7 @@ final class Issue232StrictIntegerBooleanParameterTests: XCTestCase {
         let id = "s232r7-bulk-resolve-whole-double"
         try await openFixtureDocument(server, id: id)
         try await insertFixtureComment(server, id: id)
-        let doc = await server.openDocuments[id]
+        let doc = await server.documentForTesting(id)
         guard let realId = doc?.comments.comments.first?.id else {
             XCTFail("fixture comment was not created")
             return
@@ -921,7 +921,7 @@ final class Issue232StrictIntegerBooleanParameterTests: XCTestCase {
         let id = "s232r7-bulk-resolve-index"
         try await openFixtureDocument(server, id: id)
         try await insertFixtureComment(server, id: id)
-        let doc = await server.openDocuments[id]
+        let doc = await server.documentForTesting(id)
         guard let realId = doc?.comments.comments.first?.id else {
             XCTFail("fixture comment was not created")
             return
@@ -1785,7 +1785,8 @@ final class Issue232StrictIntegerBooleanParameterTests: XCTestCase {
 /// with explicit `width`/`height` never actually decodes it as an image
 /// (`resolveImageDimensions` short-circuits), so its content doesn't matter.
 private enum R5FixtureFile {
-    private static var createdURL: URL?
+    // `unsafe`: XCTest runs the tests of a class one at a time.
+    nonisolated(unsafe) private static var createdURL: URL?
 
     static let existingFilePath: String = {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("s232r5-fixture-\(UUID().uuidString).bin")

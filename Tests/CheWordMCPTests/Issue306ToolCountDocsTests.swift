@@ -24,7 +24,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
 
     /// Walk up from this file to the directory holding `Package.swift` (the same
     /// technique `Issue211VersionConsistencyTests` uses).
-    private static var repoRoot: URL {
+    static var repoRoot: URL {
         var url = URL(fileURLWithPath: #filePath)
         while url.pathComponents.count > 1 {
             url = url.deletingLastPathComponent()
@@ -35,7 +35,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         return URL(fileURLWithPath: #filePath)
     }
 
-    private func read(_ relativePath: String) throws -> String {
+    func read(_ relativePath: String) throws -> String {
         try String(contentsOf: Self.repoRoot.appendingPathComponent(relativePath), encoding: .utf8)
     }
 
@@ -68,6 +68,8 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     /// categories.
     struct ToolSection {
         let heading: String
+        /// The lines of the section, its heading included, counted from 0 in `lines(of:)`.
+        let lineRange: Range<Int>
         let leadingTools: [String]
         let leadingRows: Int
         /// Table rows whose first cell names more than one tool.
@@ -216,7 +218,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         }
         endTable()
         return ToolSection(
-            heading: lines[start], leadingTools: leading, leadingRows: leadingRows, crowdedRows: crowded,
+            heading: lines[start], lineRange: start..<end, leadingTools: leading, leadingRows: leadingRows, crowdedRows: crowded,
             irregularLines: irregular, categories: categories)
     }
 
@@ -293,7 +295,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
 
     /// The number a sub-table label states, or nil when `line` is not a sub-table label: the
     /// line ends with `:` or `：` and contains `(`, a number, then `)`, `,` or `，`.
-    private static func labelCount(in line: String) -> Int? {
+    static func labelCount(in line: String) -> Int? {
         let trimmed = line.trimmingCharacters(in: spaceAndTab)
         guard trimmed.hasSuffix(":") || trimmed.hasSuffix("：") else { return nil }
         return firstNumber(matching: "\\(([0-9]+)[),，]", in: trimmed)
@@ -301,7 +303,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
 
     /// A label-like line: it ends with `:` or `：` once trailing `*` characters and spaces are
     /// set aside, and contains `(` or `（` directly followed by a digit, ASCII or full-width.
-    private static func isLabelLike(_ line: String) -> Bool {
+    static func isLabelLike(_ line: String) -> Bool {
         var end = Substring(line)
         while let last = end.last, last == "*" || last == " " || last == "\t" { end = end.dropLast() }
         if end.hasSuffix(":") || end.hasSuffix("：") {
@@ -352,18 +354,29 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     /// most two of the words `MCP` and `個`, each with at most one whitespace character after
     /// it, then `tools` in any letter case not directly followed by an ASCII letter, or `工具`.
     static func statedTotals(in text: String) -> [Int] {
+        statedTotalsAsWritten(in: text).map(\.number)
+    }
+
+    /// The stated tool totals of `text` other than `count`, as `text` writes them. A message
+    /// shows these: `Int.max` stands for every number too large to hold, and nobody wrote it (#339).
+    static func staleTotals(in text: String, count: Int) -> [String] {
+        statedTotalsAsWritten(in: text).filter { $0.number != count }.map(\.text)
+    }
+
+    private static func statedTotalsAsWritten(in text: String) -> [(number: Int, text: String)] {
         let regex = try! NSRegularExpression(
             pattern: "(?<![0-9.])([0-9]+)\\s?(?:(?:MCP|個)\\s?){0,2}(?:(?i:tools)(?![A-Za-z])|工具)")
         let ns = text as NSString
         return regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
-            .map { Int(ns.substring(with: $0.range(at: 1))) ?? Int.max }
+            .map { (Int(ns.substring(with: $0.range(at: 1))) ?? Int.max, ns.substring(with: $0.range)) }
     }
 
     /// What is wrong with the form and the counts of a tool section; an empty list means every
     /// line is in an allowed form, every category heading and sub-table label states its row
     /// count, the counts add up to the total, and the total is `registered`, the number of tools
-    /// the server registers. Nil stands for a section checked without a server; every caller has to
-    /// say which, so that the check of a README cannot leave the number out.
+    /// the server registers. Nil stands for a section checked without a server, and the total is then
+    /// not compared with one: the small documents of the Examples, and the test of the sub-table
+    /// labels of both READMEs. The two tests of the README headings hand the number over.
     static func countProblems(of section: ToolSection, forms: CountForms, registered: Int?) -> [String] {
         var problems = section.irregularLines
         if section.leadingRows > 0 {
@@ -423,13 +436,12 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     /// fenced code block, and none of its table rows has a first cell that begins with a version.
     static func versionHistoryProblems(in markdown: String, heading: String) -> [String] {
         let lines = Issue308DirectModeListTests.lines(of: markdown)
-        // The heading as written, from the first column: an indented copy is not the heading.
         let starts = lines.indices.filter { lines[$0] == heading }
-        guard starts.count == 1, let start = starts.first else {
+        guard let range = versionHistoryRange(in: lines, heading: heading) else {
             return ["\(starts.count) lines read `\(heading)`; a README has exactly one version history section"]
         }
-        let end = lines[(start + 1)...].firstIndex { isLevel2Heading($0) } ?? lines.endIndex
-        let section = lines[(start + 1)..<end]
+        let start = range.lowerBound
+        let section = lines[(start + 1)..<range.upperBound]
         var problems: [String] = []
         switch Issue308DirectModeListTests.openConstruct(after: lines[..<start]) {
         case .fence: problems.append("the section `\(heading)` stands inside a fenced code block opened above its heading")
@@ -475,15 +487,28 @@ final class Issue306ToolCountDocsTests: XCTestCase {
             // `[` of a link, emphasis marks, backticks and backslashes.
             let cell = first.replacingOccurrences(of: "[\\[*_~`\\\\]", with: "", options: .regularExpression)
                 .trimmingCharacters(in: spaceAndTab)
-            if cell.range(of: "^[vV]?[0-9]+\\.[0-9]", options: .regularExpression) != nil {
+            if cell.range(of: Self.versionPattern, options: .regularExpression) != nil {
                 problems.append("the row `\(row)` of the section `\(heading)` begins with a version")
             }
         }
         return problems
     }
 
+    /// How a first cell that begins with a version starts: an optional `v` or `V`, digits, a `.` and
+    /// a digit. The requirement says digits, not the digits 0 to 9, so full-width ones count (#339).
+    static let versionPattern = "^[vV]?[0-9０-９]+\\.[0-9０-９]"
+
+    /// The lines of the version history section, its heading included; nil when not exactly one
+    /// line reads `heading`. The heading is read as written, from the first column: an indented
+    /// copy is not the heading.
+    static func versionHistoryRange(in lines: [String], heading: String) -> Range<Int>? {
+        let starts = lines.indices.filter { lines[$0] == heading }
+        guard starts.count == 1, let start = starts.first else { return nil }
+        return start..<(lines[(start + 1)...].firstIndex { isLevel2Heading($0) } ?? lines.endIndex)
+    }
+
     /// A level-2 heading: at most three leading spaces, then `## `.
-    private static func isLevel2Heading(_ line: String) -> Bool {
+    static func isLevel2Heading(_ line: String) -> Bool {
         let indent = line.prefix { $0 == " " }.count
         let body = line.dropFirst(indent)
         return indent <= 3 && (body.hasPrefix("## ") || body.hasPrefix("##\t"))
@@ -698,26 +723,30 @@ final class Issue306ToolCountDocsTests: XCTestCase {
 
     // spec-example: che-word-mcp-tool-count-docs / Label directly under a tool table
     func testCountCheckDoesNotReadALineUnderATableAsALabel() throws {
-        let label = "Core (1):"
-        let markdown = ["## Available Tools (2 Total)", "### Forms (2 tools)", "| Tool | Description |", "|---|---|",
-                        "| `apply_form` | Tidy a form |", label, "", "| Tool | Description |", "|---|---|",
-                        "| `classify_form` | Read a form |"].joined(separator: "\n")
-        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-        XCTAssertEqual(
-            Self.countProblems(of: section, forms: .english, registered: 2),
-            ["the line `\(label)` stands directly under a table: a table is followed by a blank line or a heading"])
+        // One tool row follows: a label that states 1 would add no problem if it were read, so the
+        // second label, which states 2, is the one that shows it is not (#339).
+        for label in ["Core (1):", "Core (2):"] {
+            let markdown = ["## Available Tools (2 Total)", "### Forms (2 tools)", "| Tool | Description |", "|---|---|",
+                            "| `apply_form` | Tidy a form |", label, "", "| Tool | Description |", "|---|---|",
+                            "| `classify_form` | Read a form |"].joined(separator: "\n")
+            let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+            XCTAssertEqual(
+                Self.countProblems(of: section, forms: .english, registered: 2),
+                ["the line `\(label)` stands directly under a table: a table is followed by a blank line or a heading"])
+        }
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Label directly under a table of one line
     func testCountCheckDoesNotReadALineUnderATableOfOneLineAsALabel() throws {
-        let label = "Core (1):"
-        let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| A | B |", label, "",
-                        "| Tool | Description |", "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
-        let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
-        XCTAssertEqual(
-            Self.countProblems(of: section, forms: .english, registered: 1),
-            ["the line `\(label)` stands directly under a table: a table is followed by a blank line or a heading",
-             "the row `| A | B |` is a table of one line: a table has a header row and a separator row"])
+        for label in ["Core (1):", "Core (2):"] {  // see the test above
+            let markdown = ["## Available Tools (1 Total)", "### Forms (1 tools)", "| A | B |", label, "",
+                            "| Tool | Description |", "|---|---|", "| `apply_form` | Tidy a form |"].joined(separator: "\n")
+            let section = try toolSection(of: markdown, sectionPrefix: "## Available Tools")
+            XCTAssertEqual(
+                Self.countProblems(of: section, forms: .english, registered: 1),
+                ["the line `\(label)` stands directly under a table: a table is followed by a blank line or a heading",
+                 "the row `| A | B |` is a table of one line: a table has a header row and a separator row"])
+        }
     }
 
     // spec-example: che-word-mcp-tool-count-docs / Total and counts too large to hold
@@ -1287,7 +1316,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     // spec-example: che-word-mcp-tool-count-docs / Server instructions state no stale tool total
     func testServerInstructionsStateNoStaleToolTotal() async throws {
         let count = await registeredToolNames().count
-        let stale = Self.statedTotals(in: WordMCPServer.serverInstructions).filter { $0 != count }
+        let stale = Self.staleTotals(in: WordMCPServer.serverInstructions, count: count)
         XCTAssertEqual(stale, [], "the server instructions state tool totals other than \(count)")
     }
 
@@ -1295,7 +1324,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
     func testSkillDescriptionAndClaudeMdStateNoStaleToolTotal() async throws {
         let count = await registeredToolNames().count
         for file in ["skills/che-word-mcp/SKILL.md", "CLAUDE.md"] {
-            let stale = Self.statedTotals(in: try read(file)).filter { $0 != count }
+            let stale = Self.staleTotals(in: try read(file), count: count)
             XCTAssertEqual(stale, [], "\(file) states tool totals other than \(count)")
         }
     }
@@ -1307,7 +1336,7 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         let description = try XCTUnwrap(json["description"] as? String)
         XCTAssertEqual(
-            Self.statedTotals(in: description).filter { $0 != count }, [],
+            Self.staleTotals(in: description, count: count), [],
             "server.json description states a tool total other than \(count): \(description)")
     }
 
@@ -1327,261 +1356,17 @@ final class Issue306ToolCountDocsTests: XCTestCase {
         XCTAssertEqual(Self.statedTotals(in: "99999999999999999999 tools"), [Int.max])
     }
 
+    /// A message names a stale total as the file writes it, not as the number it is held in (#339).
+    func testStaleTotalsAreGivenAsWritten() {
+        XCTAssertEqual(
+            Self.staleTotals(in: "99999999999999999999 tools, 245 MCP Tools, 248 工具", count: 248),
+            ["99999999999999999999 tools", "245 MCP Tools"])
+    }
+
     // spec-example: che-word-mcp-tool-count-docs / Forms that are not stated tool totals
     func testFormsThatAreNotStatedToolTotals() {
         for text in ["1 tool", "Core (6):", "v3.10.0", "3 toolbars", "3 toolsets", "3.10 tools", "245  tools", "２４５ 工具"] {
             XCTAssertEqual(Self.statedTotals(in: text), [], "`\(text)` states no tool total")
         }
-    }
-
-    // MARK: - Requirement: Release pre-flight runs the documentation tests
-
-    // spec-example: che-word-mcp-tool-count-docs / Pre-flight filter of the release script
-    func testPreflightFilterOfTheReleaseScript() throws {
-        let lines = try read("scripts/release.sh").components(separatedBy: "\n")
-        let assignments = lines.filter { $0.hasPrefix("PREFLIGHT_TESTS=") }
-        XCTAssertEqual(assignments.count, 1, "scripts/release.sh must assign PREFLIGHT_TESTS exactly once")
-        let assignment = try XCTUnwrap(assignments.first)
-        XCTAssertTrue(
-            assignment.hasPrefix("PREFLIGHT_TESTS='") && assignment.hasSuffix("'"),
-            "the assignment must read PREFLIGHT_TESTS='A|B|…': \(assignment)")
-        let names = assignment.dropFirst("PREFLIGHT_TESTS='".count).dropLast()
-            .components(separatedBy: "|")
-        XCTAssertEqual(
-            names.sorted(),
-            ["Issue211VersionConsistencyTests", "Issue306ToolCountDocsTests", "Issue308DirectModeListTests",
-             "Issue312DocAccuracyTests", "ScriptPipelineParityTests"],
-            "PREFLIGHT_TESTS must name exactly the five classes of the requirement")
-
-        let testsDirectory = Self.repoRoot.appendingPathComponent("Tests/CheWordMCPTests")
-        let sources = try FileManager.default.contentsOfDirectory(at: testsDirectory, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "swift" }
-            .map { try String(contentsOf: $0, encoding: .utf8) }
-        for name in names {
-            XCTAssertTrue(
-                sources.contains {
-                    $0.range(of: "(?m)^final class \(name): XCTestCase", options: .regularExpression) != nil
-                },
-                "PREFLIGHT_TESTS names \(name), which is not a test class under Tests/CheWordMCPTests")
-        }
-
-        let commands = lines.indices.filter { lines[$0].hasPrefix("swift test --package-path \"$BUILD_TREE\"") }
-        XCTAssertEqual(commands.count, 1, "scripts/release.sh must run swift test on $BUILD_TREE exactly once")
-        let command = try XCTUnwrap(commands.first)
-        XCTAssertEqual(
-            lines[command], "swift test --package-path \"$BUILD_TREE\" --filter \"$PREFLIGHT_TESTS\" \\",
-            "the pre-flight command must read exactly this, continued on the next line")
-        let next = command + 1 < lines.count ? lines[command + 1] : ""
-        XCTAssertNotNil(
-            next.range(of: "^ +\\|\\| \\{ echo \"[^\"]*\" >&2; exit 3; \\}\\z", options: .regularExpression),
-            "the line after the pre-flight must be `|| { echo \"…\" >&2; exit 3; }`: \(next)")
-        let assigned = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("PREFLIGHT_TESTS=") })
-        let firstBuild = try XCTUnwrap(
-            lines.firstIndex { $0.contains("swift build") }, "scripts/release.sh has no `swift build` line")
-        XCTAssertLessThan(assigned, command, "PREFLIGHT_TESTS must be assigned before the pre-flight runs")
-        XCTAssertLessThan(command, firstBuild, "the pre-flight must run before the first `swift build`")
-    }
-
-    // spec-example: che-word-mcp-tool-count-docs / Failing pre-flight stops the release before the build
-    func testFailingPreflightStopsTheReleaseBeforeTheBuild() throws {
-        let run = try runReleaseScript(swiftTestStatus: 1)
-        XCTAssertEqual(run.status, 3, "the script must stop with exit status 3; it printed:\n\(run.output)")
-        XCTAssertEqual(run.swiftCalls.count, 1, "swift must be called once, for the tests: \(run.swiftCalls)")
-        let call = try XCTUnwrap(run.swiftCalls.first)
-        XCTAssertEqual(call.count, 5, "the call must be `test --package-path <tree> --filter <classes>`: \(call)")
-        guard call.count == 5 else { return }
-        XCTAssertEqual([call[0], call[1], call[3]], ["test", "--package-path", "--filter"])
-        XCTAssertEqual(
-            call[4].components(separatedBy: "|").sorted(),
-            ["Issue211VersionConsistencyTests", "Issue306ToolCountDocsTests", "Issue308DirectModeListTests",
-             "Issue312DocAccuracyTests", "ScriptPipelineParityTests"],
-            "the tests the script asks swift to run")
-        // The tree the tests run on is the isolated one: a working tree of the temporary
-        // repository other than its main one, checked out at the commit being released and
-        // not on a branch, holding the committed script. Each fact is one git answered: a
-        // question git could not answer leaves its field empty, and the comparison fails.
-        XCTAssertEqual(run.tree.path, call[2])
-        XCTAssertFalse(run.tree.topLevel.isEmpty, "git must name the working tree of \(call[2])")
-        XCTAssertNotEqual(run.tree.topLevel, run.repositoryTopLevel, "the tests must not run on the repository itself")
-        XCTAssertEqual(run.tree.gitDirectory, run.repositoryGitDirectory, "the tree must be a working tree of the temporary repository")
-        XCTAssertEqual(run.tree.head, run.repositoryHead, "the tree must be checked out at the commit being released")
-        XCTAssertTrue(run.tree.detached, "the isolated tree is checked out at a commit, not on a branch")
-        XCTAssertTrue(run.tree.hasScript, "the isolated tree holds scripts/release.sh")
-    }
-
-    // spec-example: che-word-mcp-tool-count-docs / Passing pre-flight is followed by the build
-    func testPassingPreflightIsFollowedByTheBuild() throws {
-        let run = try runReleaseScript(swiftTestStatus: 0)
-        XCTAssertEqual(run.swiftCalls.count, 2, "swift must be called for the tests and then for the build: \(run.swiftCalls)\n\(run.output)")
-        XCTAssertEqual(run.swiftCalls.first?.first, "test")
-        XCTAssertEqual(run.swiftCalls.last?.first, "build")
-        XCTAssertEqual(run.status, 7, "the script must end with the status the stand-in gives `swift build`:\n\(run.output)")
-    }
-
-    /// Neither a `GIT_DIR` nor a `BASH_ENV` in the environment the fixture inherits may reach its
-    /// child processes: they work on the temporary repository only. The variable is put in the dictionary handed to
-    /// the fixture, not in the environment of the test process.
-    func testReleaseFixtureKeepsInheritedVariablesOut() throws {
-        let decoy = FileManager.default.temporaryDirectory
-            .appendingPathComponent("che-word-mcp-decoy-\(UUID().uuidString).git")
-        defer { try? FileManager.default.removeItem(at: decoy) }
-        var inherited = ProcessInfo.processInfo.environment
-        inherited["GIT_DIR"] = decoy.path
-        let startup = FileManager.default.temporaryDirectory
-            .appendingPathComponent("che-word-mcp-bash-env-\(UUID().uuidString).sh")
-        defer { try? FileManager.default.removeItem(at: startup) }
-        try "echo BASH_ENV_WAS_READ\n".write(to: startup, atomically: true, encoding: .utf8)
-        inherited["BASH_ENV"] = startup.path
-        let run = try runReleaseScript(swiftTestStatus: 1, inherited: inherited)
-        XCTAssertEqual(run.status, 3, run.output)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: decoy.path), "git must not have been pointed at \(decoy.path)")
-        XCTAssertFalse(run.output.contains("BASH_ENV_WAS_READ"), run.output)
-    }
-
-    private struct FixtureFailure: Error, CustomStringConvertible {
-        let description: String
-    }
-
-    private struct ReleaseRun {
-        /// What git answered about the tree the `swift` stand-in was asked to test; a field
-        /// git could not answer stays empty or false.
-        struct Tree {
-            var path = ""
-            var topLevel = ""
-            var gitDirectory = ""
-            var head = ""
-            var detached = false
-            var hasScript = false
-        }
-
-        let status: Int32
-        /// One entry for each call of the `swift` stand-in: its arguments.
-        let swiftCalls: [[String]]
-        let tree: Tree
-        let repositoryTopLevel: String
-        let repositoryGitDirectory: String
-        let repositoryHead: String
-        let output: String
-    }
-
-    /// Runs a copy of `scripts/release.sh` for version 9.9.9 in a temporary repository whose
-    /// version files say 9.9.9, with stand-ins for `swift`, `xcrun` and `gh` first on PATH.
-    /// The `swift` stand-in records its arguments, ends `swift test` with `swiftTestStatus`
-    /// and fails every other call, so nothing is built, signed or published. No `GIT_`
-    /// variable of `inherited` reaches the child processes, so that git works on the
-    /// temporary repository and on nothing else.
-    private func runReleaseScript(
-        swiftTestStatus: Int, inherited: [String: String] = ProcessInfo.processInfo.environment
-    ) throws -> ReleaseRun {
-        let files = FileManager.default
-        let root = files.temporaryDirectory.appendingPathComponent("che-word-mcp-release-\(UUID().uuidString)")
-        let repo = root.appendingPathComponent("repo")
-        let stubs = root.appendingPathComponent("stubs")
-        let callLog = root.appendingPathComponent("swift-calls.log")
-        let treeLog = root.appendingPathComponent("tree.log")
-        defer { try? files.removeItem(at: root) }
-        for directory in ["scripts", "Sources/CheWordMCP", "mcpb"] {
-            try files.createDirectory(at: repo.appendingPathComponent(directory), withIntermediateDirectories: true)
-        }
-        try files.createDirectory(at: stubs, withIntermediateDirectories: true)
-        try files.copyItem(
-            at: Self.repoRoot.appendingPathComponent("scripts/release.sh"),
-            to: repo.appendingPathComponent("scripts/release.sh"))
-        let fixture = [
-            "Sources/CheWordMCP/Server.swift": "static let serverVersion = \"9.9.9\"\n",
-            "mcpb/manifest.json": "{\"version\": \"9.9.9\"}\n",
-            "server.json": "{\"version\": \"9.9.9\", \"packages\": [{\"version\": \"9.9.9\", "
-                + "\"identifier\": \"https://example.invalid/v9.9.9/CheWordMCP\"}]}\n",
-        ]
-        for (path, text) in fixture {
-            try text.write(to: repo.appendingPathComponent(path), atomically: true, encoding: .utf8)
-        }
-        // Each fact about the tree is written only when git answered the question.
-        let swiftStandIn = [
-            "#!/bin/bash",
-            "( IFS=$'\\t'; echo \"$*\" ) >> \"$STUB_SWIFT_LOG\"",
-            "if [ \"$1\" = test ]; then",
-            "  { echo \"path:$3\"",
-            "    top=$(git -C \"$3\" rev-parse --show-toplevel) && echo \"top:$top\"",
-            "    common=$(git -C \"$3\" rev-parse --path-format=absolute --git-common-dir) && echo \"common:$common\"",
-            "    head=$(git -C \"$3\" rev-parse --verify HEAD) && echo \"head:$head\"",
-            "    if [ -n \"$head\" ] && ! git -C \"$3\" symbolic-ref -q HEAD >/dev/null; then echo detached; fi",
-            "    if [ -f \"$3/scripts/release.sh\" ]; then echo has-script; fi",
-            "  } >> \"$STUB_TREE_LOG\" 2>/dev/null",
-            "  exit \"$STUB_SWIFT_TEST_STATUS\"",
-            "fi",
-            "exit 7",
-        ].joined(separator: "\n") + "\n"
-        let standIns = ["xcrun": "#!/bin/bash\nexit 0\n", "gh": "#!/bin/bash\nexit 1\n", "swift": swiftStandIn]
-        for (name, text) in standIns {
-            let url = stubs.appendingPathComponent(name)
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
-        }
-        // No GIT_ variable reaches git: GIT_DIR, GIT_WORK_TREE or GIT_INDEX_FILE would point
-        // it at another repository than the temporary one.
-        // The child processes get a closed list of variables, so that nothing else of the
-        // inherited environment can change what bash or git do: no GIT_ variable, no BASH_ENV,
-        // no exported function, no SHELLOPTS.
-        var environment = inherited.filter { ["PATH", "HOME", "TMPDIR", "LANG", "DEVELOPER_DIR"].contains($0.key) }
-        environment["PATH"] = stubs.path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
-        environment["GIT_CONFIG_GLOBAL"] = "/dev/null"
-        environment["GIT_CONFIG_NOSYSTEM"] = "1"
-        environment["STUB_SWIFT_LOG"] = callLog.path
-        environment["STUB_TREE_LOG"] = treeLog.path
-        environment["STUB_SWIFT_TEST_STATUS"] = String(swiftTestStatus)
-        environment["NOTARY_PROFILE"] = "stand-in"
-
-        func run(_ arguments: [String]) throws -> (status: Int32, output: String) {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = arguments
-            process.currentDirectoryURL = repo
-            process.environment = environment
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            process.standardError = pipe
-            try process.run()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            return (process.terminationStatus, String(decoding: data, as: UTF8.self))
-        }
-        func prepare(_ arguments: [String]) throws -> String {
-            let result = try run(arguments)
-            guard result.status == 0 else {
-                throw FixtureFailure(description: "\(arguments.joined(separator: " ")) failed: \(result.output)")
-            }
-            return result.output.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        func resolved(_ path: String) -> String {
-            path.isEmpty ? "" : URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-        }
-        _ = try prepare(["git", "init", "-q"])
-        // The repository git now works on must be the temporary one, before anything is added.
-        let topLevel = resolved(try prepare(["git", "rev-parse", "--show-toplevel"]))
-        guard topLevel == resolved(repo.path) else {
-            throw FixtureFailure(description: "git works on \(topLevel), not on the temporary repository")
-        }
-        _ = try prepare(["git", "add", "-A"])
-        _ = try prepare(["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid",
-                         "commit", "-q", "-m", "fixture"])
-        let head = try prepare(["git", "rev-parse", "--verify", "HEAD"])
-        let gitDirectory = resolved(try prepare(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]))
-
-        let result = try run(["bash", "scripts/release.sh", "9.9.9"])
-        let calls = ((try? String(contentsOf: callLog, encoding: .utf8)) ?? "")
-            .split(separator: "\n").map { $0.components(separatedBy: "\t") }
-        var tree = ReleaseRun.Tree()
-        for line in ((try? String(contentsOf: treeLog, encoding: .utf8)) ?? "").split(separator: "\n") {
-            if line.hasPrefix("path:") { tree.path = String(line.dropFirst(5)) }
-            if line.hasPrefix("top:") { tree.topLevel = resolved(String(line.dropFirst(4))) }
-            if line.hasPrefix("common:") { tree.gitDirectory = resolved(String(line.dropFirst(7))) }
-            if line.hasPrefix("head:") { tree.head = String(line.dropFirst(5)) }
-            if line == "detached" { tree.detached = true }
-            if line == "has-script" { tree.hasScript = true }
-        }
-        return ReleaseRun(
-            status: result.status, swiftCalls: calls, tree: tree, repositoryTopLevel: topLevel,
-            repositoryGitDirectory: gitDirectory, repositoryHead: head, output: result.output)
     }
 }

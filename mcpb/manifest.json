@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.3",
   "name": "che-word-mcp",
-  "version": "4.10.0",
+  "version": "5.0.0",
   "description": "Swift-native Word (.docx) server: read, edit and create Word documents without Microsoft Word — text, tables, styles, lists, sections, headers and footers, images, equations, comments, tracked changes, form tidying, and Markdown and script export.",
   "author": {
     "name": "Che Cheng"

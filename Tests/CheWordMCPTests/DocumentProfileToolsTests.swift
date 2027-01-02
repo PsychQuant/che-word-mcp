@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 import OOXMLSwift
 @testable import CheWordMCP
 #if canImport(Darwin)
@@ -168,7 +168,7 @@ final class DocumentProfileToolsTests: XCTestCase {
     }
 
     private func text(_ result: CallTool.Result) -> String {
-        result.content.compactMap { if case .text(let value) = $0 { return value.text }; return nil }.joined()
+        result.content.compactMap { if case .text(let value, _, _) = $0 { return value }; return nil }.joined()
     }
 
     private var profileTheme: String {
@@ -253,7 +253,7 @@ final class DocumentProfileToolsTests: XCTestCase {
         XCTAssertTrue(ordinaryXML.contains("Final Major"))
         XCTAssertTrue(ordinaryXML.contains("Raw Minor"))
         let authoring = dir.appendingPathComponent("authoring.docx")
-        let currentDocument = await server.openDocuments["doc"]
+        let currentDocument = await server.documentForTesting("doc")
         try XCTUnwrap(currentDocument).writeAuthoringPackage(to: authoring)
         XCTAssertEqual(try RawPartChannel.readAllParts(from: authoring)["word/theme/theme1.xml"], ordinary)
         _ = await server.invokeToolForTesting(name: "close_document", arguments: ["doc_id": .string("doc"), "discard_changes": .bool(true)])
@@ -425,7 +425,7 @@ final class DocumentProfileToolsTests: XCTestCase {
         let modified = await server.invokeToolForTesting(name: "insert_paragraph", arguments: [
             "doc_id": .string("kept"), "text": .string("保留這個 session 的未存修改")])
         XCTAssertFalse(modified.isError == true, text(modified))
-        let keptDocument = await server.openDocuments["kept"]
+        let keptDocument = await server.documentForTesting("kept")
         let keptArchive = try XCTUnwrap(keptDocument?.archiveTempDir)
         let lock = WordLock.lockFileURL(for: original)
         if useWordLock {
@@ -441,7 +441,7 @@ final class DocumentProfileToolsTests: XCTestCase {
                                     "profile": .string("official"), "autosave": .bool(true)]
         let failed = await server.invokeToolForTesting(name: "open_document", arguments: args)
         XCTAssertTrue(failed.isError == true, text(failed))
-        let failedDocument = await server.openDocuments["retry"]
+        let failedDocument = await server.documentForTesting("retry")
         XCTAssertTrue(failedDocument == nil, "a failed open must not register a session")
         let failedDirty = await server.isDocumentDirtyForTesting("retry")
         XCTAssertFalse(failedDirty)
@@ -464,7 +464,7 @@ final class DocumentProfileToolsTests: XCTestCase {
         duplicateArgs["doc_id"] = .string("kept")
         let duplicate = await server.invokeToolForTesting(name: "open_document", arguments: duplicateArgs)
         XCTAssertTrue(duplicate.isError == true, text(duplicate))
-        let keptAfter = await server.openDocuments["kept"]
+        let keptAfter = await server.documentForTesting("kept")
         XCTAssertEqual(keptAfter, keptDocument)
         let keptDirty = await server.isDocumentDirtyForTesting("kept")
         XCTAssertTrue(keptDirty)

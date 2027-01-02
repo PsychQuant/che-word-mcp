@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 @testable import CheWordMCP
 
 /// PsychQuant/che-word-mcp#236 — `tools/list` had several spots outside the

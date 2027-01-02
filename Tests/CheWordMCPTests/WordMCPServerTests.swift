@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 import OOXMLSwift
 @testable import CheWordMCP
 
@@ -173,7 +173,7 @@ final class WordMCPServerTests: XCTestCase {
             arguments: ["doc_id": .string("doc")]
         )
 
-        XCTAssertEqual(saveResult.isError, nil)
+        XCTAssertFalse(saveResult.isError)
         XCTAssertTrue(resultText(saveResult).contains("original path"))
         XCTAssertTrue(try readDocumentText(from: url).contains("After"))
         do {
@@ -204,7 +204,7 @@ final class WordMCPServerTests: XCTestCase {
             ]
         )
 
-        XCTAssertEqual(insertResult.isError, nil)
+        XCTAssertFalse(insertResult.isError)
         XCTAssertTrue(try readDocumentText(from: url).contains("Autosaved line"))
         do {
             let isDirty_ = await server.isDocumentDirtyForTesting("doc")
@@ -240,7 +240,7 @@ final class WordMCPServerTests: XCTestCase {
         )
 
         let text = resultText(stateResult)
-        XCTAssertEqual(stateResult.isError, nil)
+        XCTAssertFalse(stateResult.isError)
         XCTAssertTrue(text.contains("Dirty: true"))
         XCTAssertTrue(text.contains("Track changes enabled: true"))
         XCTAssertTrue(text.contains("Save without explicit path available: true"))
@@ -261,7 +261,7 @@ final class WordMCPServerTests: XCTestCase {
         )
 
         let text = resultText(stateResult)
-        XCTAssertEqual(stateResult.isError, nil)
+        XCTAssertFalse(stateResult.isError)
         XCTAssertTrue(text.contains("Original path: (none)"))
         XCTAssertTrue(text.contains("Save without explicit path available: false"))
         XCTAssertTrue(text.contains("Finalize without explicit path available: false"))
@@ -348,7 +348,7 @@ final class WordMCPServerTests: XCTestCase {
             arguments: ["doc_id": .string("doc")]
         )
 
-        XCTAssertEqual(finalizeResult.isError, nil)
+        XCTAssertFalse(finalizeResult.isError)
         XCTAssertTrue(resultText(finalizeResult).contains("Finalized document"))
         do {
             let trackChanges_ = await server.isTrackChangesEnabledForTesting("doc")

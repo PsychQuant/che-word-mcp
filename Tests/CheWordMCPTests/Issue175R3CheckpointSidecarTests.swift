@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 import OOXMLSwift
 @testable import CheWordMCP
 
@@ -10,8 +10,8 @@ import OOXMLSwift
 final class Issue175R3CheckpointSidecarTests: XCTestCase {
 
     private func textOf(_ r: CallTool.Result) -> String {
-        guard let c = r.content.first, case .text(let t) = c else { return "" }
-        return t.text
+        guard let c = r.content.first, case .text(let t, _, _) = c else { return "" }
+        return t
     }
 
     private func docxWithText(_ text: String, name: String = "Doc") throws -> URL {

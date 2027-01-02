@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 @testable import CheWordMCP
 
 /// #172 — the document-protection tools reported success and wrote nothing.
@@ -41,7 +41,7 @@ final class ProtectionToolsHonestFailureTests: XCTestCase {
     private func assertErrors(_ result: CallTool.Result, _ tool: String,
                               file: StaticString = #filePath, line: UInt = #line) {
         var text = ""
-        if let c = result.content.first, case .text(let t) = c { text = t.text }
+        if let c = result.content.first, case .text(let t, _, _) = c { text = t }
         XCTAssertEqual(result.isError, true,
                        "\(tool) SHALL report failure rather than a success string. Got: \(text)",
                        file: file, line: line)
@@ -93,7 +93,7 @@ final class ProtectionToolsHonestFailureTests: XCTestCase {
             name: "protect_document",
             arguments: ["doc_id": .string("d"), "protection_type": .string("nonsense")])
         var text = ""
-        if let c = r.content.first, case .text(let t) = c { text = t.text }
+        if let c = r.content.first, case .text(let t, _, _) = c { text = t }
         XCTAssertTrue(text.contains("Invalid protection type"),
                       "an invalid argument SHALL be reported as such, got: \(text)")
     }
@@ -106,7 +106,7 @@ final class ProtectionToolsHonestFailureTests: XCTestCase {
             name: "protect_document",
             arguments: ["doc_id": .string("nope"), "protection_type": .string("readOnly")])
         var text = ""
-        if let c = r.content.first, case .text(let t) = c { text = t.text }
+        if let c = r.content.first, case .text(let t, _, _) = c { text = t }
         XCTAssertTrue(text.lowercased().contains("nope") || text.lowercased().contains("not found"),
                       "an unopened document SHALL be reported as such, got: \(text)")
     }

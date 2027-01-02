@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 import OOXMLSwift
 @testable import CheWordMCP
 
@@ -44,7 +44,7 @@ final class ContentControlToolsTests: XCTestCase {
         )
     }
 
-    private func discardDocument(_ server: WordMCPServer, id: String) async {
+    private static func discardDocument(_ server: WordMCPServer, id: String) async {
         _ = await server.invokeToolForTesting(
             name: "discard_changes",
             arguments: ["doc_id": .string(id)]
@@ -82,7 +82,7 @@ final class ContentControlToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "list-cc-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         _ = await insertPlainTextControl(server, docId: docId, index: 1, tag: "client", content: "Acme")
         _ = await insertPlainTextControl(server, docId: docId, index: 2, tag: "city", content: "Taipei")
@@ -103,7 +103,7 @@ final class ContentControlToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "get-cc-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         _ = await insertPlainTextControl(server, docId: docId, index: 1, tag: "client_name", content: "Acme")
 
@@ -121,7 +121,7 @@ final class ContentControlToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "get-cc-nf-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "get_content_control", arguments: [
             "doc_id": .string(docId),
@@ -137,7 +137,7 @@ final class ContentControlToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "list-rs-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         // Insert a repeating section with 3 items
         let inserted = await server.invokeToolForTesting(name: "insert_repeating_section", arguments: [
@@ -167,7 +167,7 @@ final class ContentControlToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "upd-cc-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let id = await insertPlainTextControl(server, docId: docId, index: 1, tag: "client", content: "TBD")
         XCTAssertGreaterThan(id, 0)
@@ -192,7 +192,7 @@ final class ContentControlToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "rpl-cc-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let id = await insertPlainTextControl(server, docId: docId, index: 1, tag: "x", content: "old")
         let newXML = "<w:p><w:r><w:t>Hello</w:t></w:r></w:p>"
@@ -208,7 +208,7 @@ final class ContentControlToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "rpl-bad-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let id = await insertPlainTextControl(server, docId: docId, index: 1, tag: "x", content: "y")
         let badXML = "<w:p/><w:sdt></w:sdt>"
@@ -230,7 +230,7 @@ final class ContentControlToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "rpl-xml-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let id = await insertPlainTextControl(server, docId: docId, index: 1, tag: "x", content: "y")
         XCTAssertGreaterThanOrEqual(id, 0, "the document has no content control to replace")
@@ -254,7 +254,7 @@ final class ContentControlToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "del-cc-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let id = await insertPlainTextControl(server, docId: docId, index: 1, tag: "wrap", content: "x")
         XCTAssertGreaterThan(id, 0)
@@ -280,7 +280,7 @@ final class ContentControlToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "upd-rsi-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let inserted = await server.invokeToolForTesting(name: "insert_repeating_section", arguments: [
             "doc_id": .string(docId),
@@ -313,7 +313,7 @@ final class ContentControlToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "upd-rsi-oob-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let inserted = await server.invokeToolForTesting(name: "insert_repeating_section", arguments: [
             "doc_id": .string(docId),
@@ -341,7 +341,7 @@ final class ContentControlToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "ins-dd-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "insert_content_control", arguments: [
             "doc_id": .string(docId),
@@ -361,7 +361,7 @@ final class ContentControlToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "ins-dd-nf-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "insert_content_control", arguments: [
             "doc_id": .string(docId),
@@ -379,7 +379,7 @@ final class ContentControlToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "ins-reject-rs-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "insert_content_control", arguments: [
             "doc_id": .string(docId),
@@ -397,7 +397,7 @@ final class ContentControlToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "ins-rs-noins-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "insert_repeating_section", arguments: [
             "doc_id": .string(docId),
@@ -415,7 +415,7 @@ final class ContentControlToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "ls-cxp-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        defer { Task { await discardDocument(server, id: docId) } }
+        defer { Task { await Self.discardDocument(server, id: docId) } }
 
         let r = await server.invokeToolForTesting(name: "list_custom_xml_parts", arguments: [
             "doc_id": .string(docId)
@@ -428,6 +428,6 @@ final class ContentControlToolsTests: XCTestCase {
     func testScaffoldBootsWordMCPServer() async {
         let server = await WordMCPServer()
         await openFreshDocument(server, id: "scaffold-boot")
-        await discardDocument(server, id: "scaffold-boot")
+        await Self.discardDocument(server, id: "scaffold-boot")
     }
 }

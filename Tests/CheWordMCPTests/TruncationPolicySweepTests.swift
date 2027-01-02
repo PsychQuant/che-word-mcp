@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 @testable import CheWordMCP
 
 /// #178 — the same-shape sweep after #177 fixed `get_tables`.
@@ -26,8 +26,8 @@ final class TruncationPolicySweepTests: XCTestCase {
     private let veryLongText = String(repeating: "V", count: 6000)
 
     private func text(_ result: CallTool.Result?) -> String {
-        guard let c = result?.content.first, case .text(let t) = c else { return "" }
-        return t.text
+        guard let c = result?.content.first, case .text(let t, _, _) = c else { return "" }
+        return t
     }
 
     // MARK: - get_paragraphs

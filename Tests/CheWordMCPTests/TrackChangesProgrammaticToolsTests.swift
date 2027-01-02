@@ -1,5 +1,5 @@
 import XCTest
-import MCP
+import CheMCPKit
 import OOXMLSwift
 @testable import CheWordMCP
 
@@ -56,7 +56,7 @@ final class TrackChangesProgrammaticToolsTests: XCTestCase {
         )
     }
 
-    func discardDocument(_ server: WordMCPServer, id: String) async {
+    static func discardDocument(_ server: WordMCPServer, id: String) async {
         _ = await server.invokeToolForTesting(
             name: "discard_changes",
             arguments: ["doc_id": .string(id)]
@@ -69,7 +69,7 @@ final class TrackChangesProgrammaticToolsTests: XCTestCase {
     /// sensitive). Wraps both successful payloads and error JSON since both
     /// surface as the first content text item.
     func assertResultContains(_ result: CallTool.Result, _ substring: String,
-                              file: StaticString = #file, line: UInt = #line) {
+                              file: StaticString = #filePath, line: UInt = #line) {
         let body = resultText(result)
         XCTAssertTrue(body.contains(substring),
                       "expected substring \"\(substring)\" in result; got: \(body)",
@@ -77,7 +77,7 @@ final class TrackChangesProgrammaticToolsTests: XCTestCase {
     }
 
     func assertResultIsTrackChangesNotEnabled(_ result: CallTool.Result,
-                                              file: StaticString = #file,
+                                              file: StaticString = #filePath,
                                               line: UInt = #line) {
         assertResultContains(result, "track_changes_not_enabled",
                              file: file, line: line)
@@ -89,7 +89,7 @@ final class TrackChangesProgrammaticToolsTests: XCTestCase {
         let server = await WordMCPServer()
         let docId = "tc-scaffold-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
-        await discardDocument(server, id: docId)
+        await Self.discardDocument(server, id: docId)
     }
 
     // MARK: - Task 5.1: insert_text_as_revision

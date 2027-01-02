@@ -1,5 +1,5 @@
 import Foundation
-import MCP
+import CheMCPKit
 import OOXMLSwift
 import WordToMD
 import CommonConverterSwift
@@ -62,6 +62,45 @@ struct ToolRefusal: LocalizedError {
     let message: String
     init(_ message: String) { self.message = message }
     var errorDescription: String? { message }
+}
+
+/// #325 — the text of a failing tool result.
+///
+/// `error.localizedDescription` only says something useful for errors that
+/// conform to `LocalizedError` (or are real `NSError`s). A plain Swift error
+/// enum bridges to an `NSError` whose description is the type name and a case
+/// number ("OOXMLSwift.EditError error 4."), and whatever the case carried —
+/// for `EditError.operationLogFailure` the whole reason — is dropped on the
+/// way. The macdoc CLI prints the case with its payload for the same script,
+/// so only the MCP caller was left without the reason.
+///
+/// `EditError` gets explicit wording; any other enum that supplies no
+/// description of its own (neither `LocalizedError` nor `CustomNSError`)
+/// falls back to `String(describing:)`, which keeps the case name and its
+/// associated values. Everything else keeps `localizedDescription`.
+func describeToolError(_ error: Error) -> String {
+    if let editError = error as? EditError {
+        switch editError {
+        case .operationLogFailure(let underlying):
+            return "edit could not be applied (operationLogFailure): \(underlying)"
+        case .pathNotFound(let id):
+            return "edit could not be applied (pathNotFound): no element matches \(id.raw)"
+        case .preserveViolation(let part, let expected, let actual):
+            return "edit could not be applied (preserveViolation): part '\(part)' changed outside the edit's target "
+                + "(expected digest \(expected), actual \(actual))"
+        case .unsupportedOperation(let reason):
+            return "edit could not be applied (unsupportedOperation): \(reason)"
+        case .notImplemented(let reason):
+            return "edit could not be applied (notImplemented): \(reason)"
+        }
+    }
+    if error is LocalizedError || error is CustomNSError {
+        return error.localizedDescription
+    }
+    if Mirror(reflecting: error).displayStyle == .enum {
+        return String(describing: error)
+    }
+    return error.localizedDescription
 }
 
 /// #182 — a handler that wants to fail AND carry a structured payload, at the
@@ -999,7 +1038,6 @@ actor WordMCPServer {
         case .bool: return "布林值"
         case .int, .double: return "數值"
         case .string: return "字串"
-        case .data: return "二進位資料"
         case .array: return "陣列"
         case .object: return "物件"
         }
@@ -1021,7 +1059,6 @@ actor WordMCPServer {
         case .double(let d): return "\(d)"
         case .bool(let b): return "\(b)"
         case .null: return "null"
-        case .data: return "<binary data>"
         case .array(let a): return "<array of \(a.count)>"
         case .object: return "<object>"
         }
@@ -1063,7 +1100,9 @@ actor WordMCPServer {
     ### Direct Mode (source_path)
     Pass `source_path` with the .docx file path. No need to call `open_document` first.
     Best for quick inspection: listing images, reading text, searching, checking properties.
-    Two of the Direct Mode tools also write to disk: `export_markdown` writes the Markdown file and extracts the document's images into a figures directory (`figures/` next to the Markdown file unless `figures_directory` is given), and `export_script` writes the script file. The other Direct Mode tools only read.
+    Two of the Direct Mode tools also write to disk: `export_markdown` writes the Markdown file and extracts the document's images into a figures directory (`figures/` next to the Markdown file unless `figures_directory` is given; the directory is created even when the document has no images, and an existing file with the same name as an extracted image is overwritten), and `export_script` writes the script file. The other Direct Mode tools only read.
+
+    `export_markdown` and `export_script` overwrite an existing file at the output path without asking; they have no `overwrite` parameter, unlike `execute_script` and `apply_form`. An output path that is the `source_path` document itself is refused and nothing is written.
 
     ```
     list_images: { "source_path": "/path/to/file.docx" }
@@ -1090,7 +1129,7 @@ actor WordMCPServer {
     apply_form: { "source_path": "/path/to/form.docx", "output_path": "/path/to/tidy.docx", "fields": ["1A2B3C4D"] }
     ```
 
-    ## Direct Mode Tools (source_path supported)
+    ## Direct Mode Tools (source_path in place of doc_id)
 
     **Read content**: `get_text`, `get_document_text`, `get_paragraphs`, `get_document_info`, `get_cell_paragraphs`, `search_text`, `search_text_batch`, `find_inline_math_gaps`, `estimate_paragraph_for_page`
     **List elements**: `list_images`, `list_styles`, `get_tables`, `list_comments`, `find_unresolved_comments`, `list_hyperlinks`, `list_bookmarks`, `list_footnotes`, `list_endnotes`, `get_revisions`, `list_content_controls`, `get_content_control`, `list_numbering_definitions`, `get_style_inheritance_chain`
@@ -1130,7 +1169,7 @@ actor WordMCPServer {
     /// the tooling expected this constant to exist before it actually did.
     /// `Issue211VersionConsistencyTests` locks this against
     /// `mcpb/manifest.json` going forward.
-    static let serverVersion = "4.10.0"
+    static let serverVersion = "5.0.0"
 
     init(forceDebugLogging: Bool = false, documentConfigURL: URL? = nil) async {
         self.documentProfileStore = DocumentProfileStore(configURL: documentConfigURL ?? DocumentProfileStore.defaultConfigURL)
@@ -1141,7 +1180,8 @@ actor WordMCPServer {
             capabilities: .init(tools: .init())
         )
         self.transport = DepthLimitedTransport(
-            wrapping: StdioTransport(), maxRawJSONDepth: Self.transportMaxRawJSONDepth
+            // No limit on the length: past the 16 MiB of the SDK a message ends the server without an answer.
+            wrapping: StdioTransport(maximumMessageLength: .max), maxRawJSONDepth: Self.transportMaxRawJSONDepth
         )
         // Phase A (#41 investigation): snapshot env-var ONCE at actor init.
         // Test seam: `forceDebugLogging: true` lets XCTests opt in without subprocess wrapping.
@@ -1154,8 +1194,10 @@ actor WordMCPServer {
 
     func run() async throws {
         do {
-            try await server.start(transport: transport)
-            await server.waitUntilCompleted()
+            // Holds back the end of the input until the calls read before it are answered, for 30 seconds at most. It is
+            // outside the depth check, because it decodes messages as well.
+            try await server.start(transport: AnsweringTransport(transport))
+            try await server.waitUntilFinished()
             await flushDirtyDocumentsOnShutdown()
         } catch {
             await flushDirtyDocumentsOnShutdown()
@@ -1299,7 +1341,7 @@ actor WordMCPServer {
     /// Snapshot the session state for response serialization.
     /// Returns nil if `docId` is unknown.
     private func sessionStateView(for docId: String) -> SessionStateView? {
-        guard openDocuments[docId] != nil,
+        guard let document = openDocuments[docId],
               let sourcePath = documentOriginalPaths[docId] else {
             return nil
         }
@@ -1311,7 +1353,12 @@ actor WordMCPServer {
             diskHash: documentDiskHash[docId],
             diskMtime: documentDiskMtime[docId],
             isDirty: isDirty(docId: docId),
-            trackChangesEnabled: documentTrackChangesEnforced[docId] ?? false,
+            // #320: the document's actual state, the same source
+            // `get_document_session_state` reads — not the `track_changes`
+            // argument `open_document` happened to receive, which disagrees
+            // with the document whenever tracking was already on in the file
+            // or was toggled later by enable/disable_track_changes.
+            trackChangesEnabled: document.isTrackChangesEnabled(),
             autosaveDetected: autosaveDetected,
             autosavePath: autosaveDetected ? autosavePath : nil
         )
@@ -1488,7 +1535,7 @@ actor WordMCPServer {
         do {
             return try await handleToolCall(params)
         } catch {
-            return CallTool.Result(content: [.text("Error: \(error.localizedDescription)")], isError: true)
+            return CallTool.Result(content: [.text("Error: \(describeToolError(error))")], isError: true)
         }
     }
 
@@ -1496,6 +1543,13 @@ actor WordMCPServer {
     /// descriptions and schemas without scraping the source (#227).
     func toolsForTesting() -> [Tool] {
         allTools
+    }
+
+    /// A copy of the open document. `unsafe`: a document is a value, so the copy shares nothing that this actor changes;
+    /// the library does not mark its type `Sendable`.
+    func documentForTesting(_ docId: String) -> sending WordDocument? {
+        nonisolated(unsafe) let document = openDocuments[docId]
+        return document
     }
 
     func isDocumentDirtyForTesting(_ docId: String) -> Bool {
@@ -1550,12 +1604,12 @@ actor WordMCPServer {
         let tools = allTools
 
         // 列出所有工具
-        await server.withMethodHandler(ListTools.self) { [tools] _ in
+        await server.setHandler(for: ListTools.self) { [tools] _, _ in
             ListTools.Result(tools: tools)
         }
 
         // 處理工具呼叫
-        await server.withMethodHandler(CallTool.self) { [weak self] params in
+        await server.setHandler(for: CallTool.self) { [weak self] params, _ in
             guard let self = self else {
                 return CallTool.Result(content: [.text("Server unavailable")], isError: true)
             }
@@ -3061,7 +3115,7 @@ actor WordMCPServer {
                         ]),
                         "path": .object([
                             "type": .string("string"),
-                            "description": .string("Markdown 匯出路徑")
+                            "description": .string("Markdown 匯出路徑（不可與 source_path 是同一個檔案，否則拒絕）")
                         ]),
                         "figures_directory": .object([
                             "type": .string("string"),
@@ -5429,7 +5483,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "compare_documents",
-                description: "比對兩個 Word 文件的差異（段落層級），只回傳差異部分。支援文字、格式、結構比對模式",
+                description: "比對兩個 Word 文件的差異（段落層級），只回傳差異部分。支援文字、格式、結構比對模式。表格儲存格內的段落（含巢狀表格）也納入比對：本文段落以 get_paragraphs 的索引標示（A[3]），表格段落以位置標示（A[table 0 row 1 col 2 para 0]，table／row／col 與表格工具的 0 起算索引相同）。段落搬進或搬出表格，列為一筆刪除加一筆新增。頁首、頁尾、註腳、尾註、文字方塊不在比對範圍；表格裡包住整個段落、巢狀表格、整格或整列的內容控制項（SDT），其中的文字也不在比對範圍",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -5557,7 +5611,7 @@ actor WordMCPServer {
             // 10.1 set_columns - 多欄排版
             Tool(
                 name: "set_columns",
-                description: "設定文件多欄排版（預設整份文件，或指定段落後插入分節符）",
+                description: "設定文件最後一節的多欄排版（欄數、欄間距、分隔線）。其他節不變，也不會插入分節符",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -5577,11 +5631,11 @@ actor WordMCPServer {
                         ]),
                         "equal_width": .object([
                             "type": .string("boolean"),
-                            "description": .string("欄寬是否相等（預設 true）")
+                            "description": .string("欄寬是否相等（預設 true）。只支援 true：這個工具沒有各欄欄寬的參數，傳 false 會被拒絕")
                         ]),
                         "separator": .object([
                             "type": .string("boolean"),
-                            "description": .string("是否顯示分隔線（預設 false）")
+                            "description": .string("欄與欄之間是否顯示分隔線（預設 false；省略時會移除原有的分隔線）。只有一欄時沒有分隔線可畫，不會寫入")
                         ])
                     ]),
                     "required": .array([.string("doc_id"), .string("columns")])
@@ -5917,7 +5971,7 @@ actor WordMCPServer {
             // 11.2 insert_image_watermark - 圖片浮水印
             Tool(
                 name: "insert_image_watermark",
-                description: "插入圖片浮水印（置中於頁面背景）。#208：把圖片寫進 word/media/、把 relationship 寫進每個 header 自己的 _rels、把 VML <v:shape id=\"WordPictureWatermark…\"> 寫進每個 header part。image_path 僅接受 png/jpg/jpeg/gif/bmp/tif/tiff（副檔名＋魔數雙重檢查）、上限 10MB。需要文件已存過（有來源 archive）；create_document 建立後從未存檔的文件沒有可寫入的 package archive，會回 refusal——請改用 insert_watermark（文字浮水印無此限制）或先存檔再 open_document。",
+                description: "插入圖片浮水印（置中於頁面背景）。#208：把圖片寫進 word/media/、把 relationship 寫進每個 header 自己的 _rels、把 VML <v:shape id=\"WordPictureWatermark…\"> 寫進每個 header part。image_path 僅接受 png/jpg/jpeg/gif/bmp/tif/tiff（副檔名＋魔數雙重檢查）、上限 10MB。需要文件已存過（有來源 archive）；create_document 建立後從未存檔的文件沒有可寫入的 package archive，會回 refusal——請改用 insert_watermark（文字浮水印無此限制），或先 save_document，再對同一個 doc_id 呼叫 reload_from_disk（或 close_document 之後再 open_document）。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -7253,7 +7307,7 @@ actor WordMCPServer {
                         ]),
                         "output_path": .object([
                             "type": .string("string"),
-                            "description": .string("輸出 .mdocx.swift 路徑（已存在則覆寫）")
+                            "description": .string("輸出 .mdocx.swift 路徑（已存在則覆寫；與 source_path 是同一個檔案時拒絕）")
                         ]),
                         "slots": .object([
                             "type": .string("array"),
@@ -7489,7 +7543,7 @@ actor WordMCPServer {
                 isError: true)
         } catch {
             return CallTool.Result(
-                content: buildResultContent(mainText: "Error: \(error.localizedDescription)", advisories: advisoryBox.all),
+                content: buildResultContent(mainText: "Error: \(describeToolError(error))", advisories: advisoryBox.all),
                 isError: true
             )
         }
@@ -8259,7 +8313,19 @@ actor WordMCPServer {
             try await storeDocument(doc, for: docId)
         }
 
-        let tcLabel = trackChanges ? "Track changes enabled." : "Track changes disabled (default since v3.0.0; pass track_changes: true to enable)."
+        // #320: report the state the document is actually in. `track_changes`
+        // only ever turns tracking ON — a document whose settings.xml already
+        // has it on stays on (and is written back that way), so "disabled"
+        // was the opposite of the truth for those documents.
+        let trackingIsOn = openDocuments[docId]?.isTrackChangesEnabled() ?? doc.isTrackChangesEnabled()
+        let tcLabel: String
+        if trackChanges {
+            tcLabel = "Track changes enabled."
+        } else if trackingIsOn {
+            tcLabel = "Track changes enabled (already on in the document; open_document never turns it off — call disable_track_changes to stop tracking)."
+        } else {
+            tcLabel = "Track changes disabled (default since v3.0.0; pass track_changes: true to enable)."
+        }
         openedSuccessfully = true
         return "Opened document '\(path)' with id: \(docId). \(tcLabel)"
     }
@@ -8596,8 +8662,9 @@ actor WordMCPServer {
 
     // MARK: - v3.0.0 Session State API (Refs #12 #13 #15)
 
-    /// ISO8601 formatter for serialized session responses. Lazy static.
-    private static let iso8601Formatter: ISO8601DateFormatter = {
+    /// ISO8601 formatter for serialized session responses. Lazy static. `unsafe`: only methods of this actor use it, one
+    /// at a time, and the server is the only one in its process.
+    nonisolated(unsafe) private static let iso8601Formatter: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return f
@@ -9247,7 +9314,8 @@ actor WordMCPServer {
     /// match's first run's index in the *original* (pre-`doc.replaceText`)
     /// run array — see `applyCrossRunRepair` for why that's still the right
     /// anchor after the dependency call has run.
-    private struct CrossRunRepairPlan {
+    // `@unchecked`: it holds values only. The library does not mark the type of a run's properties `Sendable`.
+    private struct CrossRunRepairPlan: @unchecked Sendable {
         let startRunIndex: Int
         let segments: [CrossRunRepairSegment]
     }
@@ -12076,6 +12144,9 @@ actor WordMCPServer {
         guard FileManager.default.fileExists(atPath: sourcePath) else {
             throw WordError.fileNotFound(sourcePath)
         }
+        // #322: never write the Markdown over the document it is exported from.
+        try refuseOutputOverSource(
+            outputPath: outputPath, outputParameter: "path", sourcePath: sourcePath)
 
         // 檢查 Word lock file
         let sourceURL = URL(fileURLWithPath: sourcePath)
@@ -12118,8 +12189,9 @@ actor WordMCPServer {
         // 轉換為 Markdown
         let markdown = try wordConverter.convertToString(document: document, options: options)
 
-        // 寫入檔案
-        try markdown.write(toFile: outputPath, atomically: true, encoding: .utf8)
+        // 寫入檔案。#322：和 refuseOutputOverSource 一樣用檔案 URL 解讀路徑；直接用
+        // 路徑字串寫檔時，符號連結目錄接 `..` 的相對路徑會指到另一個檔案
+        try markdown.write(to: URL(fileURLWithPath: outputPath), atomically: true, encoding: .utf8)
         let figCount = (try? FileManager.default.contentsOfDirectory(atPath: figuresDir.path))?.count ?? 0
         if figCount > 0 {
             return "Exported Markdown to: \(outputPath) (\(figCount) figures in \(figuresDir.path))"
@@ -15682,7 +15754,7 @@ actor WordMCPServer {
     ///
     /// `internal` (not `private`) so `@testable import` tests can exercise
     /// the heuristic directly without spinning up the full MCP server.
-    internal func isLikelyTableCaption(_ paragraph: Paragraph) -> Bool {
+    internal nonisolated func isLikelyTableCaption(_ paragraph: Paragraph) -> Bool {
         // Layer 1: style-based detection (primary)
         if let style = paragraph.properties.style?.lowercased(),
            style.contains("caption") {
@@ -16942,6 +17014,11 @@ actor WordMCPServer {
 
     private struct ParagraphSnapshot {
         let index: Int
+        /// What the comparison output prints inside `A[…]` / `B[…]`: the
+        /// `get_paragraphs` index for a body paragraph, or the table location
+        /// (`table 0 row 1 col 2 para 0`) for a table-cell paragraph (#298).
+        let label: String
+        let inTableCell: Bool
         let text: String
         let textHash: Int
         let style: String?
@@ -16964,19 +17041,106 @@ actor WordMCPServer {
         let formattedB: String?
     }
 
+    /// The paragraphs `compare_documents` compares, in document order.
+    ///
+    /// #298: this used to be `doc.getParagraphs()` — top-level body paragraphs
+    /// only — so two documents that differed only inside a table compared as
+    /// identical. Table-cell paragraphs (nested tables included) are now part
+    /// of the sequence. A body paragraph keeps its `get_paragraphs` index as
+    /// its label; a table-cell paragraph is labelled by where it sits, with
+    /// the same 0-based `table_index` / `row` / `col` the table tools take.
     private func snapshotParagraphs(_ doc: WordDocument) -> [ParagraphSnapshot] {
-        let paragraphs = doc.getParagraphs()
-        return paragraphs.enumerated().map { (index, para) in
+        var result: [ParagraphSnapshot] = []
+        var bodyIndex = 0
+        var tableIndex = 0
+        var nestedInControlIndex = 0
+
+        func add(_ para: Paragraph, label: String, inTableCell: Bool) {
             let text = para.getText().trimmingCharacters(in: .whitespacesAndNewlines)
-            return ParagraphSnapshot(
-                index: index,
+            // `formatParagraphWithMarkup` leads with "[n] ". The position is
+            // already in `label`, and comparing with it made every matched
+            // paragraph after an insertion look reformatted, so it is dropped
+            // here for body and table-cell paragraphs alike.
+            let markup = String(formatParagraphWithMarkup(para, index: 0).dropFirst("[0] ".count))
+            result.append(ParagraphSnapshot(
+                index: result.count,
+                label: label,
+                inTableCell: inTableCell,
                 text: text,
                 textHash: text.hashValue,
                 style: para.properties.style,
-                formattedText: formatParagraphWithMarkup(para, index: index),
+                formattedText: markup,
                 keepNext: para.properties.keepNext
-            )
+            ))
         }
+
+        func walkTable(_ table: Table, label: String) {
+            for (rowIndex, row) in table.rows.enumerated() {
+                for (colIndex, cell) in row.cells.enumerated() {
+                    let cellLabel = "\(label) row \(rowIndex) col \(colIndex)"
+                    for (paraIndex, para) in cell.paragraphs.enumerated() {
+                        add(para, label: "\(cellLabel) para \(paraIndex)", inTableCell: true)
+                    }
+                    for (nestedIndex, nested) in cell.nestedTables.enumerated() {
+                        walkTable(nested, label: "\(cellLabel) nested table \(nestedIndex)")
+                    }
+                }
+            }
+        }
+
+        func walk(_ child: BodyChild, insideContentControl: Bool) {
+            switch child {
+            case .paragraph(let para):
+                add(para, label: String(bodyIndex), inTableCell: false)
+                bodyIndex += 1
+            case .table(let table):
+                if insideContentControl {
+                    // Not addressable by `table_index` (the table tools count
+                    // direct body children only), so it gets its own label.
+                    walkTable(table, label: "content-control table \(nestedInControlIndex)")
+                    nestedInControlIndex += 1
+                } else {
+                    walkTable(table, label: "table \(tableIndex)")
+                    tableIndex += 1
+                }
+            case .contentControl(_, let children):
+                for inner in children { walk(inner, insideContentControl: true) }
+            case .bookmarkMarker, .rawBlockElement:
+                break
+            }
+        }
+
+        for child in doc.body.children { walk(child, insideContentControl: false) }
+        return result
+    }
+
+    /// `(N paragraphs, M words)` for the comparison header; says how many of
+    /// the paragraphs sit in table cells when any do (#298).
+    private func comparisonCounts(_ snapshots: [ParagraphSnapshot]) -> String {
+        let words = snapshots.reduce(0) { $0 + countWords($1.text) }
+        let inTables = snapshots.filter { $0.inTableCell }.count
+        let paragraphs = inTables > 0
+            ? "\(snapshots.count) paragraphs incl. \(inTables) in table cells"
+            : "\(snapshots.count) paragraphs"
+        return "\(paragraphs), \(formatNumber(words)) words"
+    }
+
+    /// Whether two snapshots are the same paragraph for the alignment. Both
+    /// `computeLCS` and the backtrack in `buildDiffEntries` have to use this
+    /// one test.
+    ///
+    /// #298: body and table-cell paragraphs share one sequence, so text alone
+    /// is not enough. A paragraph moved into a table, or text converted to a
+    /// table and back, keeps the text order and compared as identical.
+    private func isSameParagraph(_ a: ParagraphSnapshot, _ b: ParagraphSnapshot) -> Bool {
+        a.inTableCell == b.inTableCell && a.textHash == b.textHash && a.text == b.text
+    }
+
+    /// Whether a deleted and an added paragraph are shown as one MODIFIED
+    /// entry. Never across the body/table boundary (#298): a moved paragraph
+    /// would print as MODIFIED with the same text on both lines.
+    private func isModifiedPair(_ a: ParagraphSnapshot, _ b: ParagraphSnapshot) -> Bool {
+        a.inTableCell == b.inTableCell && textSimilarity(a.text, b.text) > 0.5
     }
 
     private func computeLCS(_ a: [ParagraphSnapshot], _ b: [ParagraphSnapshot]) -> [[Int]] {
@@ -16987,7 +17151,7 @@ actor WordMCPServer {
             guard i <= n else { break }
             for j in 1...max(m, 1) {
                 guard j <= m else { break }
-                if a[i - 1].textHash == b[j - 1].textHash && a[i - 1].text == b[j - 1].text {
+                if isSameParagraph(a[i - 1], b[j - 1]) {
                     dp[i][j] = dp[i - 1][j - 1] + 1
                 } else {
                     dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])
@@ -17018,7 +17182,7 @@ actor WordMCPServer {
         var i = a.count
         var j = b.count
         while i > 0 || j > 0 {
-            if i > 0 && j > 0 && a[i - 1].textHash == b[j - 1].textHash && a[i - 1].text == b[j - 1].text {
+            if i > 0 && j > 0 && isSameParagraph(a[i - 1], b[j - 1]) {
                 aligned.append((i - 1, j - 1))
                 i -= 1
                 j -= 1
@@ -17064,7 +17228,7 @@ actor WordMCPServer {
                    aligned[idx + 1].aIdx == nil,
                    let bi = aligned[idx + 1].bIdx,
                    let ai = aIdx,
-                   textSimilarity(a[ai].text, b[bi].text) > 0.5 {
+                   isModifiedPair(a[ai], b[bi]) {
                     entries.append(DiffEntry(
                         type: .modified,
                         indexA: ai, indexB: bi,
@@ -17089,7 +17253,7 @@ actor WordMCPServer {
                    aligned[idx + 1].bIdx == nil,
                    let ai = aligned[idx + 1].aIdx,
                    let bi = bIdx,
-                   textSimilarity(a[ai].text, b[bi].text) > 0.5 {
+                   isModifiedPair(a[ai], b[bi]) {
                     entries.append(DiffEntry(
                         type: .modified,
                         indexA: ai, indexB: bi,
@@ -17140,8 +17304,8 @@ actor WordMCPServer {
     ) -> String {
         var output = """
         === Document Comparison (Structure) ===
-        Base: \(docIdA) (\(infoA.paragraphs) paragraphs, \(formatNumber(infoA.words)) words)
-        Compare: \(docIdB) (\(infoB.paragraphs) paragraphs, \(formatNumber(infoB.words)) words)
+        Base: \(docIdA) (\(comparisonCounts(snapshotsA)))
+        Compare: \(docIdB) (\(comparisonCounts(snapshotsB)))
 
         --- Statistics ---
         Paragraph count: \(infoA.paragraphs) → \(infoB.paragraphs) (\(infoB.paragraphs >= infoA.paragraphs ? "+" : "")\(infoB.paragraphs - infoA.paragraphs))
@@ -17163,8 +17327,10 @@ actor WordMCPServer {
             if builtinHeadingStyles.contains(style) {
                 return (true, false)
             }
-            // Heuristic: keepNext + short text likely indicates a heading
-            if s.keepNext == true && s.text.count < 100 && !s.text.isEmpty {
+            // Heuristic: keepNext + short text likely indicates a heading.
+            // Not in a table cell, where "keep with next" is how a table is
+            // held on one page (#298).
+            if !s.inTableCell && s.keepNext == true && s.text.count < 100 && !s.text.isEmpty {
                 return (true, true)
             }
             return (false, false)
@@ -17179,7 +17345,7 @@ actor WordMCPServer {
             if isMatch {
                 let indent = headingIndent(s.style ?? "")
                 let marker = isHeuristic ? " (?)" : ""
-                output += "\(indent)[\(s.index)] (\(s.style ?? ""))\(marker) \(truncateText(s.text, summarize: summarize))\n"
+                output += "\(indent)[\(s.label)] (\(s.style ?? ""))\(marker) \(truncateText(s.text, summarize: summarize))\n"
             }
         }
         output += "\n--- Heading Outline: Compare (\(docIdB)) ---\n"
@@ -17188,7 +17354,7 @@ actor WordMCPServer {
             if isMatch {
                 let indent = headingIndent(s.style ?? "")
                 let marker = isHeuristic ? " (?)" : ""
-                output += "\(indent)[\(s.index)] (\(s.style ?? ""))\(marker) \(truncateText(s.text, summarize: summarize))\n"
+                output += "\(indent)[\(s.label)] (\(s.style ?? ""))\(marker) \(truncateText(s.text, summarize: summarize))\n"
             }
         }
         return output
@@ -17196,10 +17362,14 @@ actor WordMCPServer {
 
     private func formatComparisonResult(
         docIdA: String, docIdB: String,
-        infoA: (paragraphs: Int, words: Int), infoB: (paragraphs: Int, words: Int),
+        snapshotsA: [ParagraphSnapshot], snapshotsB: [ParagraphSnapshot],
         entries: [DiffEntry], mode: String, contextLines: Int, maxResults: Int = 0,
         summarize: Bool = false
     ) -> String {
+        // #298: entries carry positions in the snapshot sequences; the output
+        // prints each paragraph's label (body index, or table location).
+        func labelA(_ position: Int?) -> String { position.map { snapshotsA[$0].label } ?? "?" }
+        func labelB(_ position: Int?) -> String { position.map { snapshotsB[$0].label } ?? "?" }
         let unchanged = entries.filter { $0.type == .unchanged }.count
         let modified = entries.filter { $0.type == .modified }.count
         let added = entries.filter { $0.type == .added }.count
@@ -17209,18 +17379,19 @@ actor WordMCPServer {
         if modified == 0 && added == 0 && deleted == 0 && formatOnly == 0 {
             return """
             === Document Comparison ===
-            Base: \(docIdA) (\(infoA.paragraphs) paragraphs, \(formatNumber(infoA.words)) words)
-            Compare: \(docIdB) (\(infoB.paragraphs) paragraphs, \(formatNumber(infoB.words)) words)
+            Base: \(docIdA) (\(comparisonCounts(snapshotsA)))
+            Compare: \(docIdB) (\(comparisonCounts(snapshotsB)))
             Mode: \(mode)
 
             Documents are identical.
+            (Compared: body paragraphs and table-cell paragraphs. Headers, footers, footnotes, endnotes and text boxes are not compared. Neither is text in a content control that encloses whole paragraphs or a nested table inside a table cell, or a whole table cell or row.)
             """
         }
 
         var output = """
         === Document Comparison ===
-        Base: \(docIdA) (\(infoA.paragraphs) paragraphs, \(formatNumber(infoA.words)) words)
-        Compare: \(docIdB) (\(infoB.paragraphs) paragraphs, \(formatNumber(infoB.words)) words)
+        Base: \(docIdA) (\(comparisonCounts(snapshotsA)))
+        Compare: \(docIdB) (\(comparisonCounts(snapshotsB)))
         Mode: \(mode)
 
         --- Summary ---
@@ -17254,24 +17425,24 @@ actor WordMCPServer {
                     lookBack -= 1
                 }
                 for ctx in contextEntries {
-                    output += "\n  . A[\(ctx.indexA ?? 0)] \(truncateText(ctx.textA ?? "", summarize: summarize))"
+                    output += "\n  . A[\(labelA(ctx.indexA))] \(truncateText(ctx.textA ?? "", summarize: summarize))"
                 }
             }
 
             let style = entry.style ?? "Normal"
             switch entry.type {
             case .modified:
-                output += "\n[MODIFIED] A[\(entry.indexA!)] → B[\(entry.indexB!)] (\(style))"
+                output += "\n[MODIFIED] A[\(labelA(entry.indexA))] → B[\(labelB(entry.indexB))] (\(style))"
                 output += "\n  - \(truncateText(entry.textA ?? "", summarize: summarize))"
                 output += "\n  + \(truncateText(entry.textB ?? "", summarize: summarize))"
             case .deleted:
-                output += "\n[DELETED] A[\(entry.indexA!)] (\(style))"
+                output += "\n[DELETED] A[\(labelA(entry.indexA))] (\(style))"
                 output += "\n  \(truncateText(entry.textA ?? "", summarize: summarize))"
             case .added:
-                output += "\n[ADDED] B[\(entry.indexB!)] (\(style))"
+                output += "\n[ADDED] B[\(labelB(entry.indexB))] (\(style))"
                 output += "\n  \(truncateText(entry.textB ?? "", summarize: summarize))"
             case .formatOnly:
-                output += "\n[FORMAT_ONLY] A[\(entry.indexA!)] → B[\(entry.indexB!)] (\(style))"
+                output += "\n[FORMAT_ONLY] A[\(labelA(entry.indexA))] → B[\(labelB(entry.indexB))] (\(style))"
                 output += "\n  Text: \(truncateText(entry.textA ?? "", summarize: summarize))"
                 // Show formatting diff
                 let fmtA = entry.formattedA ?? ""
@@ -17365,7 +17536,7 @@ actor WordMCPServer {
 
         return formatComparisonResult(
             docIdA: docIdA, docIdB: docIdB,
-            infoA: infoA, infoB: infoB,
+            snapshotsA: snapshotsA, snapshotsB: snapshotsB,
             entries: entries, mode: mode, contextLines: contextLines, maxResults: maxResults,
             summarize: summarize
         )
@@ -17466,11 +17637,9 @@ actor WordMCPServer {
                 let snapB = snapshotParagraphs(to.doc)
                 let dp = computeLCS(snapA, snapB)
                 let entries = buildDiffEntries(snapA, snapB, dp, mode: "text")
-                let infoA = (paragraphs: snapA.count, words: snapA.reduce(0) { $0 + countWords($1.text) })
-                let infoB = (paragraphs: snapB.count, words: snapB.reduce(0) { $0 + countWords($1.text) })
                 let diffText = formatComparisonResult(
                     docIdA: from.label, docIdB: to.label,
-                    infoA: infoA, infoB: infoB,
+                    snapshotsA: snapA, snapshotsB: snapB,
                     entries: entries, mode: "text", contextLines: 0, maxResults: 0,
                     summarize: summarize
                 )
@@ -17541,8 +17710,20 @@ actor WordMCPServer {
 
         let numCols = min(max(columns, 1), 4)
         let space = try optionalInt(args, "space") ?? 720  // 預設 0.5 inch
-        let _ = try optionalBool(args, "equal_width") ?? true  // equalWidth - 保留以備將來擴展
+        let equalWidth = try optionalBool(args, "equal_width") ?? true
         let separator = try optionalBool(args, "separator") ?? false
+
+        // #336: `<w:cols w:equalWidth="0">` only means something together
+        // with one `<w:col w:w="…"/>` per column (Word always writes the
+        // two together — see `SectionProperties.columnsEqualWidth` in
+        // ooxml-swift), and this tool takes no column widths. Refuse before
+        // anything is changed instead of dropping the argument.
+        guard equalWidth else {
+            throw WordError.invalidParameter(
+                "equal_width",
+                "set_columns 只支援等寬欄：這個工具沒有各欄欄寬的參數，無法寫出不等寬的欄。請省略 equal_width 或傳 true；文件沒有變更"
+            )
+        }
 
         // #245: 過去只改了 `doc.sectionProperties.columns`（且從未寫
         // `columnSpacing`）。ooxml-swift 開啟既有文件時走 overlay
@@ -17558,16 +17739,26 @@ actor WordMCPServer {
         // 產生）。
         doc.sectionProperties.columns = numCols
         doc.sectionProperties.columnSpacing = space
+        // #336: `separator` 過去只影響回覆文字，`equal_width` 讀進來就丟掉。
+        // ooxml-swift v3.18.0 (#191) 起 `SectionProperties` 有對應欄位。
+        // 原本是不等寬的節要一併清掉各欄的 `<w:col>`，否則存檔後的
+        // `<w:cols>` 會同時帶新的欄數與舊的欄寬。
+        let writesSeparator = separator && numCols > 1
+        doc.sectionProperties.columnSeparator = writesSeparator
+        doc.sectionProperties.columnsEqualWidth = true
+        doc.sectionProperties.individualColumnWidths = []
         doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
-        var result = "Set document to \(numCols) column(s)"
+        var result = "Set the last section of the document to \(numCols) column(s)"
         if numCols > 1 {
             result += " (space: \(space) twips"
-            if separator {
+            if writesSeparator {
                 result += ", with separator line"
             }
             result += ")"
+        } else if separator {
+            result += " (separator not written: one column has no line to draw)"
         }
         return result
     }
@@ -19056,7 +19247,7 @@ actor WordMCPServer {
         } catch WrapCaptionError.scopeNotImplemented(let s) {
             throw ToolRefusal("wrap_caption_seq: scope_not_implemented: \(s == .all ? "all" : "body") (Phase 1 ships .body only; .all lands in v3.17.x)")
         } catch {
-            throw ToolRefusal("wrap_caption_seq: \(error.localizedDescription)")
+            throw ToolRefusal("wrap_caption_seq: \(describeToolError(error))")
         }
 
         // 7. Persist.
