@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`get_revisions` 標出只在段落標記上的修訂**：Word 給新段落的標記與文字各一個 id，清單因此有兩筆，其中一筆沒有文字。
+  那一筆現在註明 `(paragraph mark)`。
 - **`execute_script` 可以直接填 slot 的值**（PsychQuant/macdoc#328）：新參數 `slot_values`，key 是 slot 名，value 是字串，
   清單 slot 是字串陣列，不必改腳本。沒寫到的 slot 用腳本的值；腳本沒有宣告的名稱、型別不符、含換行或 tab 的值
   都拒絕，不寫出檔案。

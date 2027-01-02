@@ -5321,7 +5321,7 @@ actor WordMCPServer {
             // 9.8 get_revisions - 取得所有修訂記錄
             Tool(
                 name: "get_revisions",
-                description: "取得文件中所有的修訂追蹤記錄。預設回傳完整修訂文字。若需縮減 context，傳 summarize: true 對超過 5000 字元的單筆條目做頭尾摘要。支援 Direct Mode（傳 source_path）。",
+                description: "取得文件中所有的修訂追蹤記錄。只在段落標記上、沒有文字的修訂標註 (paragraph mark)：Word 給新段落的標記與文字各一個 id。預設回傳完整修訂文字。若需縮減 context，傳 summarize: true 對超過 5000 字元的單筆條目做頭尾摘要。支援 Direct Mode（傳 source_path）。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -16051,17 +16051,18 @@ actor WordMCPServer {
         let (doc, _) = try await resolveDocument(args: args)
         let summarize = try optionalBool(args, "summarize") ?? false
 
-        let revisions = doc.getRevisions()
+        // As `getRevisions()`, which does not say which ones are paragraph marks.
+        let revisions = doc.revisions.revisions.filter { $0.source == .body }
         if revisions.isEmpty {
             return "No revisions in document"
         }
 
         var output = "Revisions in document (\(revisions.count)):\n"
         for revision in revisions {
-            // revision.type 是 String (rawValue)
-            let typeStr = revision.type.uppercased()
+            let typeStr = revision.type.rawValue.uppercased()
             let author = revision.author
-            output += "[\(revision.id)] \(typeStr) by \(author) at paragraph \(revision.paragraphIndex)\n"
+            output += "[\(revision.id)] \(typeStr) by \(author) at paragraph \(revision.paragraphIndex)"
+            output += revision.isParagraphMark ? " (paragraph mark)\n" : "\n"
             if let original = revision.originalText {
                 output += "    Original: \(truncateText(original, summarize: summarize))\n"
             }

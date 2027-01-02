@@ -305,6 +305,17 @@ final class OOXMLSwift323BehaviourTests: XCTestCase {
         XCTAssertTrue(saved.contains("trPrChange") && saved.contains("tblPrChange"), saved)
     }
 
+    // MARK: - get_revisions: paragraph marks
+
+    func testGetRevisionsSaysWhichRevisionIsAParagraphMark() async throws {
+        let (_, replies) = try await run(
+            #"<w:p><w:pPr><w:rPr><w:ins w:id="5" \#(Self.by)/></w:rPr></w:pPr><w:ins w:id="6" \#(Self.by)><w:r><w:t>new</w:t></w:r></w:ins></w:p>"# + Self.tail,
+            [("get_revisions", [:])])
+        let lines = replies[0].components(separatedBy: "\n")
+        XCTAssertTrue(lines.contains { $0.hasPrefix("[5]") && $0.hasSuffix("(paragraph mark)") }, replies[0])
+        XCTAssertTrue(lines.contains { $0.hasPrefix("[6]") && !$0.contains("paragraph mark") }, replies[0])
+    }
+
     // MARK: - #296: formatting of tracked text
 
     func testInsertedRevisionTakesTheFormattingAroundIt() async throws {
