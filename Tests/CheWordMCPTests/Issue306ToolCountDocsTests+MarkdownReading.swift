@@ -74,6 +74,7 @@ extension Issue306ToolCountDocsTests {
     }
 
     /// Item 1 of #339: a heading written by underlining ends a section for a reader.
+    // spec-example: che-word-mcp-tool-count-docs / Underlined heading behind the tool table
     func testParserReportsAnUnderlinedHeading() throws {
         for (title, underline) in [("Notes", "-----"), ("Notes", "=="), ("Core (1):", "---")] {
             let found = try problems(Self.sectionLines + ["", title, underline])
@@ -89,6 +90,7 @@ extension Issue306ToolCountDocsTests {
     }
 
     /// Item 2 of #339: blocks other than a fence or a comment that keep a section from the reader.
+    // spec-example: che-word-mcp-tool-count-docs / Tool section inside a closed details element
     func testParserReportsASectionInsideAnHtmlBlock() throws {
         let heading = Self.sectionLines[0]
         for opener in ["<pre>", "<div>", "<details>"] {
@@ -141,6 +143,7 @@ extension Issue306ToolCountDocsTests {
     }
 
     /// Item 14 of #339: labels the line rules set aside, as headings, or do not recognise.
+    // spec-example: che-word-mcp-tool-count-docs / Label written as a heading or with underscores
     func testParserReportsALabelInAnotherForm() throws {
         for label in ["#### Core (9):", "###### Core (9, **v3.11.0**):"] {
             let found = try problems(["## Available Tools (1 Total)", "### Forms (1 tools)", label] + Self.table)
@@ -207,6 +210,7 @@ extension Issue306ToolCountDocsTests {
     }
 
     /// Item 11 of #339: a version inside inline HTML, which the line rules do not recognise.
+    // spec-example: che-word-mcp-tool-count-docs / Version inside inline HTML
     func testParserReportsAVersionInsideInlineHtml() {
         for cell in ["<b>v4.0.0</b>", "<a href=\"#v4\">4.0.0</a>", "&#118;4.0.0"] {
             let found = versionProblems(Self.history + ["| Version | Changes |", "|---|---|", "| \(cell) | New |"])

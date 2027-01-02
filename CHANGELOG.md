@@ -65,6 +65,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **兩份 README 的工具表與 `docs/two_mode.md` 的 Direct Mode 說明和 33 個工具一致**（#319）。沒有工具的行為改變。
   - 支援 Direct Mode 的工具，在兩份 README 的工具表裡都寫上 `Direct Mode`（英文版補 17 列，中文版補 21 列）；測試從 schema 推導工具清單，比對每一列有沒有標、有沒有標錯。
   - `docs/two_mode.md` 不再說每個工具只屬於一種模式，工具表改成和 `README.md` 相同的分組清單，也有測試比對。`compare_documents` 移到 Memory Mode：它要 `doc_id_a` 與 `doc_id_b`，不接受檔案路徑。
+- **文件測試規格補齊**（#339）。沒有工具的行為改變。
+  - 規格寫進「用 Markdown parser 再讀一次 README」這一條（測試已經在做，規格原本沒有寫），並把放錯 Scenario 的 Example 移到正確的地方，補上漏寫的 Tab、檔案結尾與全形數字。
+  - Direct Mode 計數行打錯字時，少了粗體記號或大小寫寫錯也會指向那一行，不再指向別處用到同樣字眼的粗體說明。
 
 ## [5.0.0] - 2026-12-26
 

@@ -145,10 +145,13 @@ final class Issue308DirectModeListTests: XCTestCase {
             // `**33.5 tools …**` is reported as written (#308 round 2). The line directly above
             // the table comes first if it names Direct Mode: a remark elsewhere may use the words of
             // the count line when the count line itself is misspelt (#339).
-            let aboveTable = lines.indices.filter { lines[$0].hasPrefix("**") && lines[$0].contains("Direct Mode") }.first { index in
-                let next = lines[(index + 1)...].first { !$0.trimmingCharacters(in: spaceAndTab).isEmpty }
-                return next.flatMap { Self.cells(of: $0) } == ["Category", "Tools"]
-            }
+            // Whether that line kept its `**` does not matter: losing them is a way to misspell it.
+            let header = lines.firstIndex { Self.cells(of: $0) == ["Category", "Tools"] } ?? lines.startIndex
+            let aboveTable = lines[..<header].lastIndex { !$0.trimmingCharacters(in: spaceAndTab).isEmpty }
+                .flatMap { index -> Int? in
+                    let line = lines[index]
+                    return !line.hasPrefix("#") && line.lowercased().contains("direct mode") ? index : nil
+                }
             if let near = aboveTable ?? phraseLines.first(where: { lines[$0].hasPrefix("**") }) {
                 return (nil, [], ["the count line is `\(lines[near])`, not `**N tools support Direct Mode:**`"])
             }
@@ -470,9 +473,11 @@ final class Issue308DirectModeListTests: XCTestCase {
 
     /// The message names the misspelt line above the table, not a remark that uses the words of
     /// the count line (#339).
+    // spec-example: che-word-mcp-tool-count-docs / Misspelt count line next to a bold remark
     func testReadmeCheckNamesTheLineAboveTheTableWhenTheCountLineIsMisspelt() {
         let remark = "**Some tools support Direct Mode and take a path.**"
-        for line in ["**1 tool supports Direct Mode:**", "**l tools support Direct Mode:**"] {
+        for line in ["**1 tool supports Direct Mode:**", "**l tools support Direct Mode:**",
+                     "1 tools support Direct Mode:", "**1 tools support direct mode:**"] {
             let readme = ([remark, "", line] + Self.directModeHead.dropFirst() + ["| Read content | `get_text` |"])
                 .joined(separator: "\n")
             XCTAssertEqual(Self.checkDirectModeTable(in: readme).problems,
