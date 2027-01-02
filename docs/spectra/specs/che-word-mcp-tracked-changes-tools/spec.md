@@ -3664,9 +3664,9 @@ The text that the read tools return SHALL be the text with pending insertions ke
 
 The MCP tool `format_text` SHALL accept an optional `find` string. With it, only that text in the paragraph SHALL get the given formatting; every other character SHALL keep its formatting. A run that is only partly inside the match SHALL be split, and each piece SHALL keep the run's other properties. `text_instance` (from 1, default 1) SHALL choose the occurrence when the text occurs more than once, and the result text SHALL say which of how many it was. With `as_revision: true` each changed run SHALL carry its own `<w:rPrChange>`.
 
-The search SHALL cover the text of the paragraph's own runs, compared literally. Text in links, fields and content controls, and text that is pending deletion, SHALL NOT be searched, and a match SHALL NOT reach across a link, a field, a tab or a line break.
+The search SHALL cover the text of the paragraph's own runs, compared literally. Text in links, fields and content controls, and text that is pending deletion, SHALL NOT be searched, and a match SHALL NOT reach across a link, a field, or a run that holds only a tab or a line break. The text of a run that holds a tab or a line break besides its text is compared without them, as `get_paragraphs` shows it; when the match covers all of that text, the whole run is formatted.
 
-The tool SHALL return an error and leave the document unchanged when `find` is empty or does not occur, when `text_instance` is out of range or is given without `find`, when `find` and `run_index` are both given, and when a run that would have to be split also holds a tab, a line break, a reference or a pending format change.
+The tool SHALL return an error and leave the document unchanged when `find` is empty or does not occur, when `text_instance` is out of range or is given without `find`, when `find` and `run_index` are both given, and when a run that would have to be split also holds a tab, a line break, a reference or a pending format change. `<w:lastRenderedPageBreak/>` does not stop a run from being split; it stays in the first piece.
 
 #### Scenario: Italic for a few words
 

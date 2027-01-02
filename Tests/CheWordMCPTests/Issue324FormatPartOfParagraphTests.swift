@@ -46,6 +46,17 @@ final class Issue324FormatPartOfParagraphTests: XCTestCase {
         XCTAssertEqual(result.xml.components(separatedBy: "<w:b/>").count, 4, "every piece keeps bold: \(result.xml)")
     }
 
+    /// Word writes `<w:lastRenderedPageBreak/>` into the first run of nearly
+    /// every page; it must not stop that run from being split.
+    func testARunWithWordsPageBreakNoteIsSplit() async throws {
+        let server = try await open("<w:p><w:r><w:lastRenderedPageBreak/><w:t>one two three</w:t></w:r></w:p>")
+        let r = await call(server, "format_text", ["paragraph_index": .int(0), "find": .string("two"), "italic": .bool(true)])
+        XCTAssertNotEqual(r.isError, true, text(r))
+        let result = try await saved(server)
+        XCTAssertEqual(result.runs, ["one ", "*two*", " three"])
+        XCTAssertEqual(result.xml.components(separatedBy: "<w:lastRenderedPageBreak").count, 2, "once: \(result.xml)")
+    }
+
     func testAcrossRunsAndInANewDocument() async throws {
         let opened = try await open(#"<w:p><w:r><w:t xml:space="preserve">one tw</w:t></w:r><w:r><w:t>o three</w:t></w:r></w:p>"#)
         let server = await WordMCPServer()

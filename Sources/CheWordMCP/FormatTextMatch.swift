@@ -58,14 +58,16 @@ enum FormatTextMatch {
                 continue
             }
             // Each piece is a copy of the run, so anything besides its text
-            // would be there twice.
-            guard run.rawElements?.isEmpty ?? true, run.formatChangeRevisionId == nil else {
+            // would be there twice. Word's note of where a page last ended
+            // stays with the first piece; most pages have one.
+            guard !holdsOtherContent(run), run.formatChangeRevisionId == nil else {
                 throw ToolRefusal(
                     "format_text: '\(find)' is part of run \(index), which also holds a tab, a line break, a reference or a pending format change and cannot be split. Nothing was changed.")
             }
-            for (characters, isMatch) in pieces {
+            for (place, (characters, isMatch)) in pieces.enumerated() {
                 var piece = run
                 piece.text = String(characters)
+                if place > 0 { piece.rawElements = nil }
                 if isMatch { found.append(runs.count) }
                 runs.append(piece)
             }
@@ -88,13 +90,19 @@ enum FormatTextMatch {
             }
             previous = run.position ?? previous
             let isPlain = run.rawXML == nil && run.drawing == nil
-            if !isPlain || (run.text.isEmpty && !(run.rawElements?.isEmpty ?? true)) {
+            if !isPlain || (run.text.isEmpty && holdsOtherContent(run)) {
                 result.append((nil, index, 0))
                 continue
             }
             for (offset, character) in run.text.enumerated() { result.append((character, index, offset)) }
         }
         return result
+    }
+
+    /// True when the run holds more than text, such as a tab. Where a page
+    /// ended when Word last laid the document out is only a note.
+    private static func holdsOtherContent(_ run: Run) -> Bool {
+        run.rawElements?.contains { $0.name != "lastRenderedPageBreak" } ?? false
     }
 
     /// Where links, fields and other content stand among the runs.
