@@ -5998,7 +5998,7 @@ actor WordMCPServer {
             // 11.1 insert_watermark - 文字浮水印
             Tool(
                 name: "insert_watermark",
-                description: "插入文字浮水印（斜向置中於頁面背景）。#208：把 VML <v:shape id=\"PowerPlusWaterMarkObject…\"> 寫進每個 header part（default/first/even，文件目前沒有 header 時自動建一個 default header）。同一 header 再呼叫一次會取代舊浮水印，不會疊加。",
+                description: "插入文字浮水印（斜向置中於頁面背景）。#208：把 VML <v:shape id=\"PowerPlusWaterMarkObject…\"> 寫進每個 header part（default/first/even，文件沒有 default header 時自動建一個，讓一般頁也有浮水印）。同一 header 再呼叫一次會取代舊浮水印，不會疊加；頁首原有的文字保留。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -6016,11 +6016,11 @@ actor WordMCPServer {
                         ]),
                         "color": .object([
                             "type": .string("string"),
-                            "description": .string("文字顏色（RGB 十六進位，預設 C0C0C0 淡灰色）")
+                            "description": .string("文字顏色（6 位十六進位 RRGGBB，前面可以有 #，預設 C0C0C0 淡灰色；其他寫法會拒絕）")
                         ]),
                         "size": .object([
                             "type": .string("integer"),
-                            "description": .string("字型大小（點數，預設 72）")
+                            "description": .string("大小（點數，預設 72）。文字會撐滿外框，所以外框依這個值等比例縮放：72 是 415 × 207.5 pt，36 是一半")
                         ]),
                         "semitransparent": .object([
                             "type": .string("boolean"),
@@ -18598,17 +18598,75 @@ actor WordMCPServer {
             .replacingOccurrences(of: "&amp;", with: "&")
     }
 
-    /// A paragraph this section itself inserted, and only such a paragraph:
-    /// every run carries nothing but a watermark `<w:pict>` rawElement. Used
-    /// both to make insert idempotent (replace, not accumulate) and to find
-    /// what `remove_watermark` must remove.
-    private static func paragraphIsWatermarkOnly(_ paragraph: Paragraph) -> Bool {
-        !paragraph.runs.isEmpty && paragraph.runs.allSatisfy { run in
-            guard let elements = run.rawElements, !elements.isEmpty else { return false }
-            return elements.allSatisfy { el in
-                el.name == "pict" && (el.xml.contains("PowerPlusWaterMarkObject") || el.xml.contains("WordPictureWatermark"))
+    /// `<v:shape>` ids Word and this section give a watermark.
+    private static func isWatermarkXML(_ xml: String) -> Bool {
+        xml.contains("PowerPlusWaterMarkObject") || xml.contains("WordPictureWatermark")
+    }
+
+    /// Takes the watermark pictures out of `paragraph` and returns their XML.
+    /// Text and every other object of the paragraph stay, in their runs (#354:
+    /// Word puts a watermark into the paragraph that holds the header's text).
+    private static func removeWatermarkPicts(from paragraph: inout Paragraph) -> [String] {
+        var removed: [String] = []
+        var runs: [Run] = []
+        for run in paragraph.runs {
+            let elements = run.rawElements ?? []
+            let picts = elements.filter { $0.name == "pict" && isWatermarkXML($0.xml) }
+            guard !picts.isEmpty else { runs.append(run); continue }
+            removed.append(contentsOf: picts.map(\.xml))
+            guard elements.count > picts.count || !run.text.isEmpty else { continue }
+            var rest = run
+            rest.rawElements = elements.filter { !($0.name == "pict" && isWatermarkXML($0.xml)) }
+            runs.append(rest)
+        }
+        // Word's own gallery wraps the watermark run in a content control.
+        for control in paragraph.contentControls
+        where isWatermarkXML(control.content) && !control.content.contains("<w:t") {
+            removed.append(control.content)
+        }
+        if !removed.isEmpty {
+            paragraph.runs = runs
+            paragraph.contentControls.removeAll { isWatermarkXML($0.content) && !$0.content.contains("<w:t") }
+        }
+        return removed
+    }
+
+    /// Whether nothing is left in `paragraph` that a reader could see or that
+    /// another part of the document could point at.
+    private static func isEmptyAfterRemoval(_ paragraph: Paragraph) -> Bool {
+        let content = [
+            paragraph.runs.isEmpty, paragraph.hyperlinks.isEmpty, paragraph.contentControls.isEmpty,
+            paragraph.fieldSimples.isEmpty, paragraph.alternateContents.isEmpty, paragraph.smartTags.isEmpty,
+            paragraph.customXmlBlocks.isEmpty, paragraph.bidiOverrides.isEmpty, paragraph.unrecognizedChildren.isEmpty,
+        ]
+        let anchors = [
+            paragraph.bookmarkMarkers.isEmpty, paragraph.commentRangeMarkers.isEmpty,
+            paragraph.permissionRangeMarkers.isEmpty,
+        ]
+        return content.allSatisfy { $0 } && anchors.allSatisfy { $0 }
+    }
+
+    /// Removes the watermarks in `children`, going into content controls. A
+    /// paragraph or control that held nothing else goes with them.
+    private static func removeWatermarks(from children: inout [BodyChild]) -> [String] {
+        var removed: [String] = []
+        var kept: [BodyChild] = []
+        for child in children {
+            switch child {
+            case .paragraph(var paragraph):
+                let found = removeWatermarkPicts(from: &paragraph)
+                removed.append(contentsOf: found)
+                if found.isEmpty || !isEmptyAfterRemoval(paragraph) { kept.append(.paragraph(paragraph)) }
+            case .contentControl(let control, var inner):
+                let found = removeWatermarks(from: &inner)
+                removed.append(contentsOf: found)
+                if found.isEmpty || !inner.isEmpty { kept.append(.contentControl(control, children: inner)) }
+            default:
+                kept.append(child)
             }
         }
+        children = kept
+        return removed
     }
 
     private static func firstRegexCapture(_ pattern: String, in text: String) -> String? {
@@ -18618,8 +18676,8 @@ actor WordMCPServer {
         return ns.substring(with: m.range(at: 1))
     }
 
-    /// Removes any existing watermark paragraph(s) from `header` (see
-    /// `paragraphIsWatermarkOnly`) and, for an image watermark, the
+    /// Removes any existing watermark from `header` (see
+    /// `removeWatermarks`) and, for an image watermark, the
     /// header-local image relationship its `<v:imagedata r:id="…">`
     /// referenced — leaving that relationship behind would be exactly the
     /// #175/#199 orphan signature (declared, no longer referenced) on the
@@ -18639,19 +18697,15 @@ actor WordMCPServer {
     /// check.
     @discardableResult
     private static func stripWatermark(from header: inout Header) -> (changed: Bool, removedMediaTargets: [String]) {
-        var staleRelationshipIds: Set<String> = []
-        let before = header.bodyChildren.count
-        header.bodyChildren.removeAll { child in
-            guard case .paragraph(let para) = child, paragraphIsWatermarkOnly(para) else { return false }
-            for run in para.runs {
-                for el in run.rawElements ?? [] where el.name == "pict" {
-                    if let rid = firstRegexCapture(#"<v:imagedata[^>]*\br:id="([^"]+)""#, in: el.xml) {
-                        staleRelationshipIds.insert(rid)
-                    }
-                }
-            }
-            return true
-        }
+        var children = header.bodyChildren
+        let removed = removeWatermarks(from: &children)
+        guard !removed.isEmpty else { return (false, []) }
+        // A header part needs at least one block.
+        if children.isEmpty { children.append(.paragraph(Paragraph())) }
+        header.bodyChildren = children
+        let staleRelationshipIds = Set(removed.compactMap {
+            firstRegexCapture(#"<v:imagedata[^>]*\br:id="([^"]+)""#, in: $0)
+        })
         var removedTargets: [String] = []
         if !staleRelationshipIds.isEmpty {
             removedTargets = header.relationships.relationships
@@ -18659,7 +18713,7 @@ actor WordMCPServer {
                 .map(\.target)
             header.relationships.relationships.removeAll { staleRelationshipIds.contains($0.id) }
         }
-        return (header.bodyChildren.count != before || !staleRelationshipIds.isEmpty, removedTargets)
+        return (true, removedTargets)
     }
 
     /// True when `target` (a relationship `Target` string, e.g.
@@ -18744,9 +18798,15 @@ actor WordMCPServer {
     /// The `<w:pict>` fragment for a text watermark — see #208's target shape.
     private static func textWatermarkPictXML(font: String, color: String, size: Int, semitransparent: Bool, rotation: Int, text: String) -> String {
         let opacity = semitransparent ? "0.5" : "1"
+        // `fitshape` stretches the text to the box, so the box carries the
+        // size (#354). 415 × 207.5 pt is the box of the default, 72.
+        func points(_ atDefault: Double) -> String {
+            let value = (atDefault * Double(size) / 72 * 10).rounded() / 10
+            return value == value.rounded() ? String(Int(value)) : String(value)
+        }
         return "<w:pict>" + watermarkShapetypeXML
             + "<v:shape id=\"PowerPlusWaterMarkObject1\" o:spid=\"_x0000_s2051\" type=\"#_x0000_t136\" "
-            + "style=\"position:absolute;margin-left:0;margin-top:0;width:415pt;height:207.5pt;"
+            + "style=\"position:absolute;margin-left:0;margin-top:0;width:\(points(415))pt;height:\(points(207.5))pt;"
             + "rotation:\(rotation);z-index:-251654144;mso-position-horizontal:center;"
             + "mso-position-horizontal-relative:margin;mso-position-vertical:center;"
             + "mso-position-vertical-relative:margin\" o:allowincell=\"f\" "
@@ -18815,6 +18875,38 @@ actor WordMCPServer {
 
     private static let watermarkImageMaxBytes = 10 * 1024 * 1024
 
+    /// A watermark lives in the headers. Pages without a first-page or
+    /// even-page header of their own use the default one, so a document that
+    /// has none gets an empty one (#208, #354), as Word does.
+    ///
+    /// `Header.type` cannot answer this: ooxml-swift reads every header of a
+    /// file as `.default`. The references in the document do. A default header
+    /// in an earlier section is inherited by the later ones, so any default
+    /// reference is enough; the new one goes into the last section.
+    private func ensureDefaultHeader(in doc: inout WordDocument) {
+        if !doc.headers.isEmpty {
+            // What a save would write; `currentPackageSnapshot` loses the
+            // section settings of earlier sections.
+            guard let data = try? Self.persistableBytes(for: doc),
+                  let snapshot = try? ZipHelper.unzip(data: data) else { return }
+            defer { ZipHelper.cleanup(snapshot) }
+            let url = snapshot.appendingPathComponent("word/document.xml")
+            let pattern = #"<w:headerReference\b[^>]*\bw:type\s*=\s*["']default["']"#
+            guard let xml = try? String(contentsOf: url, encoding: .utf8),
+                  xml.range(of: pattern, options: .regularExpression) == nil else { return }
+        }
+        _ = doc.addHeader(text: "", type: .default)
+    }
+
+    /// `RRGGBB` from a value with or without `#` (#354).
+    static func watermarkColor(_ value: String) throws -> String {
+        let hex = value.hasPrefix("#") ? String(value.dropFirst()) : value
+        guard hex.utf8.count == 6, hex.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
+            throw WordError.invalidParameter("color", "必須是 6 位十六進位 RRGGBB，前面可以有 #；不接受 '\(value)'")
+        }
+        return hex
+    }
+
     /// 插入文字浮水印 (#208)
     private func insertWatermark(args: [String: Value]) async throws -> String {
         guard let docId = args["doc_id"]?.stringValue else {
@@ -18828,21 +18920,16 @@ actor WordMCPServer {
         }
 
         let font = args["font"]?.stringValue ?? "Calibri Light"
-        let color = args["color"]?.stringValue ?? "C0C0C0"
+        let color = try Self.watermarkColor(args["color"]?.stringValue ?? "C0C0C0")
         let size = try optionalInt(args, "size") ?? 72
-        guard size > 0 else {
-            throw WordError.invalidParameter("size", "必須是正整數（字型點數），不接受 \(size)")
+        guard Self.fontSizePointsRange.contains(size) else {
+            throw WordError.invalidParameter(
+                "size", "必須是 \(Self.fontSizePointsRange.lowerBound) 到 \(Self.fontSizePointsRange.upperBound) 的整數（字型點數），不接受 \(size)")
         }
         let semitransparent = try optionalBool(args, "semitransparent") ?? true
         let rotation = try optionalInt(args, "rotation") ?? -45
 
-        // #208 residual note: a document with zero headers gets one
-        // auto-created default header (mirrors Word's own "Insert Watermark"
-        // behavior on a document with none) so the watermark has somewhere
-        // to live.
-        if doc.headers.isEmpty {
-            _ = doc.addHeader(text: "", type: .default)
-        }
+        ensureDefaultHeader(in: &doc)
 
         var touchedHeaderIds: [String] = []
         var removedMediaTargets: [String] = []
@@ -18924,9 +19011,7 @@ actor WordMCPServer {
             """)
         }
 
-        if doc.headers.isEmpty {
-            _ = doc.addHeader(text: "", type: .default)
-        }
+        ensureDefaultHeader(in: &doc)
 
         let mediaFileName = Self.freshWatermarkMediaFileName(ext: ext, in: archiveTempDir)
         let mediaDir = archiveTempDir.appendingPathComponent("word/media", isDirectory: true)
