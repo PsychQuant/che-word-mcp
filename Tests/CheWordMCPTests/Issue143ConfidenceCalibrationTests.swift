@@ -20,31 +20,57 @@ import OOXMLSwift
 /// This file pins the corrected ordering (see `estimateParagraphForPage`'s
 /// confidence block): "beyond the estimated document" always wins (it's
 /// unreliable no matter how `chars_per_page` was obtained), then
-/// caller-provided calibration is `"high"`, then default-heuristic
+/// caller-provided calibration is `"high"` (`"medium"` when the document has
+/// tables, images or display equations, whose weights the caller cannot
+/// calibrate, #247), then default-heuristic
 /// long/simple documents are `"medium"`, and everything else defaults to
 /// `"low"` with a `confidence_reason` naming which case applied.
 final class Issue143ConfidenceCalibrationTests: XCTestCase {
 
     // MARK: - high: caller calibration
 
-    func testCallerProvidedCharsPerPageYieldsHighConfidenceEvenWithComplexLayout() async throws {
-        // Tables present (complex layout) — under the DEFAULT heuristic this
-        // would be "low", but caller calibration must still win.
-        let url = try docxWithTextAndTables(textCount: 10, textChars: 40, tableCount: 2, tableRows: 3, tableCols: 2, cellChars: 20)
-        defer { try? FileManager.default.removeItem(at: url) }
+    func testCallerProvidedCharsPerPageYieldsHighConfidenceForSimpleLayout() async throws {
+        let json = try await estimateWithCallerCalibration(docxWithTextParagraphs(count: 5, chars: 50))
+        XCTAssertEqual(json["confidence"] as? String, "high")
+        XCTAssertEqual(json["confidence_reason"] as? String, "caller_provided_chars_per_page")
+        XCTAssertEqual((json["warning"] as? String)?.contains("not calibrated"), false)
+    }
 
+    // MARK: - medium: caller calibration, complex layout (#247)
+
+    /// `chars_per_page` calibrates the page density, not the fixed weights of
+    /// tables, images and display equations. One fixture per kind, so that each
+    /// of the three is shown to lower the tier and to be named in `warning`.
+    func testCallerCalibrationWithUncalibratedStructuralWeightsIsMediumAndSaysWhich() async throws {
+        let cases: [(url: URL, named: String, notNamed: [String])] = [
+            (try docxWithTextAndTables(textCount: 10, textChars: 40, tableCount: 2, tableRows: 3, tableCols: 2, cellChars: 20),
+             "tables (the characters in their cells)", ["images (", "display equations ("]),
+            (try docxWithTextAndImages(textCount: 10, textChars: 40, imageCount: 1),
+             "images (200 characters each)", ["tables (", "display equations ("]),
+            (try docxWithTextAndDisplayEquations(textCount: 10, textChars: 40, equationCount: 1),
+             "display equations (120 characters each)", ["tables (", "images ("]),
+        ]
+        for (url, named, notNamed) in cases {
+            let json = try await estimateWithCallerCalibration(url)
+            XCTAssertEqual(json["confidence"] as? String, "medium", named)
+            XCTAssertEqual(json["confidence_reason"] as? String,
+                           "caller_chars_per_page_uncalibrated_structural_weights", named)
+            let warning = json["warning"] as? String ?? ""
+            XCTAssertTrue(warning.contains(named), "the warning must name the weight `\(named)`: \(warning)")
+            for other in notNamed {
+                XCTAssertFalse(warning.contains(other), "the document has no `\(other)`: \(warning)")
+            }
+        }
+    }
+
+    private func estimateWithCallerCalibration(_ url: URL) async throws -> [String: Any] {
+        defer { try? FileManager.default.removeItem(at: url) }
         let server = await WordMCPServer()
         let result = await server.invokeToolForTesting(
             name: "estimate_paragraph_for_page",
-            arguments: [
-                "source_path": .string(url.path),
-                "page": .int(1),
-                "chars_per_page": .int(5000),
-            ]
+            arguments: ["source_path": .string(url.path), "page": .int(1), "chars_per_page": .int(5000)]
         )
-        let json = try jsonObject(from: textOf(result))
-        XCTAssertEqual(json["confidence"] as? String, "high", textOf(result))
-        XCTAssertEqual(json["confidence_reason"] as? String, "caller_provided_chars_per_page", textOf(result))
+        return try jsonObject(from: textOf(result))
     }
 
     // MARK: - medium: default heuristic, simple layout, long enough document

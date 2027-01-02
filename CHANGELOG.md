@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - 還沒有：選擇原文或標記視圖的 `view` 參數；插入裡另有刪除（或連結、欄位）的修訂，文字仍讀不到，現在會明說。
 - **`format_text` 可以只改段落裡的一段文字**（#324）：新參數 `find` 指定要格式化的文字，`text_instance` 選第幾個（預設第 1 個）；前後文字的格式不變，必要時把 run 切開，也可以搭配 `as_revision: true`。沒有 `find` 時和以前一樣改整個段落。
   - 連結、欄位、內容控制項與已刪除的文字不搜尋，比對也不跨過它們。找不到、`text_instance` 超出範圍、或文字只占一個含 tab／換行／參照的 run 的一部分時拒絕，不改任何內容。
+- **`list_custom_xml_parts` 真的列出 CustomXml parts**（#321）。原本不論文件內容都回 `[]`。現在依 `word/document.xml` 的 customXml 關係列出每個部件的 `part`、`store_item_id`、`target_namespaces`、`root_element`，讀不到的欄位是 `null`；檔案不存在時回 `isError`。它因此列進 Direct Mode 清單。
+- **`get_numbering_definition` 可以用 `source_path` 代替 `doc_id`**（#321），和 `list_numbering_definitions` 一樣。Direct Mode 工具現在是 35 個，新的測試逐一呼叫它們，確認不需要開檔、也不改動來源檔案。
 - **`set_paragraph_format` 可以設定縮排**（#278）：新參數 `first_line_indent`、`hanging_indent`、`left_indent`、`right_indent`，單位 twips，也可以搭配 `as_revision: true`。首行縮排與凸排不能同時給；設定其中一個會清掉段落原有的另一個。
   - **行為改變**：這個工具現在只改有給的參數。原本只給段前距離時，段落原有的行距與段後距離會消失；`as_revision: true` 時，樣式、編號等其他段落格式也會消失。
 - **`enable_track_changes` 遇到只差大小寫或前後空白的既有作者時會說明**（#287）：作者和 `word/people.xml` 裡的人、或既有修訂的作者，是同一個名字的不同寫法時，回覆附上 Advisory 並寫出既有的寫法。Word 把兩種寫法當成兩個人。名字照呼叫端給的使用，不自動改。
@@ -25,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`apply_form` 不再把檔案裡不合格式的 paraId 帶進回覆**（#302）：`skipped_cleanups` 只列 8 位十六進位的 `para_id`，其他的記在新欄位 `skipped_invalid_para_ids`，與 `classify_form` 相同。
   - `classify_form`／`apply_form` 的工具說明、README 與 4.10.0 的更新紀錄改得更準確：`checkbox_font` 改的是整份本文的方框、哪些 run 會略過、拒絕條件不是完整清單、兩個工具不檢查 Word 是否正開著檔案，以及編輯不一定要開 session。
 - **XML 1.0 不能存的字元不再寫進文件**（#294，**行為改變**）：控制字元（tab、換行、歸位除外）、U+FFFE 與 U+FFFF 原本照寫，存出的檔案 Word 打不開。現在所有會寫入的工具都在動作之前拒絕，訊息寫出參數名稱（陣列與物件寫到哪一項，例如 `replacements[1].replace`）與字元代碼，不改任何內容。只用來搜尋的文字、檔案路徑與唯讀工具不受影響。
+- **`insert_caption` 的 `paragraph_index` 超出範圍時，錯誤訊息寫出呼叫端給的索引**（#216）。位置是 `below`（預設）時，原本寫的是加 1 之後的數字。
+- **拒絕訊息補上測試**（#216）：新的表格式測試直接走協定入口，逐字比對各個拒絕的訊息與 `isError`，涵蓋原本沒有測試的各處；少數任何呼叫都走不到的拒絕列在測試檔開頭。
 - **文字浮水印的四個問題**（#354）：
   - `insert_watermark` 的 `size` 現在會改變大小：文字撐滿外框，所以外框依 `size` 等比例縮放，預設值 72 的外框不變。**行為改變**：以前給了別的 `size`，畫面都和 72 一樣大；超過 1638 的值現在拒絕。
   - `color` 接受有 `#` 與沒有 `#` 的六位十六進位色碼，寫進檔案時只有一個 `#`。**行為改變**：其他寫法（例如 `red`）現在拒絕，原本會寫出 `#red`。
@@ -101,8 +105,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`estimate_paragraph_for_page` 給了 `chars_per_page`、但文件含表格、圖片或顯示公式時，`confidence` 是 `medium`**（#247，**行為改變**）。原本一律 `high`，但 `chars_per_page` 只校準頁面密度，這三種結構的權重是固定常數。`confidence_reason` 是新值 `caller_chars_per_page_uncalibrated_structural_weights`，`warning` 列出文件裡有哪些權重沒有校準。
 - **`tools/list` 對只接受固定值的字串參數一律列出 `enum`**（#253，60 個參數），並補上 `set_paragraph_shading` 的 `pattern` 與 `insert_content_control` 的 `lock_type`。測試會逐一呼叫每個列出的值，也會檢查程式裡拿來和固定值比對的參數都有列出。
-- **`source_path` 的說明**（#321）：伺服器說明與 README 寫明 `source_path` 與 `doc_id` 只給一個，兩個都給時各工具的取捨不同；`splice_omath_from_source`、`splice_paragraph_omath_from_source` 的參數說明不再寫「Direct mode」；`list_custom_xml_parts` 的參數說明寫明尚未實作。沒有工具的行為改變。
+- **`source_path` 的說明**（#321）：伺服器說明與 README 寫明 `source_path` 與 `doc_id` 只給一個，兩個都給時各工具的取捨不同；`splice_omath_from_source`、`splice_paragraph_omath_from_source` 的參數說明不再寫「Direct mode」。沒有工具的行為改變。
 - **`insert_paragraph` 以 `after_text`／`before_text` 定位且未給 `style` 時，照 Word 按 Enter 的
   規則沿用 anchor 格式**（#275）。`after_text`（在段尾按 Enter）：anchor 樣式有 `w:next`（例如
   標題 1 → 內文）時改用該樣式，不帶 anchor 的直接格式；否則沿用段落屬性（編號、大綱層級延續）。

@@ -323,7 +323,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | 工具 | 說明 |
 |------|------|
 | `list_numbering_definitions` | 列出 numbering.xml 所有 abstractNum + num 定義（支援 Direct Mode） |
-| `get_numbering_definition` | 依 numId 取得單一 numbering 定義（含 abstractNumId 與 levels） |
+| `get_numbering_definition` | 依 numId 取得單一 numbering 定義（含 abstractNumId 與 levels；支援 Direct Mode） |
 | `create_numbering_definition` | 建立新的 abstractNum + 配對 num（最多 9 層），回傳新 numId |
 | `override_numbering_level` | 為 num 加 lvlOverride，覆寫指定 level 的起始值 |
 | `assign_numbering_to_paragraph` | 將 numId+level 指派到段落（emit `<w:numPr>`） |
@@ -587,7 +587,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `list_content_controls` | 列出文件中所有的內容控制項（SDT），支援巢狀展開（支援 Direct Mode） |
 | `get_content_control` | 依 id / tag / alias 取得單一內容控制項，含完整 metadata 與內容 XML（支援 Direct Mode） |
 | `list_repeating_section_items` | 列出指定重複區段 SDT 內所有項目（順序、id、文字內容） |
-| `list_custom_xml_parts` | 列出文件的 CustomXml parts——尚未實作，目前一律回傳空陣列 |
+| `list_custom_xml_parts` | 列出文件用到的 CustomXml parts：`part`、`store_item_id`、`target_namespaces`、`root_element`（支援 Direct Mode） |
 
 修改工具 (4)：
 | 工具 | 說明 |
