@@ -6274,7 +6274,7 @@ actor WordMCPServer {
                                         ]),
                                         "required": .array([.string("doc_id"), .string("root_comment_id")])])),
             Tool(name: "sync_extended_comments",
-                 description: "確保 comments.xml 中每個 comment 在 commentsExtended/commentsIds 都有對應 entry，並移除孤立的 extended entries。回傳 { added_extended, added_ids, removed_orphans }。",
+                 description: "確保 comments.xml 中每個 comment 在 commentsExtended/commentsIds 都有對應 entry，並移除孤立的 extended entries。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#310）",
                  inputSchema: .object(["type": .string("object"),
                                         "properties": .object(["doc_id": .object(["type": .string("string")])]),
                                         "required": .array([.string("doc_id")])])),
@@ -21189,12 +21189,14 @@ actor WordMCPServer {
         guard let docId = args["doc_id"]?.stringValue else {
             throw WordError.missingParameter("doc_id")
         }
-        guard let doc = openDocuments[docId] else {
+        guard openDocuments[docId] != nil else {
             throw WordError.documentNotFound(docId)
         }
-        let typedCommentCount = doc.comments.comments.count
-        // For MVP: report what would be synced based on typed model.
-        return "{\"added_extended\":0,\"added_ids\":0,\"removed_orphans\":0,\"typed_comment_count\":\(typedCommentCount)}"
+        // #310: nothing was ever compared or repaired; the handler answered
+        // with zeros, which read as "already in sync". Fail honestly.
+        throw ToolNotImplemented(
+            tool: "sync_extended_comments", issue: "#310",
+            missing: "the <w15:commentEx> (commentsExtended.xml) and <w16cid:commentId> (commentsIds.xml) entries the comments lack")
     }
 
     /// Parsed `<w15:person>` entry with full presenceInfo child.

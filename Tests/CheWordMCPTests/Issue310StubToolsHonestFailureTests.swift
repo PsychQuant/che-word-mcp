@@ -52,7 +52,9 @@ final class Issue310StubToolsHonestFailureTests: XCTestCase {
         ("insert_cross_reference",
          ["paragraph_index": .int(0), "reference_type": .string("bookmark"), "reference_target": .string("bm1")],
          "REF field"),
-        // #357: the eighth tool of the kind.
+        // Answered with zeros, whatever the comment parts held.
+        ("sync_extended_comments", [:], "<w15:commentEx>"),
+        // #357: the same kind.
         ("insert_drop_cap", ["paragraph_index": .int(0)], "<w:framePr"),
         ("insert_drop_cap", ["paragraph_index": .int(0), "type": .string("none")], "<w:framePr"),
     ]

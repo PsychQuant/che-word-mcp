@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **上面這些工具的改動開始寫進存檔後，另外四處會寫錯的地方**（#357）：`insert_symbol` 的 `position: "start"` 在開啟的檔案上把符號放到段尾；`insert_horizontal_line` 蓋掉段落原有的上、左、右等邊框，現在只設下邊框；`delete_row_from_table` 刪掉最後一列、`delete_column_from_table` 刪掉某一列的最後一格，會留下不合規格的空表格，現在回 `isError` 並指向 `delete_table`。
   - 已知限制（沒有改）：編輯帶有分節設定（`w:pPr` 裡的 `w:sectPr`）的段落，存檔後該分節設定會遺失，所有走同一條路徑的段落工具都一樣（PsychQuant/ooxml-swift#228）。
 - **7 個只回報成功、不寫入的工具改回 `isError`**（#310，行為變更）：`set_language`、`set_text_direction`、`set_line_numbers`、`insert_index_entry`、`set_table_alignment`、`set_cell_vertical_alignment`、`insert_cross_reference` 現在回報尚未實作，並寫出缺少的是哪個 OOXML 元素；工具說明與 README 同步。
+- **`sync_extended_comments` 也改回 `isError`**（#310，行為變更）：它沒有比對或修補任何註解 part，卻固定回報新增 0、移除 0。規格裡的修補行為仍未實作。
 - **`insert_drop_cap` 也改回 `isError`**（#357，行為變更）：它把段落原樣存回去，從來沒有寫入或移除 `<w:framePr>`，卻回報首字放大已套用。
 - **`insert_paragraph` 在本 session 開啟修訂時改為追蹤修訂插入**（#275）。過去即使
   `open_document(track_changes: true)` 並呼叫 `enable_track_changes(author:)`，新段落仍以原文寫入——

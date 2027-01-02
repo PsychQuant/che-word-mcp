@@ -500,7 +500,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | 工具 | 說明 |
 |------|------|
 | `get_comment_thread` | 讀取 root + 走遍 children 建構完整 reply tree |
-| `sync_extended_comments` | 回報 typed comment count，用於 triplet sync 規劃 |
+| `sync_extended_comments` | 修補註解在 commentsExtended／commentsIds 的對應項目——尚未實作，呼叫會回 isError（#310） |
 
 修訂追蹤——接受與拒絕 (7)：
 | 工具 | 說明 |

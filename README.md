@@ -594,7 +594,7 @@ Comment thread tools (2, **v3.4.0+**, closes #29):
 | Tool | Description |
 |------|-------------|
 | `get_comment_thread` | Read root + walk children for full reply tree |
-| `sync_extended_comments` | Report typed comment count for triplet sync planning |
+| `sync_extended_comments` | Repair the entries of the comments in commentsExtended / commentsIds — not implemented: returns isError naming the missing OOXML (#310) |
 
 Revision tracking — accept/reject side (7):
 | Tool | Description |

@@ -45,7 +45,7 @@ final class Phase2BCSmokeTests: XCTestCase {
         )
     }
 
-    func testSyncExtendedCommentsReturnsCounts() async throws {
+    func testSyncExtendedCommentsFailsHonestly() async throws {
         let fixture = try makeBaseFixture()
         defer { try? FileManager.default.removeItem(at: fixture) }
         let server = await WordMCPServer()
@@ -58,8 +58,9 @@ final class Phase2BCSmokeTests: XCTestCase {
             arguments: ["doc_id": .string("doc")]
         )
         let text = resultText(result)
-        XCTAssertTrue(text.contains("\"added_extended\""))
-        XCTAssertTrue(text.contains("\"removed_orphans\""))
+        // #310: it repaired nothing and answered with zeros.
+        XCTAssertEqual(result.isError, true, text)
+        XCTAssertTrue(text.contains("sync_extended_comments is not implemented"), text)
         _ = await server.invokeToolForTesting(
             name: "close_document",
             arguments: ["doc_id": .string("doc"), "discard_changes": .bool(true)]
