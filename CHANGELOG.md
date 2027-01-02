@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`apply_form` 不再把檔案裡不合格式的 paraId 帶進回覆**（#302）：`skipped_cleanups` 只列 8 位十六進位的 `para_id`，其他的記在新欄位 `skipped_invalid_para_ids`，與 `classify_form` 相同。
   - `classify_form`／`apply_form` 的工具說明、README 與 4.10.0 的更新紀錄改得更準確：`checkbox_font` 改的是整份本文的方框、哪些 run 會略過、拒絕條件不是完整清單、兩個工具不檢查 Word 是否正開著檔案，以及編輯不一定要開 session。
 - **XML 1.0 不能存的字元不再寫進文件**（#294，**行為改變**）：控制字元（tab、換行、歸位除外）、U+FFFE 與 U+FFFF 原本照寫，存出的檔案 Word 打不開。現在所有會寫入的工具都在動作之前拒絕，訊息寫出參數名稱（陣列與物件寫到哪一項，例如 `replacements[1].replace`）與字元代碼，不改任何內容。只用來搜尋的文字、檔案路徑與唯讀工具不受影響。
+- **`insert_column_break` 寫出真正的分欄符號**（`<w:br w:type="column"/>`）。原本寫的是 U+000C，XML 1.0 不能存這個字元，存出的檔案打不開。
 - **`insert_caption` 的 `paragraph_index` 超出範圍時，錯誤訊息寫出呼叫端給的索引**（#216）。位置是 `below`（預設）時，原本寫的是加 1 之後的數字。
 - **拒絕訊息補上測試**（#216）：新的表格式測試直接走協定入口，逐字比對各個拒絕的訊息與 `isError`，涵蓋原本沒有測試的各處；少數任何呼叫都走不到的拒絕列在測試檔開頭。
 - **文字浮水印的四個問題**（#354）：

@@ -18415,9 +18415,7 @@ actor WordMCPServer {
         // 在指定段落後插入一個包含分欄符的段落
         var columnBreakPara = Paragraph()
         var columnBreakRun = Run(text: "")
-        // 分欄符在 OOXML 中是 <w:br w:type="column"/>
-        // Run 本身不直接支援，我們透過標記來處理
-        columnBreakRun.text = "\u{000C}"  // Form feed 作為標記
+        columnBreakRun.rawElements = [RawElement(name: "br", xml: #"<w:br w:type="column"/>"#)]
         columnBreakPara.runs = [columnBreakRun]
         columnBreakPara.properties.pageBreakBefore = false
 
