@@ -13752,7 +13752,7 @@ actor WordMCPServer {
             doc.comments.markAsDone(commentId, done: true)
         }
         doc.markPartDirty("word/comments.xml")
-        markCommentsExtendedTypedPartsDirtyIfNeeded(&doc)
+        markCommentsExtendedDirtyIfNeeded(&doc)
 
         try await storeDocument(doc, for: docId)
         let resolvedSuffix = shouldResolve ? " and resolved comment \(commentId)" : ""
@@ -13792,30 +13792,18 @@ actor WordMCPServer {
 
         // 使用 CommentsCollection.markAsDone 方法
         doc.comments.markAsDone(commentId, done: resolved)
-        markCommentsExtendedTypedPartsDirtyIfNeeded(&doc)
+        markCommentsExtendedDirtyIfNeeded(&doc)
         try await storeDocument(doc, for: docId)
 
         return "Comment \(commentId) \(resolved ? "resolved" : "reopened")"
     }
 
-    /// #134 workaround (che-word-mcp side; root cause is cross-repo in
-    /// ooxml-swift's `DocxWriter.hasNewTypedParts`/`hasNewTypedRelationships`
-    /// — see report). Neither helper checks `comments.hasExtendedComments`,
-    /// so in overlay mode a document that never had `word/commentsExtended.xml`
-    /// before this call gets the part's bytes written to the archive without
-    /// a matching `[Content_Types].xml` Override or
-    /// `word/_rels/document.xml.rels` relationship — Word then ignores the
-    /// done/reply state the part encodes. `markPartDirty` is the public API
-    /// ooxml-swift documents exactly for this ("external consumers... that
-    /// write directly to `archiveTempDir` bypassing the typed mutation
-    /// methods"): marking these two dirty makes the overlay writer recompute
-    /// both through `ContentTypesOverlay`/`RelationshipsOverlay`, which merge
-    /// with (not replace) whatever the source document already declared.
-    private func markCommentsExtendedTypedPartsDirtyIfNeeded(_ doc: inout WordDocument) {
+    /// #134: `CommentsCollection` is a value the tools edit directly, so the
+    /// document does not see that the done and reply state changed. Declaring
+    /// the part in the package is the writer's job (ooxml-swift#203).
+    private func markCommentsExtendedDirtyIfNeeded(_ doc: inout WordDocument) {
         guard doc.comments.hasExtendedComments else { return }
         doc.markPartDirty("word/commentsExtended.xml")
-        doc.markPartDirty("[Content_Types].xml")
-        doc.markPartDirty("word/_rels/document.xml.rels")
     }
 
     private func bulkResolveComments(args: [String: Value]) async throws -> String {
@@ -13920,7 +13908,7 @@ actor WordMCPServer {
         }
 
         if resolvedCount > 0 {
-            markCommentsExtendedTypedPartsDirtyIfNeeded(&doc)
+            markCommentsExtendedDirtyIfNeeded(&doc)
             try await storeDocument(doc, for: docId)
         }
 

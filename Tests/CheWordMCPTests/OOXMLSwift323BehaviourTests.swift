@@ -85,6 +85,61 @@ final class OOXMLSwift323BehaviourTests: XCTestCase {
 
     private static let tail = #"<w:p><w:r><w:t>Omega</w:t></w:r></w:p>"#
 
+    // MARK: - #301: parts created on first use
+
+    func testFirstCommentFootnoteAndEndnoteAreRegisteredInTheSavedPackage() async throws {
+        let cases: [(tool: String, arguments: [String: Value], part: String)] = [
+            ("insert_comment", ["paragraph_index": .int(0), "text": .string("note"), "author": .string("R")], "comments"),
+            ("insert_footnote", ["paragraph_index": .int(0), "text": .string("note")], "footnotes"),
+            ("insert_endnote", ["paragraph_index": .int(0), "text": .string("note")], "endnotes"),
+        ]
+        for (tool, arguments, part) in cases {
+            _ = try await run(Self.tail, [(tool, arguments)])
+            let saved = try XCTUnwrap(lastOutput)
+            XCTAssertTrue(try packagePart("word/\(part).xml", of: saved).contains("note"), tool)
+            let types = try packagePart("[Content_Types].xml", of: saved)
+            XCTAssertEqual(types.components(separatedBy: #"PartName="/word/\#(part).xml""#).count - 1, 1, types)
+            let rels = try packagePart("word/_rels/document.xml.rels", of: saved)
+            XCTAssertEqual(rels.components(separatedBy: "relationships/\(part)\"").count - 1, 1, rels)
+        }
+    }
+
+    // MARK: - #187: the whitespace retry, on a text that has no whitespace at all
+
+    func testWhitespaceRetryStillFindsAndReplacesTextWithoutWhitespace() async throws {
+        let (saved, replies) = try await run(#"<w:p><w:r><w:t>ab</w:t></w:r><w:r><w:t>cd</w:t></w:r></w:p>"#, [
+            ("search_text", ["query": .string("ab cd")]),
+            ("replace_text", ["find": .string("ab cd"), "replace": .string("x y")]),
+        ])
+        XCTAssertTrue(replies[0].contains("position 0: \"abcd\" (normalized match"), replies[0])
+        XCTAssertTrue(replies[1].contains("Replaced 1") && replies[1].contains("whitespace-normalized"), replies[1])
+        XCTAssertTrue(saved.contains(">x y<"), saved)
+    }
+
+    // MARK: - ooxml-swift#228: section settings of an edited paragraph
+
+    func testEditingAParagraphKeepsItsSectionSettings() async throws {
+        let section = #"<w:sectPr><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/></w:sectPr>"#
+        let (saved, _) = try await run(
+            #"<w:p><w:pPr>"# + section + #"</w:pPr><w:r><w:t>alpha</w:t></w:r></w:p>"# + Self.tail,
+            [("set_keep_lines", ["paragraph_index": .int(0), "enable": .bool(true)])])
+        XCTAssertTrue(saved.contains("<w:keepLines/>"), saved)
+        XCTAssertTrue(saved.contains(section), saved)
+    }
+
+    // MARK: - #279, #284: another author's tracked format changes
+
+    /// An edit elsewhere leaves them as they are. Editing the paragraph that
+    /// carries one still drops it, which is why both issues stay open.
+    func testTrackedFormatChangesSurviveAnEditOfAnotherParagraph() async throws {
+        let run = #"<w:p><w:r><w:rPr><w:b/><w:rPrChange w:id="7" w:author="R" w:date="2026-01-01T00:00:00Z"><w:rPr><w:i/></w:rPr></w:rPrChange></w:rPr><w:t>alpha</w:t></w:r></w:p>"#
+        let paragraph = #"<w:p><w:pPr><w:jc w:val="center"/><w:pPrChange w:id="8" w:author="R" w:date="2026-01-01T00:00:00Z"><w:pPr><w:jc w:val="left"/></w:pPr></w:pPrChange></w:pPr><w:r><w:t>beta</w:t></w:r></w:p>"#
+        let (saved, _) = try await self.run(
+            run + paragraph + Self.tail, [("replace_text", ["find": .string("Omega"), "replace": .string("Psi")])])
+        XCTAssertTrue(saved.contains(run + paragraph), saved)
+        XCTAssertTrue(saved.contains("Psi"), saved)
+    }
+
     // MARK: - export_script / execute_script: what the library added
 
     private func script(_ name: String, _ arguments: [String: Value]) async throws -> (json: [String: Any], reply: String, isError: Bool) {

@@ -18,12 +18,9 @@ import ZIPFoundation
 /// through `open_document` again (see `CreateDocumentTrackChangesDefaultTests`
 /// for the same "the claim that matters is about the saved bytes" pattern).
 ///
-/// Root cause is cross-repo (ooxml-swift's `DocxWriter.swift`); this test
-/// pins the che-word-mcp-side workaround (`markCommentsExtendedTypedPartsDirtyIfNeeded`),
-/// which marks `[Content_Types].xml` and `word/_rels/document.xml.rels` dirty
-/// alongside `word/commentsExtended.xml` itself whenever the document now has
-/// extended comment state — `WordDocument.markPartDirty` is documented as the
-/// sanctioned external-consumer escape hatch for exactly this shape of gap.
+/// ooxml-swift 3.23.0 registers the part itself (PsychQuant/ooxml-swift#203);
+/// che-word-mcp only marks `word/commentsExtended.xml` as changed
+/// (`markCommentsExtendedDirtyIfNeeded`).
 final class Issue134CommentsExtendedTypedPartsTests: XCTestCase {
 
     private var tempDir: URL!
@@ -153,7 +150,7 @@ final class Issue134CommentsExtendedTypedPartsTests: XCTestCase {
     }
 
     /// R2 coverage gap (review item 4): `resolve_comment` (single-id path)
-    /// calls the same `markCommentsExtendedTypedPartsDirtyIfNeeded` helper
+    /// calls the same `markCommentsExtendedDirtyIfNeeded` helper
     /// as `bulk_resolve_comments`/`add_comment_reply`, but until now no
     /// dedicated unit test exercised it — only the shared binary
     /// verification script did. Same shape as

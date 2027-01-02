@@ -97,19 +97,11 @@ final class Issue320OpenDocumentTrackChangesReplyTests: XCTestCase {
         try await assertOpenReportsTrackingOn(fixture: fixture, flagElement: "trackChanges")
     }
 
-    /// Word's own spelling. Reading it as "tracking on" is ooxml-swift's job
-    /// (PsychQuant/ooxml-swift#227); until the pinned ooxml-swift does, this
-    /// skips by name instead of failing for a reason outside this repo.
+    /// Word's own spelling, which ooxml-swift reads since 3.23.0
+    /// (PsychQuant/ooxml-swift#227).
     func testWordSpelledTrackRevisionsIsReportedAsEnabled() async throws {
         let dir = try makeScratch()
         let fixture = try makeTrackedDocx(in: dir, flagElement: "trackRevisions")
-        var probe = try DocxReader.read(from: fixture)
-        let readerSeesTracking = probe.isTrackChangesEnabled()
-        probe.close()
-        guard readerSeesTracking else {
-            throw XCTSkip("the pinned ooxml-swift does not read <w:trackRevisions/> as tracking on "
-                + "(PsychQuant/ooxml-swift#227); this half of #320 can only pass once that fix is pinned")
-        }
         try await assertOpenReportsTrackingOn(fixture: fixture, flagElement: "trackRevisions")
     }
 

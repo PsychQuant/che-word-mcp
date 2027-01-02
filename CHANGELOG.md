@@ -19,10 +19,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **第一個註解、註腳、尾註會登記進套件**（#301，PsychQuant/ooxml-swift#203）：文件原本沒有註解時，第一次
+  `insert_comment` 寫出的 `word/comments.xml` 以前沒有列進 `[Content_Types].xml` 與 `word/_rels/document.xml.rels`，
+  Word 顯示空白的註解。修正在 ooxml-swift 3.23.0；這裡加上從開檔到存檔的測試，並移除 #134 為
+  `commentsExtended.xml` 自行標記那兩個檔的作法。
+- **編輯帶有分節設定的段落，該節的版面設定不再遺失**（PsychQuant/ooxml-swift#228）：`w:pPr` 裡的 `w:sectPr` 以前
+  在任何段落工具改過那一段之後消失，紙張方向、邊界與頁首頁尾參照併入下一節。
+- **Word 存成審閱模式的文件，開檔後回報追蹤修訂是開著的**（#320，PsychQuant/ooxml-swift#227）：Word 寫的是
+  `<w:trackRevisions/>`，以前讀不到，`open_document` 回報 disabled、`get_session_state` 回報 false。
 - **11 個編輯工具在開啟既有檔案後的改動會寫進存檔**（#357）。原本工具與存檔都回報成功，存出的檔案卻沒有變：`add_row_to_table`、`add_column_to_table`、`delete_row_from_table`、`delete_column_from_table`、`insert_symbol`、`insert_horizontal_line`、`insert_continuous_section_break`、`set_keep_with_next`、`set_keep_lines`、`set_page_break_before`、`set_widow_orphan`。原因與 #245 相同；加了一個測試，直接改本文而沒有標記的 handler 會讓它失敗。
 - **`set_widow_orphan` 寫的是 `<w:widowControl>`**（#357）。原本設定的是「段落中不分頁」（`keepLines`），`enable: false` 還會把既有的 `keepLines` 拿掉；現在不再碰 `keepLines`。
 - **上面這些工具的改動開始寫進存檔後，另外四處會寫錯的地方**（#357）：`insert_symbol` 的 `position: "start"` 在開啟的檔案上把符號放到段尾；`insert_horizontal_line` 蓋掉段落原有的上、左、右等邊框，現在只設下邊框；`delete_row_from_table` 刪掉最後一列、`delete_column_from_table` 刪掉某一列的最後一格，會留下不合規格的空表格，現在回 `isError` 並指向 `delete_table`。
-  - 已知限制（沒有改）：編輯帶有分節設定（`w:pPr` 裡的 `w:sectPr`）的段落，存檔後該分節設定會遺失，所有走同一條路徑的段落工具都一樣（PsychQuant/ooxml-swift#228）。
 - **7 個只回報成功、不寫入的工具改回 `isError`**（#310，行為變更）：`set_language`、`set_text_direction`、`set_line_numbers`、`insert_index_entry`、`set_table_alignment`、`set_cell_vertical_alignment`、`insert_cross_reference` 現在回報尚未實作，並寫出缺少的是哪個 OOXML 元素；工具說明與 README 同步。
 - **`sync_extended_comments` 也改回 `isError`**（#310，行為變更）：它沒有比對或修補任何註解 part，卻固定回報新增 0、移除 0。規格裡的修補行為仍未實作。
 - **`insert_drop_cap` 也改回 `isError`**（#357，行為變更）：它把段落原樣存回去，從來沒有寫入或移除 `<w:framePr>`，卻回報首字放大已套用。
