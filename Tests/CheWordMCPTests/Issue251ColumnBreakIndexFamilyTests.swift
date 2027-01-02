@@ -76,13 +76,8 @@ final class Issue251ColumnBreakIndexFamilyTests: XCTestCase {
         )
         XCTAssertNotEqual(r.isError, true, "expected success; got: \(textOf(r))")
 
-        // `insert_column_break` writes a literal U+000C form-feed character
-        // as its run text, which is NOT valid XML 1.0 PCDATA — a pre-existing,
-        // unrelated quirk of this tool (not in #251's scope) that makes a
-        // save+reopen round-trip via DocxReader fail with an XML parse
-        // error. Inspect placement directly against the in-memory document
-        // via `get_paragraphs` (readback family — recurses into block-level
-        // SDTs but skips tables) instead of round-tripping through disk.
+        // `get_paragraphs` is the readback family: it recurses into block-level
+        // SDTs but skips tables.
         let listed = await server.invokeToolForTesting(
             name: "get_paragraphs",
             arguments: ["doc_id": .string(docId)]
@@ -104,9 +99,23 @@ final class Issue251ColumnBreakIndexFamilyTests: XCTestCase {
         let sdtLine = String(listedText[sdtRange.lowerBound..<p2Range.lowerBound])
         let p2Line = String(listedText[p2Range.lowerBound...])
         XCTAssertTrue(p1Line.contains("P1"), "readback index 1 should still be P1 (untouched): \(p1Line)")
-        XCTAssertTrue(breakLine.contains("\u{000C}"), "readback index 2 should be the newly-inserted column-break paragraph, immediately after P1: \(breakLine)")
+        XCTAssertEqual(breakLine.trimmingCharacters(in: .whitespacesAndNewlines), "[2] (Normal)", "readback index 2 should be the newly-inserted column-break paragraph, which has no text")
         XCTAssertTrue(sdtLine.contains("sdt-inner"), "readback index 3 should be the SDT-inner paragraph, untouched: \(sdtLine)")
         XCTAssertTrue(p2Line.contains("P2"), "readback index 4 should still be P2: \(p2Line)")
+
+        // The saved file holds a column break, and can be opened again. The
+        // break used to be written as U+000C, which XML 1.0 cannot store.
+        let saved = RawDocxFixture.temporaryURL()
+        let save = await server.invokeToolForTesting(
+            name: "save_document", arguments: ["doc_id": .string(docId), "path": .string(saved.path)])
+        XCTAssertNotEqual(save.isError, true, textOf(save))
+        let xml = try RawDocxFixture.part("word/document.xml", of: saved)
+        let breakPlace = try XCTUnwrap(xml.range(of: #"<w:br w:type="column"/>"#), xml).lowerBound
+        XCTAssertLessThan(try XCTUnwrap(xml.range(of: "P1")).lowerBound, breakPlace)
+        XCTAssertLessThan(breakPlace, try XCTUnwrap(xml.range(of: "sdt-inner")).lowerBound)
+        let reopened = await server.invokeToolForTesting(
+            name: "get_paragraphs", arguments: ["source_path": .string(saved.path)])
+        XCTAssertNotEqual(reopened.isError, true, textOf(reopened))
     }
 
     /// `paragraph_index: 3` is within the readback count (4, `P2`) but at/

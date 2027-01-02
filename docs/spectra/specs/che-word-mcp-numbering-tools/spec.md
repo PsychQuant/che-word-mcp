@@ -731,7 +731,7 @@ code:
 ---
 ### Requirement: get_numbering_definition fetches one num by id
 
-The MCP tool `get_numbering_definition` SHALL accept `doc_id` + `num_id` and return the same shape as one entry from `list_numbering_definitions`.
+The MCP tool `get_numbering_definition` SHALL accept `num_id` with `doc_id` or `source_path` and return the same shape as one entry from `list_numbering_definitions`.
 
 If `num_id` does not exist, the tool SHALL return error `not_found` with the queried num_id echoed.
 

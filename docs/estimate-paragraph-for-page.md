@@ -49,7 +49,8 @@ override，讀回 `assumed_chars_per_page`；數字與手算公式交叉核對�
 
 | 值 | 條件 | `confidence_reason` |
 |---|---|---|
-| `high` | caller 提供了 `chars_per_page` | `caller_provided_chars_per_page` |
+| `high` | caller 提供了 `chars_per_page`，且文件不含表格／圖片／顯示公式 | `caller_provided_chars_per_page` |
+| `medium` | caller 提供了 `chars_per_page`，但文件含表格／圖片／顯示公式（#247） | `caller_chars_per_page_uncalibrated_structural_weights` |
 | `medium` | 用預設推導、文件不含表格／圖片／顯示公式、且 `paragraph_count >= 10` | `default_heuristic_simple_layout` |
 | `low` | 目標頁超出估計總頁數（`requested_page_beyond_estimated_document == true`） | `beyond_estimated_document` |
 | `low` | 用預設推導，且文件含表格／圖片／顯示公式（見下「結構權重」） | `complex_layout_default_heuristic` |
@@ -62,7 +63,9 @@ override，讀回 `assumed_chars_per_page`；數字與手算公式交叉核對�
 2. **caller 校準永遠不會比預設啟發式低**——這是 #143 修正的語意反轉：舊邏輯把「caller
    提供了自己量測過的 `chars_per_page`」歸類成跟預設啟發式互斥的分支，結果 caller 校準
    永遠拿到 `"low"`，比什麼都不給還差。calibration 越明確，confidence 應該越高，不是
-   越低。
+   越低。但 `chars_per_page` 只校準整體頁面密度，表格／圖片／顯示公式的權重仍是伺服器端
+   的固定常數，所以文件含有它們時是 `medium` 而不是 `high`，`warning` 並列出哪些權重
+   沒有被校準（#247）。
 3. 其餘情況都是使用預設推導，再依版面複雜度／文件長度細分。
 
 ## `assumed_chars_per_page` 這個名字（#146）

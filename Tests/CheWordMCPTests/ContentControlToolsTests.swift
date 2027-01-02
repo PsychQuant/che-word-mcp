@@ -16,7 +16,7 @@ import OOXMLSwift
 /// - insert_repeating_section supports allow_insert_delete_sections arg
 /// - list_repeating_section_items enumerates items of a repeating section SDT
 /// - update_repeating_section_item modifies a single item's content
-/// - list_custom_xml_parts returns empty stub
+/// - list_custom_xml_parts returns an empty list for a document without custom XML
 final class ContentControlToolsTests: XCTestCase {
 
     // MARK: - Helpers
@@ -409,9 +409,9 @@ final class ContentControlToolsTests: XCTestCase {
             "insert failed: \(resultText(r))")
     }
 
-    // MARK: - Task 8.1: list_custom_xml_parts stub
+    // MARK: - list_custom_xml_parts (#321; documents with parts: Issue321DirectModeHandlerTests)
 
-    func testListCustomXmlPartsReturnsEmptyArrayAfterTask81() async throws {
+    func testListCustomXmlPartsReturnsEmptyArrayWithoutCustomXml() async throws {
         let server = await WordMCPServer()
         let docId = "ls-cxp-\(UUID().uuidString)"
         await openFreshDocument(server, id: docId)
@@ -420,7 +420,7 @@ final class ContentControlToolsTests: XCTestCase {
         let r = await server.invokeToolForTesting(name: "list_custom_xml_parts", arguments: [
             "doc_id": .string(docId)
         ])
-        XCTAssertEqual(resultText(r), "[]", "stub should return empty array")
+        XCTAssertEqual(resultText(r), "[]", "a new document has no custom XML parts")
     }
 
     // MARK: - Pre-existing sanity: scaffold compiles and server boots

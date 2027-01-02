@@ -140,9 +140,13 @@ extension WordMCPServer {
                 ["anchor": report.anchor, "fill_cells": report.fillCells,
                  "partial_cells": report.partialCells, "skipped_cells": report.skippedCells]
             },
-            "skipped_cleanups": outcome.skippedCleanups.map { skip -> [String: Any] in
-                ["para_id": skip.paragraphId, "reasons": skip.reasons.map(\.elementName)]
-            },
+            // #302: an id from the file is returned only when it is a real
+            // w14:paraId, the rule classify_form uses; others are counted.
+            "skipped_cleanups": outcome.skippedCleanups.filter { Self.isFormParaId($0.paragraphId) }
+                .map { skip -> [String: Any] in
+                    ["para_id": skip.paragraphId, "reasons": skip.reasons.map(\.elementName)]
+                },
+            "skipped_invalid_para_ids": outcome.skippedCleanups.filter { !Self.isFormParaId($0.paragraphId) }.count,
         ]
         if let size = outcome.fieldSize { payload["field_size"] = size.pointsDescription }
         return try formToolsJSON(payload)

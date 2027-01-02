@@ -111,7 +111,7 @@ cp .build/release/CheWordMCP ~/bin/
 
 ## 表單整理工具（`source_path` → `output_path`）
 
-`classify_form` 與 `apply_form`（#300）用 ooxml-swift 的 DocxForm 整理已填寫的表單，也就是 `macdoc word form classify|apply` 背後的函式庫。兩者只收檔案路徑，不用 `doc_id`：DocxForm 以字串修改 `word/document.xml` 裡被點名的元素，其餘 part 逐位元組照抄，文件不會經過 session 持有的 typed model。它們讀的是磁碟上的檔案，所以呼叫前要先把 session 裡的編輯存檔。
+`classify_form` 與 `apply_form`（#300）用 ooxml-swift 的 DocxForm 整理已填寫的表單，也就是 `macdoc word form classify|apply` 背後的函式庫。兩者只收檔案路徑，不用 `doc_id`：DocxForm 以字串修改 `word/document.xml`，只動被點名的段落與所在的儲存格（`checkbox_font` 則是本文所有方框字元），其餘 part 逐位元組照抄，文件不會經過 session 持有的 typed model。它們讀的是磁碟上的檔案，所以呼叫前要先把 session 裡的編輯存檔。
 
 ```
 classify_form: { "source_path": "/path/to/form.docx", "include_grid": true }
@@ -214,7 +214,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `get_text` | 取得純文字內容（支援 Direct Mode） |
 | `get_paragraphs` | 取得所有段落（含格式資訊）（支援 Direct Mode） |
 | `get_document_text` | 取得 .docx 檔案的完整純文字內容（get_text 的別名，Direct Mode, Tier 1） |
-| `get_paragraph_runs` | 取得指定段落的所有 runs（文字片段）及其格式資訊，包含顏色、粗體、斜體等 |
+| `get_paragraph_runs` | 取得指定段落的所有 runs（文字片段）、格式資訊（顏色、粗體、斜體等）與所屬的修訂 |
 | `get_text_with_formatting` | 取得文件文字，格式以 Markdown 記號標出（粗體、斜體、`{{color:red}}`） |
 | `estimate_paragraph_for_page` | 估算 Word UI 第 N 頁大約落在哪些 get_paragraphs 段落索引。`page` 為 1 到 100000，`chars_per_page` 為 1 到 200000，`context_paragraphs` 為 0 到 1024；每頁字元數的預設公式與限制見 [docs/estimate-paragraph-for-page.md](docs/estimate-paragraph-for-page.md)（支援 Direct Mode） |
 | `insert_paragraph` | 插入新段落。本 session 開啟修訂時以追蹤修訂插入（可帶 `author`、`date`，結果附修訂 id）；以 `after_text`／`before_text` 定位且沒給 `style` 時，照 Word 按 Enter 的規則沿用格式，`inherit_format: false` 可關閉 |
@@ -240,7 +240,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 
 | 工具 | 說明 |
 |------|------|
-| `format_text` | 設定文字格式（粗體、斜體、顏色、字型）|
+| `format_text` | 設定文字格式（粗體、斜體、顏色、字型）：整個段落，或給 `find` 只改其中一段文字 |
 | `set_paragraph_format` | 設定段落格式（對齊、間距、縮排）|
 | `apply_style` | 套用內建或自訂樣式 |
 | `set_language` | 設定文字的校訂語言（用於拼字檢查）——尚未實作，呼叫會回 isError（#310） |
@@ -323,7 +323,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | 工具 | 說明 |
 |------|------|
 | `list_numbering_definitions` | 列出 numbering.xml 所有 abstractNum + num 定義（支援 Direct Mode） |
-| `get_numbering_definition` | 依 numId 取得單一 numbering 定義（含 abstractNumId 與 levels） |
+| `get_numbering_definition` | 依 numId 取得單一 numbering 定義（含 abstractNumId 與 levels；支援 Direct Mode） |
 | `create_numbering_definition` | 建立新的 abstractNum + 配對 num（最多 9 層），回傳新 numId |
 | `override_numbering_level` | 為 num 加 lvlOverride，覆寫指定 level 的起始值 |
 | `assign_numbering_to_paragraph` | 將 numId+level 指派到段落（emit `<w:numPr>`） |
@@ -587,7 +587,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `list_content_controls` | 列出文件中所有的內容控制項（SDT），支援巢狀展開（支援 Direct Mode） |
 | `get_content_control` | 依 id / tag / alias 取得單一內容控制項，含完整 metadata 與內容 XML（支援 Direct Mode） |
 | `list_repeating_section_items` | 列出指定重複區段 SDT 內所有項目（順序、id、文字內容） |
-| `list_custom_xml_parts` | 列出文件的 CustomXml parts——尚未實作，目前一律回傳空陣列 |
+| `list_custom_xml_parts` | 列出文件用到的 CustomXml parts：`part`、`store_item_id`、`target_namespaces`、`root_element`（支援 Direct Mode） |
 
 修改工具 (4)：
 | 工具 | 說明 |

@@ -186,18 +186,18 @@ search_text: { "source_path": "/path/to/file.docx", "query": "keyword" }
 get_document_info: { "source_path": "/path/to/file.docx" }
 ```
 
-**33 tools support Direct Mode:**
+**35 tools support Direct Mode:**
 
 | Category | Tools |
 |----------|-------|
 | Read content | `get_text`, `get_document_text`, `get_paragraphs`, `get_document_info`, `get_cell_paragraphs`, `search_text`, `search_text_batch`, `find_inline_math_gaps`, `estimate_paragraph_for_page` |
-| List elements | `list_images`, `list_styles`, `get_tables`, `list_comments`, `find_unresolved_comments`, `list_hyperlinks`, `list_bookmarks`, `list_footnotes`, `list_endnotes`, `get_revisions`, `list_content_controls`, `get_content_control`, `list_numbering_definitions`, `get_style_inheritance_chain` |
+| List elements | `list_images`, `list_styles`, `get_tables`, `list_comments`, `find_unresolved_comments`, `list_hyperlinks`, `list_bookmarks`, `list_footnotes`, `list_endnotes`, `get_revisions`, `list_content_controls`, `get_content_control`, `list_custom_xml_parts`, `list_numbering_definitions`, `get_numbering_definition`, `get_style_inheritance_chain` |
 | Properties | `get_document_properties`, `get_section_properties`, `get_all_sections`, `get_section_header_map`, `get_word_count_by_section` |
 | Export | `export_markdown`, `export_script`, `get_script_coverage`, `export_revision_summary_markdown`, `export_comment_threads_markdown` |
 
 ### Session Mode (`doc_id`) — Full read/write lifecycle
 
-Call `open_document` first, then use `doc_id` for all subsequent operations. Required for editing.
+Call `open_document` first, then use `doc_id` for all subsequent operations. Required for editing, except with the file-to-file form tools below.
 
 ```
 open_document: { "path": "/path/to/file.docx", "doc_id": "mydoc" }
@@ -210,7 +210,7 @@ close_document: { "doc_id": "mydoc" }
 
 ### File-to-file form tools (`source_path` → `output_path`)
 
-`classify_form` and `apply_form` (#300) tidy a filled-in form with ooxml-swift's DocxForm, the library behind `macdoc word form classify|apply`. They take paths only, never `doc_id`: DocxForm edits the named elements of `word/document.xml` as strings and copies every other part byte for byte, so the document never goes through the typed model a session holds. They read the file on disk, so save a session's edits before calling them.
+`classify_form` and `apply_form` (#300) tidy a filled-in form with ooxml-swift's DocxForm, the library behind `macdoc word form classify|apply`. They take paths only, never `doc_id`: DocxForm edits `word/document.xml` as a string, touching only the named paragraphs and their cells (and, with `checkbox_font`, every checkbox character in the body), and copies every other part byte for byte, so the document never goes through the typed model a session holds. They read the file on disk, so save a session's edits before calling them.
 
 ```
 classify_form: { "source_path": "/path/to/form.docx", "include_grid": true }
@@ -308,7 +308,7 @@ for the per-tool inventory before reusing an index across tools.
 | `get_text` | Get plain text content (Direct Mode) |
 | `get_paragraphs` | Get all paragraphs with formatting (Direct Mode) |
 | `get_document_text` | Full plain text of a .docx (alias of `get_text`; Direct Mode) |
-| `get_paragraph_runs` | Runs of one paragraph with their formatting (colour, bold, italic, …) |
+| `get_paragraph_runs` | Runs of one paragraph with their formatting (colour, bold, italic, …) and the tracked change each belongs to |
 | `get_text_with_formatting` | Document text with formatting written as Markdown marks (`**bold**`, `*italic*`, `{{color:red}}`) |
 | `estimate_paragraph_for_page` | **v3.18.0+** — estimate a Word UI page number to a `get_paragraphs` candidate range (heuristic JSON with confidence + warning). See [docs/estimate-paragraph-for-page.md](docs/estimate-paragraph-for-page.md) for the `chars_per_page` derivation formula, confidence-tier table, and known limitations. `page` takes 1 to 100000, `chars_per_page` 1 to 200000 and `context_paragraphs` 0 to 1024 (Direct Mode). |
 | `insert_paragraph` | Insert a new paragraph. A tracked insertion (optional `author`, `date`; the result names the revision id) when this session turned track changes on. With `after_text` / `before_text` and no `style` it takes the formatting Word's Enter would give it; `inherit_format: false` turns that off |
@@ -334,7 +334,7 @@ for the per-tool inventory before reusing an index across tools.
 
 | Tool | Description |
 |------|-------------|
-| `format_text` | Apply text formatting (bold, italic, color, font) |
+| `format_text` | Apply text formatting (bold, italic, color, font) to a paragraph, or with `find` to part of it |
 | `set_paragraph_format` | Set paragraph formatting (alignment, spacing, indentation) |
 | `apply_style` | Apply built-in or custom styles |
 | `set_language` | Set the proofing language of text (spell check) — not implemented: returns isError naming the missing OOXML (#310) |
@@ -417,7 +417,7 @@ Definition CRUD (8, **v3.10.0**):
 | Tool | Description |
 |------|-------------|
 | `list_numbering_definitions` | Enumerate every abstractNum + num pair (Direct Mode) |
-| `get_numbering_definition` | Fetch single num by id |
+| `get_numbering_definition` | Fetch single num by id (Direct Mode) |
 | `create_numbering_definition` | New abstractNum + paired num (max 9 levels) |
 | `override_numbering_level` | `<w:lvlOverride>` for per-level start values |
 | `assign_numbering_to_paragraph` | `<w:numPr>` attachment by paragraph index |
@@ -687,7 +687,7 @@ Read tools (4):
 | `list_content_controls` | Enumerate every SDT, flat (default) or nested tree mode (Direct Mode supported) |
 | `get_content_control` | Fetch single SDT by `id`, `tag`, or `alias`. Returns full metadata + `<w:sdtContent>` XML. Surfaces `not_found` / `multiple_matches` errors (Direct Mode). |
 | `list_repeating_section_items` | Enumerate items inside a repeating-section SDT in document order |
-| `list_custom_xml_parts` | List CustomXml parts — not implemented yet: always returns an empty list |
+| `list_custom_xml_parts` | List the CustomXml parts the document refers to: `part`, `store_item_id`, `target_namespaces`, `root_element` (Direct Mode supported) |
 
 Modify tools (4):
 | Tool | Description |
@@ -697,7 +697,7 @@ Modify tools (4):
 | `delete_content_control` | Remove SDT, optionally unwrapping children (`keep_content: true` default) |
 | `update_repeating_section_item` | Replace text of single item by index (`out_of_bounds` for invalid index) |
 
-SDT id allocation uses deterministic max+1 (was random in pre-v3.9.0). `list_custom_xml_parts` ships as empty-list stub for forward compat (real impl in `che-word-mcp-customxml-databinding` Change B).
+SDT id allocation uses deterministic max+1 (was random in pre-v3.9.0).
 
 ### Forms (2 tools)
 

@@ -5,9 +5,9 @@ import XCTest
 private let spaceAndTab = CharacterSet(charactersIn: " \t")
 
 /// che-word-mcp#308 — the Direct Mode lists in the server instructions and in `README.md`
-/// were written by hand and named 19 tools each (different ones), while 36 registered tools
-/// take `source_path` without requiring `doc_id` (33 of them are Direct Mode tools; the
-/// others are the closed list in `excludedTools`). These tests derive the Direct Mode set from the
+/// were written by hand and named 19 tools each (different ones), while many more registered
+/// tools take `source_path` without requiring `doc_id` (all Direct Mode tools but the closed
+/// list in `excludedTools`). These tests derive the Direct Mode set from the
 /// registered schemas and compare both lists with it, so a tool added later cannot be left
 /// out silently. They also pin the track-changes default the instructions state for
 /// `open_document`.
@@ -17,9 +17,8 @@ final class Issue308DirectModeListTests: XCTestCase {
 
     /// Tools whose schema takes `source_path` without `doc_id` but which are not Direct Mode
     /// reads (closed list, as in the requirement): the file-to-file tools, described in their
-    /// own section of the instructions, and `list_custom_xml_parts`, a stub that returns `[]`
-    /// without reading the document until it is implemented (#321).
-    private static let excludedTools: Set<String> = ["classify_form", "apply_form", "list_custom_xml_parts"]
+    /// own section of the instructions.
+    private static let excludedTools: Set<String> = ["classify_form", "apply_form"]
 
     private static var repoRoot: URL {
         var url = URL(fileURLWithPath: #filePath)
