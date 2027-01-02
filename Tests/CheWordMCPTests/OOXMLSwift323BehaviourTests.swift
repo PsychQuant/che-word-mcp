@@ -373,8 +373,10 @@ final class OOXMLSwift323BehaviourTests: XCTestCase {
 
     func testInsertTextRefusesAPlaceItCannotKeep() async throws {
         let link = #"<w:p><w:r><w:t>see</w:t></w:r><w:hyperlink w:anchor="x"><w:r><w:t>link</w:t></w:r></w:hyperlink><w:r><w:t>.</w:t></w:r></w:p>"#
+        let linkOnly = #"<w:p><w:hyperlink w:anchor="x"><w:r><w:t>link</w:t></w:r></w:hyperlink></w:p>"#
         for (body, position, reason) in [
             (Self.withInsertion, 8, "inside a tracked insertion"), (link, 6, "Use a position below 4"),
+            (linkOnly, 0, "one place in it. Leave position out"),
         ] {
             let (saved, replies) = try await run(body, [
                 ("insert_text", ["paragraph_index": .int(0), "position": .int(position), "text": .string("NEW")])])

@@ -5090,7 +5090,7 @@ actor WordMCPServer {
             // 9.1 insert_text - 在指定位置插入文字
             Tool(
                 name: "insert_text",
-                description: "在指定段落的指定位置插入文字",
+                description: "在指定段落的指定位置插入文字，沿用該處的格式，段落其餘內容不變。寫入的文字不帶修訂標記；要留下修訂請用 insert_text_as_revision。拒絕、不改任何內容：位置落在追蹤插入或搬移的內部、會切開含 tab／換行／欄位字元／圖／方程式的 run、落在連結／欄位／內容控制項的文字上，以及段落含 run 之外的方程式或以 raw XML 保存的修訂。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -15591,7 +15591,8 @@ actor WordMCPServer {
         // end of its own text does not name a place.
         let ownLength = target.paragraph.textRevisionLength
         if let position, ownLength != shownLength, position >= ownLength {
-            throw ToolRefusal("insert_text: paragraph \(index) has text in a link, field or content control, so position \(position) does not name one place in it. Use a position below \(ownLength), or leave position out to add the text at the end. Nothing was changed.")
+            let way = ownLength > 0 ? "Use a position below \(ownLength), or leave" : "Leave"
+            throw ToolRefusal("insert_text: paragraph \(index) has text in a link, field or content control, so position \(position) does not name one place in it. \(way) position out to add the text at the end. Nothing was changed.")
         }
         let id: Int
         do {
