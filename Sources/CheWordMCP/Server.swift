@@ -10651,11 +10651,7 @@ actor WordMCPServer {
     /// exactly the failure mode this issue is about — so a "fallback" run's
     /// properties only count as usable if they'd actually pin a font.
     private func hasDeclaredFont(_ properties: RunProperties) -> Bool {
-        if let rFonts = properties.rFonts,
-           rFonts.ascii != nil || rFonts.hAnsi != nil || rFonts.eastAsia != nil || rFonts.cs != nil {
-            return true
-        }
-        return properties.fontName != nil
+        Self.effectiveFontAxes(properties).contains { $0 != nil }
     }
 
     /// A short, stable key distinguishing declared fonts for frequency
@@ -10663,10 +10659,23 @@ actor WordMCPServer {
     /// (bold/italic/etc. don't matter for "which font renders this text") —
     /// only the axes that determine which face Word picks.
     private func declaredFontFingerprint(_ properties: RunProperties) -> String {
-        if let rFonts = properties.rFonts {
-            return "rFonts:\(rFonts.ascii ?? "")|\(rFonts.hAnsi ?? "")|\(rFonts.eastAsia ?? "")|\(rFonts.cs ?? "")"
+        Self.effectiveFontAxes(properties).map { $0 ?? "" }.joined(separator: "|")
+    }
+
+    /// What each axis (ascii, hAnsi, eastAsia, cs) is drawn with. A theme font
+    /// wins over the named font beside it (ECMA-376 §17.3.2.26, #286);
+    /// `fontName` is written to all four axes, and only without `rFonts`.
+    static func effectiveFontAxes(_ properties: RunProperties) -> [String?] {
+        guard let rFonts = properties.rFonts else {
+            return Array(repeating: properties.fontName, count: 4)
         }
-        return "fontName:\(properties.fontName ?? "")"
+        func axis(_ theme: String?, _ named: String?) -> String? { theme.map { "theme:" + $0 } ?? named }
+        return [
+            axis(rFonts.asciiTheme, rFonts.ascii),
+            axis(rFonts.hAnsiTheme, rFonts.hAnsi),
+            axis(rFonts.eastAsiaTheme, rFonts.eastAsia),
+            axis(rFonts.csTheme, rFonts.cs),
+        ]
     }
 
     /// che-word-mcp#191 Tier 2: the most common declared-font `RunProperties`

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **字形提醒與 `update_cell` 的字型繼承認得佈景主題字型**（#286、#255）。同一軸有佈景主題字型時，它優先於旁邊寫的字型名稱（ECMA-376 §17.3.2.26）；原本查的是被蓋掉的那個名稱。
+  - `replace_text` 的字形提醒現在依文件佈景主題查出實際字型，並一路查到 `<w:docDefaults>`。佈景主題沒有寫出字型（東亞字型常是空的）時不提醒，也不改查別的字型。
+  - `update_cell` 填入沒有文字的儲存格時，只有佈景主題字型的鄰格也算有宣告字型。
 - **`format_text` 與 `update_style` 的 `font_name` 對已有 `<w:rFonts>` 的文字與樣式有效**（#285）。原本回報成功卻沒有變，因為存檔時既有的 `rFonts` 優先於新的字型；Word 產生的文件裡幾乎每個 run 都有它，只寫 `w:hint` 也算。現在四個軸（ascii、hAnsi、eastAsia、cs）都設成指定的字型，蓋住它的佈景主題字型一併移除；`as_revision: true` 也一樣，原本的字型記在 `w:rPrChange`。
 - **`add_person` 與 `update_web_settings` 第一次建立的 part 會登記進套件**（#359）。原本只把 `word/people.xml`、`word/webSettings.xml` 放進套件，`[Content_Types].xml` 沒有 Override，`word/_rels/document.xml.rels` 沒有 relationship，Word 看不到它們。兩個檔的其他位元組不變；舊版存出的檔案在下一次編輯同一個 part 時補上登記。
   - `add_person`／`update_person` 的名字含 `&`、`<`、`"` 時先跳脫再寫入，之後也找得到同一個人；原本會寫出壞掉的 XML。
