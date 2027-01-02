@@ -961,21 +961,6 @@ actor WordMCPServer {
         return ToolRefusal(message)
     }
 
-    /// #151: `search_text`/`replace_text` and friends don't go through
-    /// ooxml-swift's `InsertLocation`/internal `AnchorLookupOptions.contains`
-    /// — they work off flattened plain text directly. `AnchorLookupOptions
-    /// .contains(_:in:)` itself is `internal` to ooxml-swift (module-private,
-    /// intentionally: it backs `findBodyChildContainingText`, not a public
-    /// string-matching utility), so this re-derives the identical behavior
-    /// from the PUBLIC `canonicalizeMathScriptVariants` — same normalization
-    /// table, same result, just recomposed at the call site instead of
-    /// calling a function this module cannot see.
-    static func mathScriptAwareContains(_ haystack: String, _ needle: String, options: AnchorLookupOptions) -> Bool {
-        guard options.mathScriptInsensitive else { return haystack.contains(needle) }
-        return AnchorLookupOptions.canonicalizeMathScriptVariants(haystack)
-            .contains(AnchorLookupOptions.canonicalizeMathScriptVariants(needle))
-    }
-
     /// R8 (independent fuzzer, `rev232b` H-234-3): `insert_table`/
     /// `insert_nested_table`'s `rows`/`cols` reach `Table(rowCount:
     /// columnCount:)` (ooxml-swift `Table.init`) completely unguarded,
@@ -2040,7 +2025,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "replace_text",
-                description: "搜尋並取代文字。v2.1+ cross-run 匹配自動生效；新增 scope / regex / match_case。BREAKING: all 參數已移除（現在恆為 replace-all）。（需先 open_document）\n\n【字元選擇】表單勾選請用 ■(U+25A0) 取代 □(U+25A1)，不要用 ☑(U+2611) 或 ☒(U+2612)。實測（本機當前版本）後兩者在 Times New Roman、Arial 與常見 CJK 字型中都沒有字形；缺字形時渲染器會改用別的字型——macOS 上通常是彩色 emoji 字型，其他平台可能是符號字型或 .notdef 方框——勾選框於是與表單其餘部分不一致。本工具不會改動 run 的字型宣告，但實際繪製的字型會變——所以逐格文字比對會全對、外觀卻是錯的。\n\n【跨 run 格式】match 到的文字若橫跨多個格式不同的 run（例如「符號 run＋標籤 run」的勾選列），find／replace 等長時會自動保留各段原本的格式；不等長、regex、或同一段落內有一個以上這種跨 run match 時無法安全拆分，回傳訊息會附上 WARNING 說明格式被合併，請自行檢查該處外觀（#190）。\n\n【空白字元】find 逐字比對找不到、且含空白字元時，會自動改用去除空白後的比對再試一次（解析後的文字模型偶爾會遺失純空白 run 的內容，見 #187）；命中時回傳訊息會附上 NOTE。replace 的內容一律照字面寫入，不受這個正規化影響——即使原文那段空白已經在解析時遺失，取代後新寫入的文字仍保留您在 replace 裡給的空白。\n\n【數學上下標】#151：find 逐字（且去空白備援）都找不到、match_options.math_script_insensitive 為 true、且非 regex 時，會再試一次把 find 正規化成 ASCII 後的比對（例如 find: \"H₀\" 正規化成 \"H0\" 去比對）；命中時回傳訊息附 NOTE。這是單方向正規化（只正規化 find，不正規化文件內容），涵蓋「find 打 Unicode 上下標、文件內容是 OMML 攤平出的 ASCII」這個常見案例，不涵蓋反方向（文件內容本身就是 Unicode 上下標、find 打 ASCII）。",
+                description: "搜尋並取代文字。v2.1+ cross-run 匹配自動生效；新增 scope / regex / match_case。BREAKING: all 參數已移除（現在恆為 replace-all）。（需先 open_document）\n\n【字元選擇】表單勾選請用 ■(U+25A0) 取代 □(U+25A1)，不要用 ☑(U+2611) 或 ☒(U+2612)。實測（本機當前版本）後兩者在 Times New Roman、Arial 與常見 CJK 字型中都沒有字形；缺字形時渲染器會改用別的字型——macOS 上通常是彩色 emoji 字型，其他平台可能是符號字型或 .notdef 方框——勾選框於是與表單其餘部分不一致。本工具不會改動 run 的字型宣告，但實際繪製的字型會變——所以逐格文字比對會全對、外觀卻是錯的。\n\n【跨 run 格式】match 到的文字若橫跨多個格式不同的 run（例如「符號 run＋標籤 run」的勾選列），取代文字與 match 到的文字等長時，每個字保留原位置那個字的格式，regex 與同一段落有多個這種 match 時也一樣；不等長時整段沿用 match 起點那個 run 的格式，回傳訊息會附上 WARNING，請自行檢查該處外觀（regex 不檢查，#190）。\n\n【空白字元】find 逐字比對找不到、且含空白字元時，會自動改用去除空白後的比對再試一次（解析後的文字模型偶爾會遺失純空白 run 的內容，見 #187）；命中時回傳訊息會附上 NOTE。replace 的內容一律照字面寫入，不受這個正規化影響——即使原文那段空白已經在解析時遺失，取代後新寫入的文字仍保留您在 replace 裡給的空白。\n\n【數學上下標】#151：match_options.math_script_insensitive 為 true、且非 regex 時，find 與文件內容都忽略數學上下標與重音再比對：不論 find 打 H₀ 或 H0，文件裡的 H₀ 與 H0 都會被取代，回傳訊息附 NOTE。取代的是原文的整個字，含它的附加符號；replace 照字面寫入。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -2075,7 +2060,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "replace_text_batch",
-                description: "批次文字取代（減少 per-call round-trip，單次 save）。Replacements 依陣列順序套用（sequential），後者看到前者結果。per-item scope / regex / match_case 設定。dry_run 略過 disk save（但 in-memory doc 仍被 mutate；需 open_document 還原）。（需先 open_document）\n\n【字元選擇】同 replace_text：表單勾選用 ■(U+25A0)，勿用 ☑(U+2611) 或 ☒(U+2612)——實測（本機當前版本）在 Times New Roman、Arial 及常見 CJK 字型皆無字形，缺字形時會改用別的字型而與表單不一致。\n\n【跨 run 格式】同 replace_text：每個 item 各自判斷是否能安全保留跨 run 格式，無法保留時該行結果會附上 WARNING（#190）。\n\n【空白字元】同 replace_text：每個 item 的 find 逐字找不到、含空白時會各自嘗試去除空白後比對，命中時該行附 NOTE；replace 一律照字面寫入（#187）。",
+                description: "批次文字取代（減少 per-call round-trip，單次 save）。Replacements 依陣列順序套用（sequential），後者看到前者結果。per-item scope / regex / match_case 設定。dry_run 略過 disk save（但 in-memory doc 仍被 mutate；需 open_document 還原）。（需先 open_document）\n\n【字元選擇】同 replace_text：表單勾選用 ■(U+25A0)，勿用 ☑(U+2611) 或 ☒(U+2612)——實測（本機當前版本）在 Times New Roman、Arial 及常見 CJK 字型皆無字形，缺字形時會改用別的字型而與表單不一致。\n\n【跨 run 格式】同 replace_text：等長時每個字保留原位置的格式，不等長而格式被合併時該行結果會附上 WARNING（#190）。\n\n【空白字元】同 replace_text：每個 item 的 find 逐字找不到、含空白時會各自嘗試去除空白後比對，命中時該行附 NOTE；replace 一律照字面寫入（#187）。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -2086,7 +2071,7 @@ actor WordMCPServer {
                         "match_options": Self.matchOptionsSchema,
                         "replacements": .object([
                             "type": .string("array"),
-                            "description": .string("取代清單。每項 format: { find: string, replace: string, scope?: 'body'|'all', regex?: bool, match_case?: bool, match_options?: object }。item-level 設定 override default（見 replace_text 的 match_options 說明，含單方向正規化的限制）。"),
+                            "description": .string("取代清單。每項 format: { find: string, replace: string, scope?: 'body'|'all', regex?: bool, match_case?: bool, match_options?: object }。item-level 設定 override default（見 replace_text 的 match_options 說明）。"),
                             "items": .object([
                                 "type": .string("object"),
                                 "properties": .object([
@@ -5062,7 +5047,7 @@ actor WordMCPServer {
             // 9.3 search_text - 搜尋文字並返回位置
             Tool(
                 name: "search_text",
-                description: "在文件中搜尋指定文字，返回所有符合的位置（支援 Direct Mode）。巢狀表格內容也會被搜尋，座標會標成「Table N, row R, col C > nested table K, row r, col c」（#188）。逐字比對找不到、且 query 含空白時，會自動改用去除空白後的比對再試一次；命中時結果會標註「(normalized match ...)」——解析後的文字模型偶爾會遺失純空白 run 的內容（已知的上游解析限制，見 #187），這個備援讓從原始 XML／pandoc／python-docx 擷取出來、含空白的查詢字串仍能命中，但回報的座標／文字仍以（可能已遺失空白的）解析後文字為準。#151：逐字比對找不到、且 match_options.math_script_insensitive 為 true 時，會另外試一次 Unicode 數學上下標正規化後的比對；命中時標註「(matched_form: math_script_normalized ...)」，此時 position／text 是正規化後字串的座標，不是原始 run 文字（只在逐字與空白備援都落空時才嘗試，避免同一筆命中被算兩次）。",
+                description: "在文件中搜尋指定文字，返回所有符合的位置（支援 Direct Mode）。巢狀表格內容也會被搜尋，座標會標成「Table N, row R, col C > nested table K, row r, col c」（#188）。逐字比對找不到、且 query 含空白時，會自動改用去除空白後的比對再試一次；命中時結果會標註「(normalized match ...)」——解析後的文字模型偶爾會遺失純空白 run 的內容（已知的上游解析限制，見 #187），這個備援讓從原始 XML／pandoc／python-docx 擷取出來、含空白的查詢字串仍能命中，但回報的座標／文字仍以（可能已遺失空白的）解析後文字為準。#151：match_options.math_script_insensitive 為 true 時，查詢與文件內容都忽略數學上下標與重音再比對，H₀ 與 H0 互相找得到；和查詢字面不同的命中標註「(matched_form: math_script_normalized ...)」。position 與文字一律是文件原文的。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -5431,7 +5416,7 @@ actor WordMCPServer {
             // 9.16 search_text_with_formatting - 搜尋文字並顯示格式
             Tool(
                 name: "search_text_with_formatting",
-                description: "搜尋文字並返回匹配位置及其格式標記（粗體、斜體、顏色等）。#151：逐字比對找不到、且 match_options.math_script_insensitive 為 true 時，會另外試一次 Unicode 數學上下標正規化後的比對（context 會標成正規化後座標）。",
+                description: "搜尋文字並返回匹配位置及其格式標記（粗體、斜體、顏色等）。#151：match_options.math_script_insensitive 為 true 時，查詢與文件內容都忽略數學上下標與重音再比對，H₀ 與 H0 互相找得到；和查詢字面不同的命中會標註，context 是文件原文。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -9435,351 +9420,74 @@ actor WordMCPServer {
         return "Deleted paragraph at index \(index)"
     }
 
-    // MARK: - #190: cross-run replace format preservation
-    //
-    // ooxml-swift's `TextReplacementEngine` (a dependency this repo does not
-    // modify) flattens a paragraph's runs, finds matches, and splices the
-    // replacement back in. For a match spanning more than one run, the whole
-    // replacement text lands in the *starting* run — inheriting only that
-    // run's `rPr` — while every other matched run is emptied out, discarding
-    // its own `rPr` for good. A form's checkbox-glyph run and its label run
-    // commonly declare different fonts (`ascii`/`hAnsi`/`cs` for the glyph,
-    // `eastAsia` for the CJK label); replacing "□免除審查" with "■免除審査"
-    // silently turns "免除審査" from 標楷體 into whatever the glyph run
-    // declares (or docDefaults, if it doesn't declare `eastAsia` at all).
-    // `get_tables`/cell-text comparisons never catch this — the text is
-    // correct, only the run structure carrying it changed.
-    //
-    // Repair strategy (implemented entirely in che-word-mcp, calling
-    // `doc.replaceText` unchanged for the actual mutation):
-    // 1. Before the call, scan `doc.body.children` (body paragraphs +
-    //    top-level table cells — not headers/footers/footnotes/endnotes,
-    //    not hyperlink/fieldSimple/contentControl-wrapped runs, not nested
-    //    tables) for matches whose span crosses more than one run with
-    //    genuinely different `rPr`.
-    // 2. A match is repairable when (a) it is the *only* cross-run match in
-    //    that paragraph's run array (so post-mutation run-array positions
-    //    stay predictable without re-deriving them — see `applyCrossRunRepair`),
-    //    (b) `find.count == replacement.count` (a same-length swap, the
-    //    checkbox-toggle shape — for anything else, splitting the
-    //    replacement back onto the original run boundaries has no
-    //    well-defined mapping), and (c) every run strictly between the
-    //    match's first and last run is a plain, removable text run (mirrors
-    //    `TextReplacementEngine`'s own removal predicate — anything else
-    //    would leave the post-mutation run count different from what this
-    //    repair layer assumes).
-    // 3. Call `doc.replaceText` — unchanged, still delegates every surface
-    //    (hyperlinks, tables, headers, content controls, OMML boundaries,
-    //    comment-reference preservation) to the dependency.
-    // 4. For each repairable match, replace the two resulting runs (the
-    //    engine never removes a run for a 2-run-adjacent match, and any
-    //    fully-removable middle runs collapse to exactly one survivor
-    //    alongside the start run — see the proof in `applyCrossRunRepair`)
-    //    with fresh runs built directly from the *original* per-run text
-    //    lengths and `rPr`, sliced out of the (same-length) replacement.
-    // Anything not repairable (different lengths, `regex: true`, more than
-    // one cross-run match in the same paragraph, or a non-removable run in
-    // the middle) keeps the old collapsing behaviour, but the tool's return
-    // string says so instead of staying silent.
+    // MARK: - #190: formatting merged by a replacement
 
-    /// One physical run's slice of a repairable cross-run match: the
-    /// (unmatched) text on either side of the match that this run
-    /// contributed, how many matched characters it contributed, and the
-    /// run's own *original* `RunProperties` (captured before any mutation).
-    private struct CrossRunRepairSegment {
-        let prefix: String
-        let matchedLength: Int
-        let suffix: String
-        let properties: RunProperties
-    }
-
-    /// A single cross-run match's repair recipe. `startRunIndex` is the
-    /// match's first run's index in the *original* (pre-`doc.replaceText`)
-    /// run array — see `applyCrossRunRepair` for why that's still the right
-    /// anchor after the dependency call has run.
-    // `@unchecked`: it holds values only. The library does not mark the type of a run's properties `Sendable`.
-    private struct CrossRunRepairPlan: @unchecked Sendable {
-        let startRunIndex: Int
-        let segments: [CrossRunRepairSegment]
-    }
-
-    /// Mirrors `TextReplacementEngine`'s own (private) `isTextRun` predicate:
-    /// a run whose `text` is what actually gets flattened/matched (no field
-    /// code, no drawing).
-    private func isMutableTextRun(_ run: Run) -> Bool {
-        run.rawXML == nil && run.drawing == nil
-    }
-
-    /// Mirrors the engine's removal predicate for runs strictly between a
-    /// match's first and last run: only a plain text run with no structural
-    /// payload (`<w:commentReference>` etc.) is removed; anything else
-    /// survives, and this repair layer refuses to guess the resulting index.
-    private func isRemovableMiddleRun(_ run: Run) -> Bool {
-        isMutableTextRun(run) && (run.rawElements?.isEmpty ?? true)
-    }
-
-    /// Read-only mirror of `TextReplacementEngine.flattenRuns`: the flat
-    /// matchable text plus a per-character `(runIdx, offsetInRun)` map.
-    private func flattenRunsForRepairScan(_ runs: [Run]) -> (flat: String, map: [(runIdx: Int, offset: Int)]) {
-        var flat = ""
-        var map: [(runIdx: Int, offset: Int)] = []
-        for (runIdx, run) in runs.enumerated() where isMutableTextRun(run) {
-            for (charIdx, _) in run.text.enumerated() {
-                map.append((runIdx, charIdx))
-            }
-            flat += run.text
-        }
-        return (flat, map)
-    }
-
-    /// Plans the repair (if any) for one paragraph's/cell's `runs` array.
-    /// Returns the plan (nil when nothing is repairable) and the count of
-    /// cross-run matches whose span has genuinely differing formatting but
-    /// could NOT be repaired — the caller aggregates this into the tool's
-    /// warning.
-    private func planCrossRunRepair(
-        runs: [Run], find: String, replacementLength: Int, matchCase: Bool
-    ) -> (plan: CrossRunRepairPlan?, unrepairedFormatAffecting: Int) {
-        guard !find.isEmpty else { return (nil, 0) }
-        let (flat, map) = flattenRunsForRepairScan(runs)
-        guard !flat.isEmpty else { return (nil, 0) }
-        let cmpOptions: String.CompareOptions = matchCase ? [] : [.caseInsensitive]
-
-        struct RawMatch { let sRunIdx: Int; let eRunIdx: Int; let sOffset: Int; let eOffsetExclusive: Int }
-        var rawMatches: [RawMatch] = []
-        var searchStart = flat.startIndex
-        while searchStart < flat.endIndex,
-              let range = flat.range(of: find, options: cmpOptions, range: searchStart..<flat.endIndex) {
-            defer { searchStart = range.upperBound }
-            let startCharIdx = flat.distance(from: flat.startIndex, to: range.lowerBound)
-            let endCharIdx = flat.distance(from: flat.startIndex, to: range.upperBound)
-            guard startCharIdx < map.count else { continue }
-            let (sRunIdx, sOffset) = map[startCharIdx]
-            let eRunIdx: Int
-            let eOffsetExclusive: Int
-            if endCharIdx < map.count {
-                (eRunIdx, eOffsetExclusive) = map[endCharIdx]
-            } else {
-                let lastTextRunIdx = runs.lastIndex(where: isMutableTextRun) ?? sRunIdx
-                eRunIdx = lastTextRunIdx
-                eOffsetExclusive = runs[lastTextRunIdx].text.count
-            }
-            rawMatches.append(RawMatch(sRunIdx: sRunIdx, eRunIdx: eRunIdx, sOffset: sOffset, eOffsetExclusive: eOffsetExclusive))
-        }
-
-        // R2 review Finding 5: when a match's last character is exactly the
-        // last character of a run, `map[endCharIdx]` (one index past the
-        // match) resolves to offset 0 of the NEXT run — a run the match
-        // never actually touches. Using that raw `eRunIdx` to decide "does
-        // this match span multiple differently-formatted runs" would
-        // over-include that untouched neighbour. `effectiveEndRunIndex` is
-        // the last run the match actually has any characters in; used ONLY
-        // for classification (is this a cross-run match at all? does
-        // formatting genuinely differ across it?) below. Segment-building
-        // further down deliberately keeps using the raw `eRunIdx`/
-        // `eOffsetExclusive` — that already matches `TextReplacementEngine`'s
-        // own post-mutation run layout exactly (confirmed against a real
-        // binary: the spillover run's prefix/suffix math reconstructs it
-        // byte-unchanged either way), so narrowing it there would be an
-        // unnecessary, unproven behaviour change to already-correct code.
-        func effectiveEndRunIndex(_ m: RawMatch) -> Int {
-            (m.eOffsetExclusive == 0 && m.eRunIdx > m.sRunIdx) ? m.eRunIdx - 1 : m.eRunIdx
-        }
-
-        let crossRunMatches = rawMatches.filter { effectiveEndRunIndex($0) > $0.sRunIdx }
-        guard !crossRunMatches.isEmpty else { return (nil, 0) }
-
-        func spanFormatDiffers(_ m: RawMatch) -> Bool {
-            let props = (m.sRunIdx...effectiveEndRunIndex(m)).map { runs[$0].properties }
-            return props.dropFirst().contains { $0 != props[0] }
-        }
-        let formatAffectingCount = crossRunMatches.filter(spanFormatDiffers).count
-
-        // Repair is only attempted when there is exactly ONE cross-run match
-        // in this run array: `doc.replaceText` processes matches within a
-        // paragraph right-to-left, so an earlier (lower-index) match's run
-        // positions stay valid after a later match's removal — but only if
-        // there IS no later match to interact with. Two-or-more cross-run
-        // matches in the same paragraph fall back to "detect and warn"
-        // rather than risk mis-tracking a shifted index.
-        guard crossRunMatches.count == 1, let match = crossRunMatches.first, spanFormatDiffers(match) else {
-            return (nil, formatAffectingCount)
-        }
-        guard find.count == replacementLength else { return (nil, formatAffectingCount) }
-        if match.eRunIdx - match.sRunIdx > 1 {
-            for idx in (match.sRunIdx + 1)..<match.eRunIdx where !isRemovableMiddleRun(runs[idx]) {
-                return (nil, formatAffectingCount)
+    /// How many matches of `find` cross runs with different formatting and
+    /// will be replaced by a text of another length. ooxml-swift keeps each
+    /// character's formatting when the lengths are equal (since 3.23.0,
+    /// PsychQuant/ooxml-swift#193); otherwise the whole replacement takes the
+    /// formatting of the run the match starts in, and the caller is told.
+    /// Counts body paragraphs and table cells; a regular expression, and text
+    /// in links, simple fields, inline content controls and the other parts,
+    /// are not checked.
+    private func countMergedFormatting(
+        in children: [BodyChild], find: String, replacement: String, options: ReplaceOptions
+    ) -> Int {
+        func count(in paragraphs: [Paragraph]) -> Int {
+            paragraphs.reduce(0) { total, paragraph in
+                let (flat, map) = TextReplacementEngine.flattenRuns(paragraph.runs)
+                let matches = literalMatches(
+                    of: find, in: flat, caseSensitive: options.matchCase,
+                    mathScriptInsensitive: options.mathScriptInsensitive)
+                return total + matches.filter { match in
+                    guard match.range.count != replacement.count, match.range.upperBound <= map.count else { return false }
+                    let first = paragraph.runs[map[match.range.lowerBound].runIdx].properties
+                    return map[match.range].contains { paragraph.runs[$0.runIdx].properties != first }
+                }.count
             }
         }
-
-        var segments: [CrossRunRepairSegment] = []
-        for idx in match.sRunIdx...match.eRunIdx {
-            let text = runs[idx].text
-            let prefix = idx == match.sRunIdx ? String(text.prefix(match.sOffset)) : ""
-            let matchedLength: Int
-            if idx == match.sRunIdx {
-                matchedLength = text.count - match.sOffset
-            } else if idx == match.eRunIdx {
-                matchedLength = match.eOffsetExclusive
-            } else {
-                matchedLength = text.count
-            }
-            let suffix = idx == match.eRunIdx ? String(text.suffix(text.count - match.eOffsetExclusive)) : ""
-            segments.append(CrossRunRepairSegment(
-                prefix: prefix, matchedLength: max(0, matchedLength), suffix: suffix, properties: runs[idx].properties
-            ))
-        }
-        return (CrossRunRepairPlan(startRunIndex: match.sRunIdx, segments: segments), 0)
-    }
-
-    /// Applies a repair plan to the run array *after* `doc.replaceText` has
-    /// already mutated it.
-    ///
-    /// Why `plan.startRunIndex` is still the right position: the plan is the
-    /// only cross-run match in this run array (guaranteed by
-    /// `planCrossRunRepair`), so nothing else in this array shifted indices
-    /// around it. The engine's own splice (see `TextReplacementEngine.
-    /// applyOneReplacement`) leaves exactly two runs spanning the match: for
-    /// an adjacent 2-run match it never removes anything, and for a wider
-    /// span every strictly-between run is removable-by-construction (also
-    /// guaranteed by the plan), so exactly one run remains between the start
-    /// and end positions after removal. Either way, post-mutation, the
-    /// match's collapsed result occupies exactly `[startRunIndex,
-    /// startRunIndex + 1]` — the "start run holding prefix + full
-    /// replacement" and "end run holding the suffix".
-    @discardableResult
-    private func applyCrossRunRepair(runs: inout [Run], plan: CrossRunRepairPlan, replacement: String) -> Bool {
-        let endPos = plan.startRunIndex + 1
-        guard plan.startRunIndex >= 0, endPos < runs.count else { return false }
-
-        var cursor = replacement.startIndex
-        var newRuns: [Run] = []
-        for segment in plan.segments {
-            guard let sliceEnd = replacement.index(cursor, offsetBy: segment.matchedLength, limitedBy: replacement.endIndex) else {
-                return false
-            }
-            let slice = String(replacement[cursor..<sliceEnd])
-            cursor = sliceEnd
-            let text = segment.prefix + slice + segment.suffix
-            guard !text.isEmpty else { continue }
-            newRuns.append(Run(text: text, properties: segment.properties))
-        }
-        // R2 review Finding 6: `planCrossRunRepair`'s `find.count ==
-        // replacementLength` guard is the only thing that currently
-        // guarantees every character of `replacement` gets consumed by the
-        // segments above — this is a second, independent check at the
-        // point of use, so a future change that loosens or bypasses that
-        // upstream guard (e.g. to attempt regex repair) fails loudly here
-        // instead of silently truncating `replacement`'s trailing
-        // characters. Mutation-testing this guard away (temporarily, while
-        // developing R2) confirmed it is currently reachable and would
-        // otherwise silently drop text with no error.
-        guard cursor == replacement.endIndex else { return false }
-        guard !newRuns.isEmpty else { return false }
-        runs.replaceSubrange(plan.startRunIndex...endPos, with: newRuns)
-        return true
-    }
-
-    /// Visits every direct `runs` array under `children` in a stable,
-    /// deterministic order (body paragraphs, then top-level table cells'
-    /// paragraphs row-major, recursing through block-level content
-    /// controls) — the SAME order for a read-only pre-scan and a later
-    /// mutating pass, so a positional index computed in one pass still
-    /// identifies the same run array in the other. Deliberately does not
-    /// descend into `cell.nestedTables` (#188 territory) or into
-    /// hyperlink/fieldSimple/alternateContent/contentControl-inline runs —
-    /// #190's repair layer is scoped to the surfaces `update_cell` and
-    /// `search_text` already treat as the primary editing surface.
-    private func forEachDirectRunsArray(
-        in children: inout [BodyChild], index: inout Int, action: (Int, inout [Run]) -> Void
-    ) {
-        for i in children.indices {
-            switch children[i] {
-            case .paragraph(var para):
-                action(index, &para.runs)
-                children[i] = .paragraph(para)
-                index += 1
-            case .table(var table):
-                for r in table.rows.indices {
-                    for c in table.rows[r].cells.indices {
-                        for p in table.rows[r].cells[c].paragraphs.indices {
-                            action(index, &table.rows[r].cells[c].paragraphs[p].runs)
-                            index += 1
-                        }
-                    }
-                }
-                children[i] = .table(table)
-            case .contentControl(let metadata, var inner):
-                forEachDirectRunsArray(in: &inner, index: &index, action: action)
-                children[i] = .contentControl(metadata, children: inner)
-            case .bookmarkMarker, .rawBlockElement:
-                continue
-            }
-        }
-    }
-
-    /// Runs `doc.replaceText` with the #190 cross-run format repair layered
-    /// on top. `doc.replaceText` itself is called unchanged. Returns the
-    /// dependency's own replacement count plus how many matches this layer
-    /// repaired and how many it detected as collapsed-but-unrepairable.
-    private func replaceTextPreservingCrossRunFormat(
-        doc: inout WordDocument, find: String, replacement: String, options: ReplaceOptions
-    ) throws -> (count: Int, repaired: Int, collapsedUnrepaired: Int) {
-        guard !options.regex else {
-            // Regex repair isn't attempted (#190 documented limitation —
-            // per-match matched text can vary in length even when `find`
-            // doesn't, so the length gate below can't be evaluated up
-            // front). Behaviour is unchanged from before #190.
-            let count = try doc.replaceText(find: find, with: replacement, options: options)
-            return (count, 0, 0)
-        }
-
-        var repairPlans: [Int: CrossRunRepairPlan] = [:]
-        var collapsedUnrepaired = 0
-        var scanChildren = doc.body.children
-        var scanIndex = 0
-        forEachDirectRunsArray(in: &scanChildren, index: &scanIndex) { idx, runs in
-            let (plan, unrepaired) = self.planCrossRunRepair(
-                runs: runs, find: find, replacementLength: replacement.count, matchCase: options.matchCase
-            )
-            if let plan { repairPlans[idx] = plan }
-            collapsedUnrepaired += unrepaired
-        }
-
-        let count = try doc.replaceText(find: find, with: replacement, options: options)
-
-        var repaired = 0
-        if !repairPlans.isEmpty {
-            var applyIndex = 0
-            forEachDirectRunsArray(in: &doc.body.children, index: &applyIndex) { idx, runs in
-                guard let plan = repairPlans[idx] else { return }
-                if self.applyCrossRunRepair(runs: &runs, plan: plan, replacement: replacement) {
-                    repaired += 1
-                } else {
-                    collapsedUnrepaired += 1
+        func count(in table: Table) -> Int {
+            table.rows.reduce(0) { total, row in
+                total + row.cells.reduce(0) { cells, cell in
+                    cells + count(in: cell.paragraphs) + cell.nestedTables.reduce(0) { $0 + count(in: $1) }
                 }
             }
         }
-
-        return (count, repaired, collapsedUnrepaired)
+        return children.reduce(0) { total, child in
+            switch child {
+            case .paragraph(let paragraph): return total + count(in: [paragraph])
+            case .table(let table): return total + count(in: table)
+            case .contentControl(_, let inner):
+                return total + countMergedFormatting(in: inner, find: find, replacement: replacement, options: options)
+            case .bookmarkMarker, .rawBlockElement: return total
+            }
+        }
     }
 
-    /// Builds the human-readable suffix #190 adds to `replace_text` /
-    /// `replace_text_batch` result strings.
-    private func crossRunRepairSummary(repaired: Int, collapsedUnrepaired: Int) -> String {
-        var suffix = ""
-        if repaired > 0 {
-            suffix += "; preserved per-run formatting across \(repaired) cross-run match(es)"
+    private struct ReplaceOutcome {
+        var count: Int
+        var mergedFormatting: Int
+        var usedNormalizedFallback = false
+
+        /// What the result line adds after the number of replacements.
+        func notes(options: ReplaceOptions) -> String {
+            var notes = ""
+            if mergedFormatting > 0 {
+                notes += "; WARNING: \(mergedFormatting) cross-run match(es) spanned runs with different formatting and could not be format-preserved — the merged text inherited only the first run's formatting. Please verify manually."
+            }
+            if usedNormalizedFallback {
+                notes += "; NOTE: literal text had no match, used whitespace-normalized matching instead (#187) — a whitespace-only run may be missing from the parsed document; please verify the surrounding layout"
+            }
+            if count > 0, options.mathScriptInsensitive, !options.regex {
+                notes += "; NOTE: matched with match_options.math_script_insensitive normalization on both sides (#151) — text that differs from 'find' only in math sub/superscripts or accents was replaced too"
+            }
+            return notes
         }
-        if collapsedUnrepaired > 0 {
-            suffix += "; WARNING: \(collapsedUnrepaired) cross-run match(es) spanned runs with different formatting and could not be format-preserved — the merged text inherited only the first run's formatting. Please verify manually."
-        }
-        return suffix
     }
 
-    /// #187: `replaceTextPreservingCrossRunFormat` (the #190 layer) with a
-    /// whitespace-normalized retry on top, for the same reason `search_text`
-    /// has one (see that tool's doc comment for the confirmed root cause).
+    /// `doc.replaceText` with a whitespace-normalized retry on top (#187), for
+    /// the same reason `search_text` has one (see that tool's doc comment for
+    /// the confirmed root cause).
     ///
     /// Only attempted when the literal call replaces zero occurrences AND
     /// `find` contains whitespace — an already-working replace (the common
@@ -9787,74 +9495,34 @@ actor WordMCPServer {
     ///
     /// `find` is normalized for the retry (stripped of whitespace, to match
     /// what the lossy parsed model actually contains) but `replacement` is
-    /// passed through **unstripped** — deliberately. The replacement text is
-    /// written fresh into the typed model, not re-parsed through the same
-    /// Foundation `XMLDocument` code path that lost the original whitespace,
-    /// so a caller's intended spacing in `replacement` survives correctly
-    /// into the saved file even though the *matched* text's original spacing
-    /// could not be recovered. Regex retries aren't attempted — a stripped
-    /// pattern doesn't have a well-defined relationship to the original
-    /// pattern's semantics.
+    /// passed through **unstripped** — deliberately: a caller's intended
+    /// spacing in `replacement` belongs in the saved file even though the
+    /// *matched* text's original spacing could not be recovered. Regex
+    /// retries aren't attempted — a stripped pattern doesn't have a
+    /// well-defined relationship to the original pattern's semantics.
     ///
     /// **Consistency with `search_text` (R2 review Finding 3)**: the retry
     /// compares `stripWhitespace(find)` against the runs' own unstripped
-    /// text (via `doc.replaceText` → `TextReplacementEngine`) — never a
-    /// stripped copy of the document's text. `search_text`'s fallback was
-    /// changed to perform the identical comparison, so for the same
-    /// find/query against the same document, both tools now always agree on
-    /// whether a normalized match exists.
+    /// text, as `search_text`'s fallback does, so for the same find/query
+    /// against the same document both tools agree on whether a normalized
+    /// match exists.
     private func replaceTextWithWhitespaceFallback(
-        doc: inout WordDocument, find: String, replacement: String, options: ReplaceOptions,
-        matchOptions: AnchorLookupOptions = .exact
-    ) throws -> (count: Int, repaired: Int, collapsedUnrepaired: Int, usedNormalizedFallback: Bool, usedMathScriptFallback: Bool) {
-        let (count, repaired, collapsedUnrepaired) = try replaceTextPreservingCrossRunFormat(
-            doc: &doc, find: find, replacement: replacement, options: options
-        )
-        if count == 0, !options.regex, find.contains(where: isWhitespaceCharacter) {
-            let strippedFind = stripWhitespace(find)
-            if !strippedFind.isEmpty, strippedFind != find {
-                let (retryCount, retryRepaired, retryCollapsed) = try replaceTextPreservingCrossRunFormat(
-                    doc: &doc, find: strippedFind, replacement: replacement, options: options
-                )
-                if retryCount > 0 {
-                    return (retryCount, retryRepaired, retryCollapsed, true, false)
-                }
-                // Normalizing didn't help either — fall through to try the
-                // math-script fallback below (or report the original zero).
-            }
+        doc: inout WordDocument, find: String, replacement: String, options: ReplaceOptions
+    ) throws -> ReplaceOutcome {
+        func replace(_ find: String) throws -> ReplaceOutcome {
+            let merged = options.regex ? 0 : countMergedFormatting(
+                in: doc.body.children, find: find, replacement: replacement, options: options)
+            let count = try doc.replaceText(find: find, with: replacement, options: options)
+            return ReplaceOutcome(count: count, mergedFormatting: count > 0 ? merged : 0)
         }
-        // #151: math-script fallback — same "only tried when the literal
-        // pass found nothing" gating as the whitespace fallback above, tried
-        // AFTER it (not instead of), since #90's core case (an anchor typed
-        // with the Unicode glyph, e.g. `H₀`, against an OMML-flattened ASCII
-        // haystack like `H0`) is a DIFFERENT kind of mismatch than missing
-        // whitespace. This canonicalizes ONLY `find`, not the document's
-        // haystack — unlike the anchor-based tools above (which get true
-        // BIDIRECTIONAL matching for free from ooxml-swift's internal
-        // `AnchorLookupOptions.contains`), `replace_text` has to hand a
-        // literal string to `replaceTextPreservingCrossRunFormat` (which
-        // needs an exact byte-range to splice), and there is no public
-        // ooxml-swift API to search a haystack in canonicalized space and
-        // get back an original-space range. This ONE-DIRECTIONAL retry
-        // therefore only helps when the caller's `find` needed
-        // canonicalizing to become ASCII — the common case, since OMML
-        // flatten emits ASCII (`H0`, not `H₀`) per ooxml-swift's own
-        // documented Path-B design choice — NOT the reverse case (a plain
-        // text run genuinely contains a literal Unicode subscript character
-        // and the caller searched with the ASCII form). That residual gap
-        // is intentional and documented in #151's report, not an oversight.
-        if count == 0, matchOptions.mathScriptInsensitive, !options.regex {
-            let canonFind = AnchorLookupOptions.canonicalizeMathScriptVariants(find)
-            if !canonFind.isEmpty, canonFind != find {
-                let (retryCount, retryRepaired, retryCollapsed) = try replaceTextPreservingCrossRunFormat(
-                    doc: &doc, find: canonFind, replacement: replacement, options: options
-                )
-                if retryCount > 0 {
-                    return (retryCount, retryRepaired, retryCollapsed, false, true)
-                }
-            }
-        }
-        return (count, repaired, collapsedUnrepaired, false, false)
+        let outcome = try replace(find)
+        guard outcome.count == 0, !options.regex, find.contains(where: isWhitespaceCharacter) else { return outcome }
+        let strippedFind = stripWhitespace(find)
+        guard !strippedFind.isEmpty, strippedFind != find else { return outcome }
+        var retry = try replace(strippedFind)
+        guard retry.count > 0 else { return outcome }
+        retry.usedNormalizedFallback = true
+        return retry
     }
 
     /// replace_text MCP tool — now flatten-then-map + scope + regex.
@@ -9873,10 +9541,9 @@ actor WordMCPServer {
     ///   the returned count, or use a regex with an anchor).
     /// - Cross-run matches now succeed (previously failed silently).
     /// - #190: a same-length cross-run match (e.g. toggling a checkbox glyph
-    ///   next to a label run) now preserves each surviving character's
-    ///   original `rPr` instead of collapsing to the first run's formatting;
-    ///   an unrepairable cross-run merge is now disclosed in the return
-    ///   string instead of staying silent.
+    ///   next to a label run) keeps each character's formatting (done by
+    ///   ooxml-swift); a cross-run merge of another length is disclosed in
+    ///   the return string.
     private func replaceText(args: [String: Value]) async throws -> String {
         guard let docId = args["doc_id"]?.stringValue else {
             throw WordError.missingParameter("doc_id")
@@ -9904,29 +9571,22 @@ actor WordMCPServer {
         // #151: parsed unconditionally, same reasoning as elsewhere.
         let matchOptions = try Self.parseAnchorLookupOptions(args, tool: "replace_text")
 
-        let options = ReplaceOptions(scope: scope, regex: regex, matchCase: matchCase)
+        let options = ReplaceOptions(scope: scope, regex: regex, matchCase: matchCase,
+                                     mathScriptInsensitive: matchOptions.mathScriptInsensitive)
         do {
-            let (count, repaired, collapsedUnrepaired, usedNormalizedFallback, usedMathScriptFallback) = try replaceTextWithWhitespaceFallback(
-                doc: &doc, find: find, replacement: replace, options: options, matchOptions: matchOptions
-            )
+            let outcome = try replaceTextWithWhitespaceFallback(
+                doc: &doc, find: find, replacement: replace, options: options)
             try await storeDocument(doc, for: docId)
             // #255: wire #189's glyph-coverage probe into the #192 advisory
             // channel. Only when something actually changed, and only for
             // `.noGlyph` verdicts — see `GlyphCoverageAdvisory.swift`.
-            if count > 0 {
+            if outcome.count > 0 {
                 for message in glyphCoverageAdvisories(doc: doc, replacement: replace, scope: scope) {
                     recordAdvisory(message)
                 }
             }
             let scopeLabel = scope == .all ? " (scope: all)" : ""
-            let repairSummary = crossRunRepairSummary(repaired: repaired, collapsedUnrepaired: collapsedUnrepaired)
-            let normalizedNote = usedNormalizedFallback
-                ? "; NOTE: literal text had no match, used whitespace-normalized matching instead (#187) — a whitespace-only run may be missing from the parsed document; please verify the surrounding layout"
-                : ""
-            let mathScriptNote = usedMathScriptFallback
-                ? "; NOTE: literal text had no match, used match_options.math_script_insensitive normalization instead (#151) — 'find' was canonicalized to match the document's flattened form, not the other way around"
-                : ""
-            return "Replaced \(count) occurrence(s) of '\(find)' with '\(replace)'\(scopeLabel)\(repairSummary)\(normalizedNote)\(mathScriptNote)"
+            return "Replaced \(outcome.count) occurrence(s) of '\(find)' with '\(replace)'\(scopeLabel)\(outcome.notes(options: options))"
         } catch ReplaceError.invalidRegex(let pattern) {
             throw ToolRefusal("invalid regex pattern '\(pattern)'")
         }
@@ -10087,7 +9747,6 @@ actor WordMCPServer {
                 if stopOnFirstFailure { break } else { continue }
             }
             let scope: ReplaceScope = (scopeString == "all") ? .all : .bodyAndTables
-            let options = ReplaceOptions(scope: scope, regex: regex, matchCase: matchCase)
             // #151: per-item override, same soft-fail shape as `scope` above.
             let itemMatchOptions: AnchorLookupOptions
             do {
@@ -10100,13 +9759,15 @@ actor WordMCPServer {
                 if stopOnFirstFailure { break } else { continue }
             }
 
+            let options = ReplaceOptions(scope: scope, regex: regex, matchCase: matchCase,
+                                         mathScriptInsensitive: itemMatchOptions.mathScriptInsensitive)
+
             do {
-                let (count, repaired, collapsedUnrepaired, usedNormalizedFallback, usedMathScriptFallback) = try replaceTextWithWhitespaceFallback(
-                    doc: &doc, find: find, replacement: replace, options: options, matchOptions: itemMatchOptions
-                )
+                let outcome = try replaceTextWithWhitespaceFallback(
+                    doc: &doc, find: find, replacement: replace, options: options)
                 // #255: same wiring as `replace_text` — see that call site's
                 // comment and `GlyphCoverageAdvisory.swift`.
-                if count > 0 {
+                if outcome.count > 0 {
                     for message in glyphCoverageAdvisories(doc: doc, replacement: replace, scope: scope)
                     where !recordedGlyphAdvisories.contains(message) {
                         recordedGlyphAdvisories.insert(message)
@@ -10114,10 +9775,8 @@ actor WordMCPServer {
                     }
                 }
                 results.append([
-                    "index": idx, "find": find, "replaced_count": count,
-                    "cross_run_repaired": repaired, "cross_run_collapsed_unrepaired": collapsedUnrepaired,
-                    "used_normalized_fallback": usedNormalizedFallback,
-                    "used_math_script_fallback": usedMathScriptFallback,
+                    "index": idx, "find": find, "replaced_count": outcome.count,
+                    "notes": outcome.notes(options: options),
                 ])
                 succeeded += 1
             } catch ReplaceError.invalidRegex(let pattern) {
@@ -10150,17 +9809,8 @@ actor WordMCPServer {
             } else {
                 let find = r["find"] as? String ?? ""
                 let count = r["replaced_count"] as? Int ?? 0
-                let repaired = r["cross_run_repaired"] as? Int ?? 0
-                let collapsedUnrepaired = r["cross_run_collapsed_unrepaired"] as? Int ?? 0
-                let usedNormalizedFallback = r["used_normalized_fallback"] as? Bool ?? false
-                let normalizedNote = usedNormalizedFallback
-                    ? "; NOTE: used whitespace-normalized matching (#187)"
-                    : ""
-                let usedMathScriptFallback = r["used_math_script_fallback"] as? Bool ?? false
-                let mathScriptNote = usedMathScriptFallback
-                    ? "; NOTE: used match_options.math_script_insensitive normalization (#151)"
-                    : ""
-                summary += "  [\(idx)] '\(find)' → \(count) replaced\(crossRunRepairSummary(repaired: repaired, collapsedUnrepaired: collapsedUnrepaired))\(normalizedNote)\(mathScriptNote)\n"
+                let notes = r["notes"] as? String ?? ""
+                summary += "  [\(idx)] '\(find)' → \(count) replaced\(notes)\n"
             }
         }
         return summary
@@ -15607,90 +15257,31 @@ actor WordMCPServer {
             let startPosition: Int
             let text: String
             let normalized: Bool
-            /// #151: true when this hit was only found via
-            /// `match_options.math_script_insensitive` canonicalization —
-            /// `startPosition`/`text` are then in the CANONICALIZED string's
-            /// coordinate space (e.g. an `X̄`'s combining macron is stripped),
-            /// not the original run text, since mapping a canonicalized range
-            /// back to original byte offsets is not implemented.
+            /// #151: found only because `match_options.math_script_insensitive`
+            /// folds sub/superscripts and accents.
             let mathScriptMatch: Bool
         }
 
         var results: [SearchResult] = []
 
-        func searchInParagraph(_ para: Paragraph, location: String) {
+        // `normalized` marks the #187 fallback pass (R2 review Finding 3
+        // hardening): it compares the whitespace-stripped query against the
+        // paragraph's RAW (unstripped) text — NOT a whitespace-stripped copy
+        // of it — exactly as `replace_text`'s fallback does. Stripping the
+        // paragraph too would report a "normalized match" whenever the
+        // query's whitespace *count* merely differed from the document's,
+        // while `replace_text`, asked the identical question, reports zero.
+        func searchInParagraph(_ para: Paragraph, location: String, needle: String, normalized: Bool) {
             let paraText = para.getText()
-            let haystack = caseSensitive ? paraText : paraText.lowercased()
-            let needle = caseSensitive ? query : query.lowercased()
-
-            var searchStart = haystack.startIndex
-            while let range = haystack.range(of: needle, range: searchStart..<haystack.endIndex) {
-                let position = haystack.distance(from: haystack.startIndex, to: range.lowerBound)
-                let matchedText = String(paraText[range])
-                results.append(SearchResult(location: location, startPosition: position, text: matchedText, normalized: false, mathScriptMatch: false))
-                searchStart = range.upperBound
-            }
-        }
-
-        // #151: math-script fallback pass — same "only tried when the exact
-        // pass found nothing" layering as the #187 whitespace fallback below,
-        // and for the same reason: avoiding double-counting a hit that the
-        // exact pass already reported (e.g. the caller typed the ASCII form
-        // and it is ALSO literally present verbatim). Canonicalizes BOTH
-        // haystack and needle via the same `AnchorLookupOptions
-        // .canonicalizeMathScriptVariants` ooxml-swift uses internally for
-        // anchor lookup (`AnchorLookupOptions.contains`, which this module
-        // cannot call directly — it is `internal` to ooxml-swift — so this
-        // re-derives the identical behavior from the public canonicalizer).
-        func searchInParagraphMathScript(_ para: Paragraph, location: String, canonQuery: String) {
-            let paraText = para.getText()
-            guard !paraText.isEmpty else { return }
-            let canonHaystack = AnchorLookupOptions.canonicalizeMathScriptVariants(paraText)
-            let haystack = caseSensitive ? canonHaystack : canonHaystack.lowercased()
-            let needle = caseSensitive ? canonQuery : canonQuery.lowercased()
-            guard !needle.isEmpty else { return }
-
-            var searchStart = haystack.startIndex
-            while let range = haystack.range(of: needle, range: searchStart..<haystack.endIndex) {
-                let position = haystack.distance(from: haystack.startIndex, to: range.lowerBound)
-                let matchedText = String(canonHaystack[range])
-                results.append(SearchResult(location: location, startPosition: position, text: matchedText, normalized: false, mathScriptMatch: true))
-                searchStart = range.upperBound
-            }
-        }
-
-        // #187 fallback pass (R2 review Finding 3 hardening): compares the
-        // whitespace-stripped query against the paragraph's RAW (unstripped)
-        // text — NOT a whitespace-stripped copy of the haystack. This is
-        // deliberately the exact same comparison `replace_text`'s fallback
-        // already performs (it calls `doc.replaceText(find: strippedFind,
-        // ...)`, which matches `strippedFind` against the runs' own
-        // unstripped text). Stripping the haystack too, as a pre-R2 version
-        // of this function did, made `search_text` report a "normalized
-        // match" whenever the query's whitespace *count* merely differed
-        // from the document's — even when the document's own whitespace was
-        // never lost at all (e.g. query "否  □是" with a typo'd extra space
-        // against a document that correctly has "否 □是") — while
-        // `replace_text`, asked the identical question, reported zero
-        // matches for the same input. Matching against the raw haystack
-        // means a hit can only occur when the document's parsed text has
-        // NO whitespace at all between the characters the query expects it
-        // between (the literal signature of a whitespace-only run's content
-        // having been dropped during parsing) — the two tools now agree,
-        // for any given query, on whether a normalized match exists.
-        func searchInParagraphNormalized(_ para: Paragraph, location: String, strippedQuery: String) {
-            let paraText = para.getText()
-            guard !paraText.isEmpty else { return }
-            let haystack = caseSensitive ? paraText : paraText.lowercased()
-            let needle = caseSensitive ? strippedQuery : strippedQuery.lowercased()
-            guard !needle.isEmpty else { return }
-
-            var searchStart = haystack.startIndex
-            while let range = haystack.range(of: needle, range: searchStart..<haystack.endIndex) {
-                let position = haystack.distance(from: haystack.startIndex, to: range.lowerBound)
-                let matchedText = String(paraText[range])
-                results.append(SearchResult(location: location, startPosition: position, text: matchedText, normalized: true, mathScriptMatch: false))
-                searchStart = range.upperBound
+            let characters = Array(paraText)
+            for match in literalMatches(
+                of: needle, in: paraText, caseSensitive: caseSensitive,
+                mathScriptInsensitive: matchOptions.mathScriptInsensitive
+            ) {
+                results.append(SearchResult(
+                    location: location, startPosition: match.range.lowerBound,
+                    text: String(characters[match.range]), normalized: normalized,
+                    mathScriptMatch: match.isMathScriptVariant))
             }
         }
 
@@ -15700,47 +15291,29 @@ actor WordMCPServer {
         // Recursive walker so block-level SDT wrappers (#44) are transparent
         // for search purposes — matches inside SDT children appear with the
         // same paragraph/table index numbering as plain body siblings.
-        func walk(_ children: [BodyChild], normalizedQuery: String?, canonQuery: String? = nil) {
+        func walk(_ children: [BodyChild], needle: String, normalized: Bool) {
             for child in children {
                 switch child {
                 case .paragraph(let para):
-                    if let canonQuery {
-                        searchInParagraphMathScript(para, location: "Paragraph \(paraIndex)", canonQuery: canonQuery)
-                    } else if let normalizedQuery {
-                        searchInParagraphNormalized(para, location: "Paragraph \(paraIndex)", strippedQuery: normalizedQuery)
-                    } else {
-                        searchInParagraph(para, location: "Paragraph \(paraIndex)")
-                    }
+                    searchInParagraph(para, location: "Paragraph \(paraIndex)", needle: needle, normalized: normalized)
                     paraIndex += 1
                 case .table(let table):
                     for (rowIdx, row) in table.rows.enumerated() {
                         for (cellIdx, cell) in row.cells.enumerated() {
                             let cellLocation = "Table \(tableIndex), row \(rowIdx), col \(cellIdx)"
                             for para in cell.paragraphs {
-                                if let canonQuery {
-                                    searchInParagraphMathScript(para, location: cellLocation, canonQuery: canonQuery)
-                                } else if let normalizedQuery {
-                                    searchInParagraphNormalized(para, location: cellLocation, strippedQuery: normalizedQuery)
-                                } else {
-                                    searchInParagraph(para, location: cellLocation)
-                                }
+                                searchInParagraph(para, location: cellLocation, needle: needle, normalized: normalized)
                             }
                             // #188: nested tables were previously invisible
                             // to search_text — not just mis-numbered.
                             walkNestedTables(in: cell, pathPrefix: cellLocation) { nestedPara, nestedLocation in
-                                if let canonQuery {
-                                    searchInParagraphMathScript(nestedPara, location: nestedLocation, canonQuery: canonQuery)
-                                } else if let normalizedQuery {
-                                    searchInParagraphNormalized(nestedPara, location: nestedLocation, strippedQuery: normalizedQuery)
-                                } else {
-                                    searchInParagraph(nestedPara, location: nestedLocation)
-                                }
+                                searchInParagraph(nestedPara, location: nestedLocation, needle: needle, normalized: normalized)
                             }
                         }
                     }
                     tableIndex += 1
                 case .contentControl(_, children: let inner):
-                    walk(inner, normalizedQuery: normalizedQuery, canonQuery: canonQuery)
+                    walk(inner, needle: needle, normalized: normalized)
                 case .bookmarkMarker, .rawBlockElement:
                     // ooxml-swift v0.19.6+ (#58): body-level markers carry no
                     // searchable text — skip.
@@ -15748,30 +15321,15 @@ actor WordMCPServer {
                 }
             }
         }
-        walk(doc.body.children, normalizedQuery: nil)
-
-        // #151: only attempted when the exact pass found nothing AND the
-        // flag is on AND canonicalizing the query actually changes it
-        // (otherwise it's identical work the exact pass above already did).
-        if results.isEmpty, matchOptions.mathScriptInsensitive {
-            let canonQuery = AnchorLookupOptions.canonicalizeMathScriptVariants(query)
-            if !canonQuery.isEmpty, canonQuery != query {
-                paraIndex = 0
-                tableIndex = 0
-                walk(doc.body.children, normalizedQuery: nil, canonQuery: canonQuery)
-            }
-        }
+        walk(doc.body.children, needle: query, normalized: false)
 
         // #187: only attempted when the literal pass found nothing AND the
         // query actually contains whitespace (otherwise stripping changes
         // nothing and re-running would just waste a full document walk).
         if results.isEmpty, query.contains(where: isWhitespaceCharacter) {
-            let strippedQuery = stripWhitespace(query)
-            if !strippedQuery.isEmpty {
-                paraIndex = 0
-                tableIndex = 0
-                walk(doc.body.children, normalizedQuery: strippedQuery)
-            }
+            paraIndex = 0
+            tableIndex = 0
+            walk(doc.body.children, needle: stripWhitespace(query), normalized: true)
         }
 
         if results.isEmpty {
@@ -15781,11 +15339,10 @@ actor WordMCPServer {
         var output = "Found \(results.count) match(es) for '\(query)':\n"
         for result in results {
             let suffix: String
-            if result.mathScriptMatch {
-                suffix = " (matched_form: math_script_normalized — only found via match_options.math_script_insensitive; "
-                    + "position/text are in the canonicalized-text coordinate space, not the original run text)"
-            } else if result.normalized {
+            if result.normalized {
                 suffix = " (normalized match — the parsed document text has NO whitespace between these characters even though the query does; a whitespace-only run may be missing from the parsed document, see search_text's tool description)"
+            } else if result.mathScriptMatch {
+                suffix = " (matched_form: math_script_normalized — differs from the query in math sub/superscripts or accents)"
             } else {
                 suffix = ""
             }
@@ -16484,77 +16041,51 @@ actor WordMCPServer {
         let contextChars = min(max(0, try optionalInt(args, "context_chars") ?? 20), 4096)
 
         let paragraphs = doc.getParagraphs()
-        var results: [(paraIndex: Int, position: Int, matchedText: String, context: String, formats: [String], mathScriptMatch: Bool)] = []
+        var results: [(paraIndex: Int, context: String, formats: [String], mathScriptMatch: Bool)] = []
 
-        // #151: `useCanonical` selects whether this pass matches against the
-        // math-script-canonicalized form of both paragraph text and run
-        // text (needed so `formats`' cumulative-length walk stays aligned
-        // with `position`, since canonicalization can change a run's
-        // character count — e.g. stripping a combining macron). The exact
-        // pass (`useCanonical: false`) runs first, unchanged from before
-        // this issue; the canonicalized pass only runs afterward, and only
-        // when the flag is on AND the exact pass found nothing (same
-        // "avoid double-counting a hit already found verbatim" reasoning as
-        // `search_text`'s fallback).
-        func runPass(useCanonical: Bool) {
-            let effectiveQuery = useCanonical ? AnchorLookupOptions.canonicalizeMathScriptVariants(query) : query
-            guard !effectiveQuery.isEmpty else { return }
-            for (paraIndex, para) in paragraphs.enumerated() {
-                let rawParaText = para.getText()
-                let paraText = useCanonical ? AnchorLookupOptions.canonicalizeMathScriptVariants(rawParaText) : rawParaText
-                let searchText = caseSensitive ? paraText : paraText.lowercased()
-                let searchQuery = caseSensitive ? effectiveQuery : effectiveQuery.lowercased()
+        for (paraIndex, para) in paragraphs.enumerated() {
+            let paraText = para.getText()
+            let characters = Array(paraText)
+            for match in literalMatches(
+                of: query, in: paraText, caseSensitive: caseSensitive,
+                mathScriptInsensitive: matchOptions.mathScriptInsensitive
+            ) {
+                let position = match.range.lowerBound
 
-                var searchStart = searchText.startIndex
-                while let range = searchText.range(of: searchQuery, range: searchStart..<searchText.endIndex) {
-                    let position = searchText.distance(from: searchText.startIndex, to: range.lowerBound)
-                    let matchedText = String(paraText[range])
+                // 取得上下文
+                let contextStart = max(0, position - contextChars)
+                let contextEnd = min(characters.count, match.range.upperBound + contextChars)
+                var context = String(characters[contextStart..<contextEnd])
+                if contextStart > 0 { context = "..." + context }
+                if contextEnd < characters.count { context = context + "..." }
 
-                    // 取得上下文
-                    let contextStart = max(0, position - contextChars)
-                    let contextEnd = min(paraText.count, position + matchedText.count + contextChars)
-                    let startIndex = paraText.index(paraText.startIndex, offsetBy: contextStart)
-                    let endIndex = paraText.index(paraText.startIndex, offsetBy: contextEnd)
-                    var context = String(paraText[startIndex..<endIndex])
-                    if contextStart > 0 { context = "..." + context }
-                    if contextEnd < paraText.count { context = context + "..." }
-
-                    // 找出該位置的格式（canonical pass 用每個 run 各自正規化後的長度累計，
-                    // 讓 position 的座標系跟 searchText 一致）
-                    var formats: [String] = []
-                    var currentPos = 0
-                    for run in para.runs {
-                        let runText = useCanonical ? AnchorLookupOptions.canonicalizeMathScriptVariants(run.text) : run.text
-                        let runEnd = currentPos + runText.count
-                        // 檢查這個 run 是否包含搜尋結果
-                        if currentPos <= position && position < runEnd {
-                            let props = run.properties
-                            if props.bold { formats.append("bold") }
-                            if props.italic { formats.append("italic") }
-                            if props.strikethrough { formats.append("strikethrough") }
-                            if let color = props.color {
-                                formats.append("color:\(colorHexToName(color))")
-                            }
-                            if let highlight = props.highlight {
-                                formats.append("highlight:\(highlight.rawValue)")
-                            }
-                            if let underline = props.underline {
-                                formats.append("underline:\(underline.rawValue)")
-                            }
-                            break
+                // 找出該位置的格式
+                var formats: [String] = []
+                var currentPos = 0
+                for run in para.runs {
+                    let runEnd = currentPos + run.text.count
+                    // 檢查這個 run 是否包含搜尋結果
+                    if currentPos <= position && position < runEnd {
+                        let props = run.properties
+                        if props.bold { formats.append("bold") }
+                        if props.italic { formats.append("italic") }
+                        if props.strikethrough { formats.append("strikethrough") }
+                        if let color = props.color {
+                            formats.append("color:\(colorHexToName(color))")
                         }
-                        currentPos = runEnd
+                        if let highlight = props.highlight {
+                            formats.append("highlight:\(highlight.rawValue)")
+                        }
+                        if let underline = props.underline {
+                            formats.append("underline:\(underline.rawValue)")
+                        }
+                        break
                     }
-
-                    results.append((paraIndex, position, matchedText, context, formats, useCanonical))
-                    searchStart = range.upperBound
+                    currentPos = runEnd
                 }
-            }
-        }
 
-        runPass(useCanonical: false)
-        if results.isEmpty, matchOptions.mathScriptInsensitive {
-            runPass(useCanonical: true)
+                results.append((paraIndex, context, formats, match.isMathScriptVariant))
+            }
         }
 
         if results.isEmpty {
@@ -16564,7 +16095,7 @@ actor WordMCPServer {
         var output = "Found \(results.count) match(es) for '\(query)':\n"
         for result in results {
             let mathScriptSuffix = result.mathScriptMatch
-                ? " (matched_form: math_script_normalized — only found via match_options.math_script_insensitive; context is in the canonicalized-text coordinate space)"
+                ? " (matched_form: math_script_normalized — differs from the query in math sub/superscripts or accents)"
                 : ""
             output += "[Para \(result.paraIndex)] \(result.context)\(mathScriptSuffix)\n"
             if result.formats.isEmpty {

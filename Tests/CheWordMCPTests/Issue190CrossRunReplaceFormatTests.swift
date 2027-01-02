@@ -150,9 +150,28 @@ final class Issue190CrossRunReplaceFormatTests: XCTestCase {
                       "batch path lost the label's font: \(labelRun)")
     }
 
+    // MARK: - Shapes the library handles since ooxml-swift#193
+
+    /// Two such matches in one paragraph, and a regular expression: the old
+    /// repair in this repo gave up on both.
+    func testSameLengthReplacementKeepsFormattingForSeveralMatchesAndForRegex() async throws {
+        let pair = #"<w:r><w:rPr><w:rFonts w:ascii="新細明體"/></w:rPr><w:t>□</w:t></w:r><w:r><w:rPr><w:rFonts w:eastAsia="標楷體"/></w:rPr><w:t>同意</w:t></w:r>"#
+        let document = #"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>"#
+            + pair + pair + "</w:p></w:body></w:document>"
+        for extra in [[:], ["regex": Value.bool(true)]] {
+            let (saved, message) = try await replaceAndSave(
+                find: "□同意", replace: "■同意", documentXML: document, extra: extra)
+            XCTAssertTrue(message.contains("Replaced 2"), message)
+            XCTAssertFalse(message.contains("WARNING"), message)
+            XCTAssertEqual(saved.components(separatedBy: ">同意</w:t>").count - 1, 2, saved)
+            let label = try XCTUnwrap(runXML(containing: "同意", in: saved))
+            XCTAssertTrue(label.contains(#"w:eastAsia="標楷體""#), label)
+        }
+    }
+
     // MARK: - Helpers
 
-    private func replaceAndSave(find: String, replace: String, documentXML: String) async throws -> (saved: String, message: String) {
+    private func replaceAndSave(find: String, replace: String, documentXML: String, extra: [String: Value] = [:]) async throws -> (saved: String, message: String) {
         let source = scratch.appendingPathComponent("source-\(UUID().uuidString).docx")
         let output = scratch.appendingPathComponent("saved-\(UUID().uuidString).docx")
         try Self.writePackage(documentXML: documentXML, to: source)
@@ -166,7 +185,7 @@ final class Issue190CrossRunReplaceFormatTests: XCTestCase {
 
         let replaced = await server.invokeToolForTesting(name: "replace_text", arguments: [
             "doc_id": .string(docId), "find": .string(find), "replace": .string(replace),
-        ])
+        ].merging(extra) { _, given in given })
         XCTAssertNotEqual(replaced.isError, true, "replace_text failed: \(text(of: replaced))")
         let message = text(of: replaced)
 

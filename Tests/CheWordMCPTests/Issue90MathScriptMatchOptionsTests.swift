@@ -600,4 +600,41 @@ final class Issue90MathScriptMatchOptionsTests: XCTestCase {
         )
         XCTAssertTrue(textOf(r).contains("1 applied"), textOf(r))
     }
+
+    /// #151 as asked: with the flag on, both spellings are found and replaced,
+    /// whichever one the caller typed (ooxml-swift#208), and a search reports
+    /// positions in the document's own text.
+    func testBothSpellingsAreFoundAndReplacedWhicheverIsTyped() async throws {
+        let flag = Value.object(["math_script_insensitive": .bool(true)])
+        for typed in ["H₀", "H0"] {
+            var doc = WordDocument()
+            doc.body.children.append(.paragraph(Paragraph(runs: [Run(text: "X̄ and H₀, then H0.")])))
+            let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("issue151_\(UUID().uuidString).docx")
+            try DocxWriter.write(doc, to: url)
+            defer { try? FileManager.default.removeItem(at: url) }
+            let server = await WordMCPServer()
+            _ = await server.invokeToolForTesting(
+                name: "open_document", arguments: ["path": .string(url.path), "doc_id": .string("both")])
+
+            let found = textOf(await server.invokeToolForTesting(name: "search_text", arguments: [
+                "doc_id": .string("both"), "query": .string(typed), "match_options": flag]))
+            XCTAssertTrue(found.contains("Found 2 match"), found)
+            XCTAssertTrue(found.contains("position 6: \"H₀\""), found)
+            XCTAssertTrue(found.contains("position 15: \"H0\""), found)
+            XCTAssertEqual(found.components(separatedBy: "math_script_normalized").count - 1, 1,
+                           "only the spelling the caller did not type is marked: \(found)")
+
+            let formatted = textOf(await server.invokeToolForTesting(name: "search_text_with_formatting", arguments: [
+                "doc_id": .string("both"), "query": .string(typed), "match_options": flag]))
+            XCTAssertTrue(formatted.contains("Found 2 match"), formatted)
+            XCTAssertTrue(formatted.contains("X̄ and H₀"), "the context is the document's own text: \(formatted)")
+
+            let replaced = textOf(await server.invokeToolForTesting(name: "replace_text", arguments: [
+                "doc_id": .string("both"), "find": .string(typed), "replace": .string("Z"), "match_options": flag]))
+            XCTAssertTrue(replaced.contains("Replaced 2"), replaced)
+            let after = textOf(await server.invokeToolForTesting(name: "search_text", arguments: [
+                "doc_id": .string("both"), "query": .string("X̄ and Z, then Z.")]))
+            XCTAssertTrue(after.contains("Found 1 match"), after)
+        }
+    }
 }

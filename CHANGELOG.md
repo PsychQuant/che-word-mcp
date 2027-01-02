@@ -52,6 +52,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **跨 run 的等長取代由 ooxml-swift 保留格式，這裡的修補層移除**（#190，PsychQuant/ooxml-swift#193，
+  **行為改變**）：regex、同一段落有多個這種 match，以及超連結、頁首頁尾、註腳裡的文字，現在也逐字保留原本的
+  格式；以前只處理一個段落裡的單一 match。取代文字與原文不等長時仍整段沿用起點那個 run 的格式，並附 WARNING；
+  這項檢查現在也涵蓋巢狀表格。回傳訊息不再寫「preserved per-run formatting」。
+- **`match_options.math_script_insensitive` 兩個方向都比對得到，且一次找出全部寫法**（#151、#153，
+  PsychQuant/ooxml-swift#208，**行為改變**）：`search_text`、`search_text_batch`、`search_text_with_formatting`、
+  `replace_text`、`replace_text_batch` 開啟這個選項時，不論打 `H₀` 或 `H0`，文件裡的 `H₀` 與 `H0` 都會找到、
+  都會取代。以前只在逐字找不到時才把查詢轉成 ASCII 再試一次，所以打 `H0` 找不到 `H₀`，兩種寫法並存時也只處理
+  其中一種。搜尋回報的位置與文字改為文件原文的，以前是轉換後字串的座標；和查詢字面不同的命中仍標註
+  `matched_form: math_script_normalized`。沒有開啟時結果不變。
+  - 比對的成本隨 ooxml-swift 下降（PsychQuant/ooxml-swift#207）；`Issue153` 的基準測試與說明改為新的量測。
 - **`insert_paragraph` 以 `after_text`／`before_text` 定位且未給 `style` 時，照 Word 按 Enter 的
   規則沿用 anchor 格式**（#275）。`after_text`（在段尾按 Enter）：anchor 樣式有 `w:next`（例如
   標題 1 → 內文）時改用該樣式，不帶 anchor 的直接格式；否則沿用段落屬性（編號、大綱層級延續）。

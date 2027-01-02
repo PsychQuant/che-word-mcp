@@ -18,26 +18,18 @@ import OOXMLSwift
 /// mutation), so repeated calls against the SAME document are safe and
 /// directly comparable.
 ///
-/// **Measured finding (honest disclosure, not a target restated as a fact)**:
-/// on this machine (debug build, `swift test`), the flag-on/flag-off ratio
-/// measured **~2.6x–2.75x over a 2000-paragraph document — ABOVE the 2x
-/// bound #153 asks to verify**, not below it. Root cause (diagnosed, not
-/// fixed here): `canonicalizeMathScriptVariants` unconditionally NFD-decomposes
-/// and scalar-walks the ENTIRE haystack string on every call, even for a
-/// paragraph containing no math-script character at all — there is no cheap
-/// "does this text contain anything the map would touch" short-circuit
-/// before paying that cost, which is exactly the "沒 short-circuit" #153's
-/// body already named as the suspected cause. The fix (memoizing a
-/// per-paragraph "has any mappable scalar" bit, or a fast pre-scan before
-/// NFD decomposition) lives in ooxml-swift's `AnchorLookupOptions
-/// .canonicalizeMathScriptVariants` / `contains` — outside this repo's
-/// mandate to modify or release. This is reported to the user in the
-/// delivery report as a recommendation, not silently left undiscovered.
+/// **Measured finding**: until ooxml-swift 3.22.0 the flag-on/flag-off ratio
+/// was ~2.6x–2.75x over a 2000-paragraph document in a debug build, above
+/// the 2x bound #153 asks to verify, because `canonicalizeMathScriptVariants`
+/// decomposed the whole haystack on every call even when it held nothing to
+/// fold. 3.23.0 folds only the characters that need it
+/// (PsychQuant/ooxml-swift#207): its own measurement of an optimized build is
+/// 1.4x–2x. The debug build that `swift test` runs still measures ~2.3x here.
 ///
-/// **Why this test does not hard-fail on the >2x finding**: this repo's
-/// own completion bar requires a fully green `swift test`. A test that
-/// asserts a bound already measured to be false on real hardware, for a
-/// root cause this repo cannot fix, would either (a) fail permanently
+/// **Why this test does not hard-fail on the >2x ratio**: this repo's
+/// own completion bar requires a fully green `swift test`, and the tests run
+/// in a debug build, where the ratio is above 2x. A test that asserts a bound
+/// already measured to be false would either (a) fail permanently
 /// (violating that bar) or (b) get quietly loosened later by someone who
 /// doesn't know why 2x was chosen — worse than being honest about it now.
 /// So: assert CORRECTNESS unconditionally (both passes must still find the
@@ -135,10 +127,10 @@ final class Issue153MathScriptAnchorBenchmarkTests: XCTestCase {
     private let maxRounds = 3
 
     /// Sanity ceiling for the flag-on/flag-off ratio. NOT the 2x #153 asks
-    /// to verify (measured to be false, see file-level doc comment) — a
+    /// to verify (a debug build is above it, see file-level doc comment) — a
     /// looser bound that still catches a genuine catastrophic regression
     /// (e.g. an accidental quadratic-blowup change to the canonicalizer)
-    /// without failing on the already-diagnosed, out-of-scope-to-fix
+    /// without failing on the known
     /// linear overhead this benchmark exists to surface.
     private let sanityRatioCeiling = 10.0
 
@@ -172,11 +164,9 @@ final class Issue153MathScriptAnchorBenchmarkTests: XCTestCase {
         XCTAssertLessThan(
             ratio, sanityRatioCeiling,
             "#153 benchmark: flag-on \(mathScriptTime)s vs flag-off \(exactTime)s over a 2000-paragraph "
-                + "document — ratio \(ratio)x after \(rounds) interleaved round(s). #153's own 2x target is NOT met (root cause diagnosed: "
-                + "canonicalizeMathScriptVariants has no short-circuit for math-script-free text; fix belongs "
-                + "in ooxml-swift, see this test file's doc comment and the delivery report) — this assertion "
-                + "only catches a ratio blowing past \(sanityRatioCeiling)x (a genuine regression), not the "
-                + "already-known ~2.6x-2.75x overhead."
+                + "document — ratio \(ratio)x after \(rounds) interleaved round(s). about 2.3x is normal in a debug build "
+                + "(see this file's doc comment); this assertion only catches a ratio blowing past "
+                + "\(sanityRatioCeiling)x, a genuine regression."
         )
     }
 
