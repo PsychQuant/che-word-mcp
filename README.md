@@ -312,7 +312,7 @@ for the per-tool inventory before reusing an index across tools.
 | `get_text_with_formatting` | Document text with formatting written as Markdown marks (`**bold**`, `*italic*`, `{{color:red}}`) |
 | `estimate_paragraph_for_page` | **v3.18.0+** — estimate a Word UI page number to a `get_paragraphs` candidate range (heuristic JSON with confidence + warning). See [docs/estimate-paragraph-for-page.md](docs/estimate-paragraph-for-page.md) for the `chars_per_page` derivation formula, confidence-tier table, and known limitations. `page` takes 1 to 100000, `chars_per_page` 1 to 200000 and `context_paragraphs` 0 to 1024 (Direct Mode). |
 | `insert_paragraph` | Insert a new paragraph. A tracked insertion (optional `author`, `date`; the result names the revision id) when this session turned track changes on. With `after_text` / `before_text` and no `style` it takes the formatting Word's Enter would give it; `inherit_format: false` turns that off |
-| `insert_text` | Insert text at a position inside a paragraph |
+| `insert_text` | Insert text at a position inside a paragraph, formatted like the text there; the rest of the paragraph stays as it is |
 | `update_paragraph` | Update paragraph content |
 | `delete_paragraph` | Delete a paragraph |
 | `replace_text` | Cross-run-safe find & replace with `scope` (body\|all) + `regex` + `$1..$N` backreferences |

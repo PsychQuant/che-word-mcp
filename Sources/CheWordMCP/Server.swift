@@ -15503,7 +15503,6 @@ actor WordMCPServer {
         let currentText = topLevelParagraphs[paragraphIndex].getText()
         let insertPosition = position ?? currentText.count
 
-        let startIndex = currentText.startIndex
         // R8 (independent fuzzer, `rev232b` H-234-4): `position: -1` trapped
         // `index(_:offsetBy:)`. R9 (review `rev232c` M-3): a negative position
         // is rejected, not clamped to 0. There was no contract to preserve
@@ -15517,10 +15516,9 @@ actor WordMCPServer {
             throw WordError.invalidParameter("position", "必須 ≥ 0（字元位置，從 0 起算）")
         }
         let actualPosition = min(insertPosition, currentText.count)
-        let insertIndex = currentText.index(startIndex, offsetBy: actualPosition)
-        let newText = String(currentText[..<insertIndex]) + text + String(currentText[insertIndex...])
-
-        try doc.updateParagraph(at: paragraphIndex, text: newText)
+        try Self.insertInPlace(
+            text, into: &doc, atParagraph: paragraphIndex,
+            position: position == nil ? nil : actualPosition, shownLength: currentText.count)
         try await storeDocument(doc, for: docId)
 
         // R9 (review `rev232c` LOW-2): report where the text actually went,
@@ -15532,6 +15530,50 @@ actor WordMCPServer {
             return "Inserted text at paragraph \(paragraphIndex), position \(actualPosition) (requested \(insertPosition) is past the end; inserted at the end)"
         }
         return "Inserted text at paragraph \(paragraphIndex), position \(actualPosition)"
+    }
+
+    /// Puts `text` into a paragraph as plain text and leaves its other runs as
+    /// they are. The paragraph used to be rewritten as one run, which lost the
+    /// formatting, tabs and pictures of the others, and the `<w:ins>` around
+    /// what another author had inserted.
+    ///
+    /// The library places tracked text by these rules; here the text is placed
+    /// in a copy of the document and its revision is taken off again.
+    private static func insertInPlace(
+        _ text: String, into doc: inout WordDocument, atParagraph index: Int, position: Int?, shownLength: Int
+    ) throws {
+        guard !text.isEmpty else { return }
+        var copy = doc
+        copy.enableTrackChanges(author: copy.revisions.settings.author)
+        func paragraph(in document: WordDocument) -> (child: Int, paragraph: Paragraph)? {
+            var seen = 0
+            for (child, block) in document.body.children.enumerated() {
+                guard case .paragraph(let paragraph) = block else { continue }
+                if seen == index { return (child, paragraph) }
+                seen += 1
+            }
+            return nil
+        }
+        guard let target = paragraph(in: doc) else { throw WordError.invalidIndex(index) }
+        // The text of links, simple fields and content controls is shown after
+        // the paragraph's own, wherever it stands, so a position at or past the
+        // end of its own text does not name a place.
+        let ownLength = target.paragraph.textRevisionLength
+        if let position, ownLength != shownLength, position >= ownLength {
+            throw ToolRefusal("insert_text: paragraph \(index) has text in a link, field or content control, so position \(position) does not name one place in it. Use a position below \(ownLength), or leave position out to add the text at the end. Nothing was changed.")
+        }
+        let id: Int
+        do {
+            id = try copy.insertTextAsRevision(text: text, atParagraph: index, position: position ?? ownLength)
+        } catch WordError.invalidParameter(let name, let reason) {
+            throw ToolRefusal("insert_text: \(name == "position" ? "position " : "")\(reason). Nothing was changed.")
+        }
+        guard let edited = paragraph(in: copy) else { throw WordError.invalidIndex(index) }
+        var result = edited.paragraph
+        for i in result.runs.indices where result.runs[i].revisionId == id { result.runs[i].revisionId = nil }
+        result.revisions.removeAll { $0.id == id }
+        doc.body.children[edited.child] = .paragraph(result)
+        doc.markPartDirty("word/document.xml")
     }
 
     // 9.2 get_document_text - get_text 的別名

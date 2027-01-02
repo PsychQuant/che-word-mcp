@@ -332,6 +332,43 @@ final class OOXMLSwift323BehaviourTests: XCTestCase {
         }
     }
 
+    // MARK: - insert_text in a paragraph with more than one run
+
+    private static let withInsertion =
+        #"<w:p><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Alpha </w:t></w:r><w:ins w:id="5" \#(by)><w:r><w:t>beta</w:t></w:r></w:ins><w:r><w:tab/></w:r><w:r><w:t>gamma</w:t></w:r></w:p>"#
+
+    /// The paragraph was rewritten as one run: bold, the tab and the `<w:ins>`
+    /// around the other author's text were gone.
+    func testInsertTextKeepsAnotherAuthorsInsertionAndTheOtherRuns() async throws {
+        for (position, before, after) in [(3, "Alp", "ha "), (6, "Alpha ", "beta"), (nil, "gamma", "")] as [(Int?, String, String)] {
+            var arguments: [String: Value] = ["paragraph_index": .int(0), "text": .string("NEW")]
+            if let position { arguments["position"] = .int(position) }
+            let (saved, replies) = try await run(Self.withInsertion, [("insert_text", arguments), ("get_revisions", [:])])
+            XCTAssertFalse(replies[0].hasPrefix("ERR"), replies[0])
+            XCTAssertTrue(saved.contains(#"<w:ins w:id="5" \#(Self.by)><w:r><w:t>beta</w:t></w:r></w:ins>"#), saved)
+            XCTAssertEqual(saved.components(separatedBy: "<w:ins ").count - 1, 1, saved)
+            XCTAssertTrue(saved.contains("<w:b/>") && saved.contains("<w:tab/>"), saved)
+            XCTAssertTrue(replies[1].hasPrefix("Revisions in document (1)"), replies[1])
+            let plain = saved.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            XCTAssertTrue(plain.contains(before + "NEW" + after), plain)
+        }
+    }
+
+    func testInsertTextRefusesAPlaceItCannotKeep() async throws {
+        let link = #"<w:p><w:r><w:t>see</w:t></w:r><w:hyperlink w:anchor="x"><w:r><w:t>link</w:t></w:r></w:hyperlink><w:r><w:t>.</w:t></w:r></w:p>"#
+        for (body, position, reason) in [
+            (Self.withInsertion, 8, "inside a tracked insertion"), (link, 6, "Use a position below 4"),
+        ] {
+            let (saved, replies) = try await run(body, [
+                ("insert_text", ["paragraph_index": .int(0), "position": .int(position), "text": .string("NEW")])])
+            XCTAssertTrue(replies[0].hasPrefix("ERR") && replies[0].contains(reason), replies[0])
+            XCTAssertTrue(saved.contains(body), saved)
+        }
+        let (saved, _) = try await run(link, [("insert_text", ["paragraph_index": .int(0), "text": .string("NEW")])])
+        let plain = saved.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+        XCTAssertTrue(plain.hasSuffix("seelink.NEW"), plain)
+    }
+
     // MARK: - Reopening the last resolved comment
 
     func testReopeningTheLastResolvedCommentReachesTheFile() async throws {

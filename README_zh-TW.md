@@ -218,7 +218,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `get_text_with_formatting` | 取得文件文字，格式以 Markdown 記號標出（粗體、斜體、`{{color:red}}`） |
 | `estimate_paragraph_for_page` | 估算 Word UI 第 N 頁大約落在哪些 get_paragraphs 段落索引。`page` 為 1 到 100000，`chars_per_page` 為 1 到 200000，`context_paragraphs` 為 0 到 1024；每頁字元數的預設公式與限制見 [docs/estimate-paragraph-for-page.md](docs/estimate-paragraph-for-page.md)（支援 Direct Mode） |
 | `insert_paragraph` | 插入新段落。本 session 開啟修訂時以追蹤修訂插入（可帶 `author`、`date`，結果附修訂 id）；以 `after_text`／`before_text` 定位且沒給 `style` 時，照 Word 按 Enter 的規則沿用格式，`inherit_format: false` 可關閉 |
-| `insert_text` | 在指定段落的指定位置插入文字 |
+| `insert_text` | 在指定段落的指定位置插入文字，沿用該處的格式；段落其餘內容不變 |
 | `update_paragraph` | 更新段落內容 |
 | `delete_paragraph` | 刪除段落 |
 | `replace_text` | 跨 run 安全的搜尋取代，支援 `scope`（body\|all）+ `regex` + `$1..$N` 回溯引用 |
