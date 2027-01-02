@@ -71,6 +71,31 @@ final class Issue282PendingRevisionHintsTests: XCTestCase {
         }
     }
 
+    /// A deletion made in the session keeps its text in the run until the
+    /// document is saved and opened again. The tools show the same text before
+    /// and after that, so what their hints say is true both times.
+    func testADeletionMadeInTheSessionReadsLikeOneFromAFile() async throws {
+        let path = Value.string(try RawDocxFixture.write(body: "<w:p><w:r><w:t>Four conditions were not ambiguous.</w:t></w:r></w:p>").path)
+        let server = await WordMCPServer()
+        _ = await call(server, "open_document", ["doc_id": "d", "path": path, "track_changes": true])
+        _ = await call(server, "delete_text_as_revision", ["doc_id": "d", "paragraph_index": 0, "start": 21, "end": 25])
+        let saved = Value.string(RawDocxFixture.temporaryURL().path)
+        _ = await call(server, "save_document", ["doc_id": "d", "path": saved])
+        _ = await call(server, "open_document", ["doc_id": "again", "path": saved, "track_changes": false])
+        for id in ["d", "again"] {
+            let paragraphs = await call(server, "get_paragraphs", ["doc_id": .string(id)])
+            XCTAssertEqual(paragraphs.reply, "Paragraphs:\n[0] (Normal) [1 pending revision] Four conditions were ambiguous.\n", id)
+            let formatted = await call(server, "get_text_with_formatting", ["doc_id": .string(id)])
+            XCTAssertEqual(formatted.reply, "[0] Four conditions were ambiguous.", id)
+            let original = await call(server, "search_text", ["doc_id": .string(id), "query": "were not"])
+            XCTAssertTrue(original.reply.hasPrefix("No matches"), "\(id): \(original.reply)")
+            XCTAssertTrue(original.hints.first?.contains("also occurs in the original text") == true, "\(id): \(original.hints)")
+            let accepted = await call(server, "search_text", ["doc_id": .string(id), "query": "were ambiguous"])
+            XCTAssertTrue(accepted.reply.hasPrefix("Found 1 match"), "\(id): \(accepted.reply)")
+            XCTAssertTrue(accepted.hints.first?.contains("only if a pending change is accepted") == true, "\(id): \(accepted.hints)")
+        }
+    }
+
     func testParagraphRunsNameTheirChange() async throws {
         let path = Value.string(try RawDocxFixture.write(body: Self.body).path)
         let server = await WordMCPServer()

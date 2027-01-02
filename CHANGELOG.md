@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `get_text`／`get_document_text`、`get_paragraphs`、`get_text_with_formatting`、`export_markdown` 附一則 Advisory，寫出修訂筆數；`get_paragraphs` 另在有修訂的段落標註 `[2 pending revisions]`。
   - `search_text` 另外列出只出現在原文（已刪除的字，或跨過刪除處）的地方，以及接受修訂後才成立的符合，附修訂 id。
   - `get_paragraph_runs` 寫出 run 所屬修訂的 id、類型、作者、日期，以及被刪除的文字。
+  - **行為改變**：本 session 內以追蹤修訂刪除的文字，這些工具在存檔前也不再顯示，和重新開啟之後一樣。
   - 還沒有：選擇原文或標記視圖的 `view` 參數；插入裡另有刪除（或連結、欄位）的修訂，文字仍讀不到，現在會明說。
 - **`format_text` 可以只改段落裡的一段文字**（#324）：新參數 `find` 指定要格式化的文字，`text_instance` 選第幾個（預設第 1 個）；前後文字的格式不變，必要時把 run 切開，也可以搭配 `as_revision: true`。沒有 `find` 時和以前一樣改整個段落。
   - 連結、欄位、內容控制項與已刪除的文字不搜尋，比對也不跨過它們。找不到、`text_instance` 超出範圍、或文字只占一個含 tab／換行／參照的 run 的一部分時拒絕，不改任何內容。

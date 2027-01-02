@@ -9368,7 +9368,7 @@ actor WordMCPServer {
             let style = para.properties.style ?? "Normal"
             let pending = PendingRevisionHints.count(in: para)
             let flag = pending == 0 ? "" : " [\(pending) pending revision\(pending == 1 ? "" : "s")]"
-            let text = truncateText(para.getText(), summarize: summarize)
+            let text = truncateText(PendingRevisionHints.shown(para).getText(), summarize: summarize)
             result += "[\(index)] (\(style))\(flag) \(text)\n"
         }
         return result
@@ -16000,7 +16000,7 @@ actor WordMCPServer {
         var results: [SearchResult] = []
 
         func searchInParagraph(_ para: Paragraph, location: String) {
-            let paraText = para.getText()
+            let paraText = PendingRevisionHints.shown(para).getText()
             let haystack = caseSensitive ? paraText : paraText.lowercased()
             let needle = caseSensitive ? query : query.lowercased()
 
@@ -16024,7 +16024,7 @@ actor WordMCPServer {
         // cannot call directly — it is `internal` to ooxml-swift — so this
         // re-derives the identical behavior from the public canonicalizer).
         func searchInParagraphMathScript(_ para: Paragraph, location: String, canonQuery: String) {
-            let paraText = para.getText()
+            let paraText = PendingRevisionHints.shown(para).getText()
             guard !paraText.isEmpty else { return }
             let canonHaystack = AnchorLookupOptions.canonicalizeMathScriptVariants(paraText)
             let haystack = caseSensitive ? canonHaystack : canonHaystack.lowercased()
@@ -16060,7 +16060,7 @@ actor WordMCPServer {
         // having been dropped during parsing) — the two tools now agree,
         // for any given query, on whether a normalized match exists.
         func searchInParagraphNormalized(_ para: Paragraph, location: String, strippedQuery: String) {
-            let paraText = para.getText()
+            let paraText = PendingRevisionHints.shown(para).getText()
             guard !paraText.isEmpty else { return }
             let haystack = caseSensitive ? paraText : paraText.lowercased()
             let needle = caseSensitive ? strippedQuery : strippedQuery.lowercased()
@@ -16680,7 +16680,7 @@ actor WordMCPServer {
             throw WordError.documentNotFound(docId)
         }
 
-        let paragraphs = doc.getParagraphs()
+        let paragraphs = doc.getParagraphs().map(PendingRevisionHints.shown)
         if let note = PendingRevisionHints.viewNote(for: doc) { recordAdvisory(note) }
 
         // 如果指定了段落索引，只處理該段落

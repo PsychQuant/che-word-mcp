@@ -12,6 +12,19 @@ enum PendingRevisionHints {
         return paragraph.revisions.count + marks.filter { ["del", "moveFrom", "moveTo"].contains($0.name) }.count
     }
 
+    /// The paragraph as the read and search tools show it. A deletion read from
+    /// a file keeps its text apart (`<w:delText>`), but one made in this session
+    /// leaves it in the run until the document is saved and opened again.
+    static func shown(_ paragraph: Paragraph) -> Paragraph {
+        let deleted = Set(paragraph.revisions.filter { $0.type == .deletion }.map(\.id))
+        guard !deleted.isEmpty else { return paragraph }
+        var shown = paragraph
+        for (index, run) in shown.runs.enumerated() where !run.text.isEmpty {
+            if let id = run.revisionId, deleted.contains(id) { shown.runs[index].text = "" }
+        }
+        return shown
+    }
+
     /// What a text read from `document` is, or nil without pending changes.
     static func viewNote(for document: WordDocument) -> String? {
         var changes = 0
