@@ -41,8 +41,8 @@ che-word-mcp/
 ├── mcpb/                         # MCPB 打包目錄
 │   ├── manifest.json             # MCPB 設定檔
 │   ├── server/
-│   │   └── CheWordMCP            # 編譯後的 binary（需手動複製）
-│   ├── che-word-mcp.mcpb         # 打包好的 mcpb 檔案
+│   │   └── CheWordMCP            # 編譯後的 binary（需手動複製；建置產物，不進版控）
+│   ├── che-word-mcp.mcpb         # 打包好的 mcpb 檔案（建置產物，不進版控）
 │   ├── PRIVACY.md
 │   └── README.md
 ├── Package.swift                 # Swift 專案設定

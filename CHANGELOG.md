@@ -68,6 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **文件測試規格補齊**（#339）。沒有工具的行為改變。
   - 規格寫進「用 Markdown parser 再讀一次 README」這一條（測試已經在做，規格原本沒有寫），並把放錯 Scenario 的 Example 移到正確的地方，補上漏寫的 Tab、檔案結尾與全形數字。
   - Direct Mode 計數行打錯字時，少了粗體記號或大小寫寫錯也會指向那一行，不再指向別處用到同樣字眼的粗體說明。
+- **停止追蹤 `mcpb/server/CheWordMCP` 與 `mcpb/che-word-mcp.mcpb`**（#309）。兩個都是建置產物，`.gitignore` 早就列了，但它們在規則加進來之前已被追蹤，一直停在 v3.18.0。發版腳本重新編譯 binary，不讀這兩個檔案；有測試擋住再把建置產物加進版控。既有的 clone 下次 `git pull` 會刪掉這兩個檔案，需要時照 `CLAUDE.md` 的步驟重新編譯。
 
 ## [5.0.0] - 2026-12-26
 
