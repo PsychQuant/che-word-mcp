@@ -356,6 +356,7 @@ func omittedBlockLabel(_ reason: ReverseExtractor.OmittedBodyBlockReason) -> Str
     case .contentControl: return "contentControl"
     case .bookmarkMarker: return "bookmarkMarker"
     case .rawBlockElement: return "rawBlockElement"
+    case .inlineContent(let name): return "inlineContent:\(name)"
     }
 }
 

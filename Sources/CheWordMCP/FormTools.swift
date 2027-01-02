@@ -66,6 +66,8 @@ extension WordMCPServer {
                                        "columns": [columnRange.lowerBound, columnRange.upperBound]]
                     case .unreadableTable(let table):
                         row["cell"] = ["table": table, "unreadable": true]
+                    case .notOnGrid(let table):
+                        row["cell"] = ["table": table, "not_on_grid": true]
                     }
                 }
                 rows.append(row)
