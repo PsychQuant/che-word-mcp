@@ -217,7 +217,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `get_paragraph_runs` | 取得指定段落的所有 runs（文字片段）及其格式資訊，包含顏色、粗體、斜體等 |
 | `get_text_with_formatting` | 取得文件文字，格式以 Markdown 記號標出（粗體、斜體、`{{color:red}}`） |
 | `estimate_paragraph_for_page` | 估算 Word UI 第 N 頁大約落在哪些 get_paragraphs 段落索引 |
-| `insert_paragraph` | 插入新段落 |
+| `insert_paragraph` | 插入新段落。本 session 開啟修訂時以追蹤修訂插入（可帶 `author`、`date`，結果附修訂 id）；以 `after_text`／`before_text` 定位且沒給 `style` 時，照 Word 按 Enter 的規則沿用格式，`inherit_format: false` 可關閉 |
 | `insert_text` | 在指定段落的指定位置插入文字 |
 | `update_paragraph` | 更新段落內容 |
 | `delete_paragraph` | 刪除段落 |
@@ -241,7 +241,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `format_text` | 設定文字格式（粗體、斜體、顏色、字型）|
 | `set_paragraph_format` | 設定段落格式（對齊、間距）|
 | `apply_style` | 套用內建或自訂樣式 |
-| `set_language` | 設定文字的校訂語言（用於拼字檢查）——尚未實作：回報成功但不寫入 |
+| `set_language` | 設定文字的校訂語言（用於拼字檢查）——尚未實作，呼叫會回 isError（#310） |
 
 ### 段落版面 (6 個)
 
@@ -274,9 +274,9 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `add_column_to_table` | 在表格中新增一欄 |
 | `delete_column_from_table` | 從表格中刪除一欄 |
 | `set_cell_width` | 設定表格儲存格寬度 |
-| `set_cell_vertical_alignment` | 設定表格儲存格的垂直對齊方式——尚未實作：回報成功但不寫入 |
+| `set_cell_vertical_alignment` | 設定表格儲存格的垂直對齊方式——尚未實作，呼叫會回 isError（#310） |
 | `set_row_height` | 設定表格列高 |
-| `set_table_alignment` | 設定表格在頁面上的對齊方式——尚未實作：回報成功但不寫入 |
+| `set_table_alignment` | 設定表格在頁面上的對齊方式——尚未實作，呼叫會回 isError（#310） |
 | `get_cell_paragraphs` | 列出表格儲存格內的段落與 `paragraph_index`（支援 Direct Mode），供 `update_cell_paragraph` 定址 |
 | `update_cell_paragraph` | 只改寫儲存格內第 `paragraph_index` 個段落的文字，同格其他段落不動 |
 
@@ -343,9 +343,9 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `insert_continuous_section_break` | 插入連續分節符（不換頁的分節） |
 | `insert_column_break` | 在指定段落插入分欄符號 |
 | `set_columns` | 設定文件最後一節的等寬欄數（1–4）、欄距與分隔線；沒有各欄欄寬的參數，所以 `equal_width: false` 會被拒絕 |
-| `set_line_numbers` | 設定文件行號顯示——尚未實作：回報成功但不寫入（請用 `set_line_numbers_for_section`） |
+| `set_line_numbers` | 設定文件行號顯示——尚未實作，呼叫會回 isError（#310）；請用 `set_line_numbers_for_section` |
 | `set_page_borders` | 設定頁面邊框（四邊可獨立顯示/隱藏，樣式/顏色/粗細/起算位置四邊共用） |
-| `set_text_direction` | 設定段落或文件的文字方向（直書）——尚未實作：回報成功但不寫入 |
+| `set_text_direction` | 設定段落或文件的文字方向（直書）——尚未實作，呼叫會回 isError（#310） |
 
 分節屬性 (7，**v3.10.0**)：
 | 工具 | 說明 |
@@ -465,7 +465,7 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 |------|------|
 | `insert_hyperlink` | 插入外部超連結 |
 | `insert_internal_link` | 插入連結至書籤 |
-| `insert_cross_reference` | 插入交互參照——尚未實作：回報成功但不寫入 |
+| `insert_cross_reference` | 插入交互參照——尚未實作，呼叫會回 isError（#310） |
 | `update_hyperlink` | 更新超連結 |
 | `delete_hyperlink` | 刪除超連結 |
 | `list_hyperlinks` | 列出文件中所有的超連結（支援 Direct Mode） |
@@ -500,18 +500,18 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | 工具 | 說明 |
 |------|------|
 | `get_comment_thread` | 讀取 root + 走遍 children 建構完整 reply tree |
-| `sync_extended_comments` | 回報 typed comment count，用於 triplet sync 規劃 |
+| `sync_extended_comments` | 修補註解在 commentsExtended／commentsIds 的對應項目——尚未實作，呼叫會回 isError（#310） |
 
 修訂追蹤——接受與拒絕 (7)：
 | 工具 | 說明 |
 |------|------|
-| `enable_track_changes` | 啟用追蹤修訂 |
+| `enable_track_changes` | 啟用追蹤修訂；之後的 `insert_paragraph` 以追蹤修訂插入 |
 | `disable_track_changes` | 停用追蹤修訂 |
 | `get_revisions` | 取得文件中所有的修訂追蹤記錄 |
 | `accept_revision` | 接受修訂 |
 | `reject_revision` | 拒絕修訂 |
-| `accept_all_revisions` | 接受文件中所有的修訂 |
-| `reject_all_revisions` | 拒絕文件中所有的修訂 |
+| `accept_all_revisions` | 逐筆接受文件中所有的修訂；無法接受的會列出 id 與原因 |
+| `reject_all_revisions` | 逐筆拒絕文件中所有的修訂；無法拒絕的會列出 id 與原因 |
 
 修訂追蹤——以程式寫入 (3，**v3.12.0** [#45](https://github.com/PsychQuant/che-word-mcp/issues/45))：
 | 工具 | 說明 |
@@ -619,13 +619,13 @@ cp -r /path/to/che-word-mcp/skills/che-word-mcp .claude/skills/
 | `insert_toc` | 插入目錄 |
 | `insert_table_of_figures` | 插入圖表目錄 |
 | `insert_index` | 插入索引（根據已標記的索引項目） |
-| `insert_index_entry` | 標記文字為索引項目——尚未實作：回報成功但不寫入 |
+| `insert_index_entry` | 標記文字為索引項目——尚未實作，呼叫會回 isError（#310） |
 | `set_paragraph_border` | 設定段落邊框 |
 | `set_paragraph_shading` | 設定段落背景色 |
 | `set_character_spacing` | 設定字元間距 |
 | `set_text_effect` | 設定文字動畫效果 |
 | `insert_horizontal_line` | 在指定段落插入水平線（段落邊框方式） |
-| `insert_drop_cap` | 將段落首字放大（首字下沉效果） |
+| `insert_drop_cap` | 將段落首字放大（首字下沉效果）——尚未實作，呼叫會回 isError（#357） |
 | `insert_symbol` | 在指定段落插入特殊符號（使用字型符號或 Unicode） |
 
 > **備註**：上面的表列出 server 註冊的全部工具；新增或移除工具卻沒有更新這些表時，`Issue306ToolCountDocsTests` 會讓 `swift test` 失敗。每個工具完整的說明與參數，執行 server 後呼叫 `tools/list` 查看。

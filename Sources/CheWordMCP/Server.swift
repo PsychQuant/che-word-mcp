@@ -206,6 +206,59 @@ actor WordMCPServer {
     /// (R3 logic N4: the typed enumeration kept cancelling new inspector coverage).
     private var documentImageRelationshipCountAtBaseline: [String: Int] = [:]
     private var documentTrackChangesEnforced: [String: Bool] = [:]
+    /// #275 round 2: track changes was opted into in this session
+    /// (`open_document` / `create_document` with `track_changes: true`, or
+    /// `enable_track_changes`). `insert_paragraph`, which tracks without being
+    /// asked to in the call, follows this and not the file's own review-mode
+    /// setting (the `*_as_revision` tools follow the document's setting).
+    private var trackChangesOptedIn: [String: Bool] = [:]
+    /// #275 round 3: the session's revision author, so a document reloaded
+    /// from disk (revert / reload) can be put back into the session's mode.
+    private var trackChangesAuthor: [String: String] = [:]
+
+    /// #275 round 3: revert_to_disk / reload_from_disk read the file afresh;
+    /// an opted-in session keeps tracking with its author.
+    private func reapplySessionTracking(_ docId: String, to doc: inout WordDocument) {
+        guard trackChangesOptedIn[docId] == true else { return }
+        doc.enableTrackChanges(author: trackChangesAuthor[docId] ?? defaultRevisionAuthor)
+    }
+
+    /// #275 round 4: the first character XML 1.0 cannot store (C0 controls
+    /// other than tab / LF / CR, U+FFFE, U+FFFF), or nil. Such an author made
+    /// the saved file unreadable.
+    static func firstXMLIllegalScalar(in string: String) -> Unicode.Scalar? {
+        string.unicodeScalars.first { scalar in
+            (scalar.value < 0x20 && scalar != "\t" && scalar != "\n" && scalar != "\r")
+                || scalar.value == 0xFFFE || scalar.value == 0xFFFF
+        }
+    }
+
+    /// #275 round 4: accept / reject every revision one by one, keeping the
+    /// ones a call refuses and why — the library's bulk calls drop refusals
+    /// (`try?`), so the tools reported revisions rejected that were not.
+    static func resolveEachRevision(
+        _ doc: inout WordDocument, accept: Bool
+    ) -> (resolved: Int, kept: [(id: Int, reason: String)]) {
+        var resolved = 0
+        var kept: [(id: Int, reason: String)] = []
+        for revision in doc.revisions.revisions.reversed()
+        where doc.revisions.revisions.contains(where: { $0.id == revision.id }) {
+            do {
+                if accept { try doc.acceptRevision(revisionId: revision.id) } else { try doc.rejectRevision(revisionId: revision.id) }
+                resolved += 1
+            } catch {
+                kept.append((revision.id, error.localizedDescription))
+            }
+        }
+        return (resolved, kept.reversed())
+    }
+
+    /// The tool result for `resolveEachRevision`.
+    static func bulkRevisionSummary(_ verb: String, total: Int, resolved: Int, kept: [(id: Int, reason: String)]) -> String {
+        guard !kept.isEmpty else { return "\(verb) \(resolved) revision(s)" }
+        let lines = kept.map { "  [\($0.id)] \($0.reason)" }.joined(separator: "\n")
+        return "\(verb) \(resolved) of \(total) revision(s); \(kept.count) left pending:\n\(lines)"
+    }
     /// Disk-drift detection (3.0.0 — Refs #12 #13 #15)
     private var documentDiskHash: [String: Data] = [:]
     private var documentDiskMtime: [String: Date] = [:]
@@ -1235,6 +1288,8 @@ actor WordMCPServer {
         documentOriginalPaths.removeValue(forKey: docId)
         documentDirtyState.removeValue(forKey: docId)
         documentAutosave.removeValue(forKey: docId)
+        trackChangesOptedIn.removeValue(forKey: docId)
+        trackChangesAuthor.removeValue(forKey: docId)
         documentImageOrphanBaseline.removeValue(forKey: docId)
         documentUnsavedSidecars.removeValue(forKey: docId)   // files stay: they are the user's safety net
         documentImageRelationshipCountAtBaseline.removeValue(forKey: docId)
@@ -1644,7 +1699,7 @@ actor WordMCPServer {
                             "type": .string("boolean"),
                             "description": .string("是否在每次編輯後自動存檔到已知路徑（新文件仍需先手動存檔一次）")
                         ]),
-                        "track_changes": .object(["type": .string("boolean"), "description": .string("是否啟用追蹤修訂（預設 false）。新建文件沒有既有內容可追蹤；傳 true 才會在 settings.xml 寫入 <w:trackChanges/>")])
+                        "track_changes": .object(["type": .string("boolean"), "description": .string("是否啟用追蹤修訂（預設 false）。新建文件沒有既有內容可追蹤；傳 true 才會在 settings.xml 寫入修訂設定，之後的 insert_paragraph 也會以追蹤修訂插入")])
                     ]),
                     "required": .array([.string("doc_id")])
                 ])
@@ -1670,7 +1725,7 @@ actor WordMCPServer {
                         ]),
                         "track_changes": .object([
                             "type": .string("boolean"),
-                            "description": .string("v3.0.0 新增：是否啟用追蹤修訂（預設 false；之前是 implicit true，見 CHANGELOG 3.0.0 BREAKING）")
+                            "description": .string("v3.0.0 新增：是否啟用追蹤修訂（預設 false；之前是 implicit true，見 CHANGELOG 3.0.0 BREAKING）。傳 true 時，之後的 insert_paragraph 會以追蹤修訂插入")
                         ]),
                         "autosave_every": .object([
                             "type": .string("integer"),
@@ -1886,7 +1941,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "insert_paragraph",
-                description: "插入新段落（需先 open_document）。index 是 body.children 插入索引（top-level OOXML body child；計入 tables / block-level SDTs / bookmark markers / raw blocks）。v3.15.1+ 接受 after_text / before_text / text_instance / into_table_cell / after_image_id anchor（與 insert_image_from_path 對齊）；anchor 與 index 擇一，不傳則加到最後。v3.16.0+ 同時傳多個 anchor 會 return 「Error: insert_paragraph: received conflicting anchors: ...」（先前版本是 silent priority winner）。#90/#115：after_text / before_text 支援 match_options.math_script_insensitive。",
+                description: "插入新段落（需先 open_document）。index 是 body.children 插入索引（top-level OOXML body child；計入 tables / block-level SDTs / bookmark markers / raw blocks）。v3.15.1+ 接受 after_text / before_text / text_instance / into_table_cell / after_image_id anchor（與 insert_image_from_path 對齊）；anchor 與 index 擇一，不傳則加到最後。v3.16.0+ 同時傳多個 anchor 會 return 「Error: insert_paragraph: received conflicting anchors: ...」（先前版本是 silent priority winner）。#90/#115：after_text / before_text 支援 match_options.math_script_insensitive。#275：本 session 開啟修訂（open_document / create_document 傳 track_changes: true，或呼叫 enable_track_changes）時，新段落以追蹤修訂插入（run 外的 <w:ins> 與段落記號的 <w:ins/>），作者為 author 參數或 session 作者，結果訊息附修訂 id；只看文件本身的修訂設定不會觸發。以 after_text / before_text 定位時預設照 Word 按 Enter 的規則沿用 anchor 格式（見 inherit_format）。",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -1904,7 +1959,19 @@ actor WordMCPServer {
                         ]),
                         "style": .object([
                             "type": .string("string"),
-                            "description": .string("段落樣式（如 Heading1, Normal）")
+                            "description": .string("段落樣式（如 Heading1, Normal）。給定時只套用此樣式，不繼承 anchor 段落的格式")
+                        ]),
+                        "inherit_format": .object([
+                            "type": .string("boolean"),
+                            "description": .string("#275：以 after_text / before_text 定位且未給 style 時，是否照 Word 按 Enter 的規則沿用 anchor 格式。after_text：anchor 樣式有 w:next（如標題 → 內文）時改用該樣式、不帶 anchor 的直接格式；否則沿用段落屬性（編號、大綱層級延續）。before_text：沿用同一樣式與段落屬性（與 Word 在段首按 Enter 相同——指向標題時新段落也是標題、指向清單項目時也是清單項目；要插一段內文請改用前一段的 after_text，或傳 style）。新文字的 run 格式取段落記號的 rPr，沒有時取插入點旁的 run。分節符號、段落前分頁、隱藏文字、修訂標記一律不複製。預設 true；傳 false 得到不帶格式的段落")
+                        ]),
+                        "author": .object([
+                            "type": .string("string"),
+                            "description": .string("#275：追蹤插入的作者；省略時用 session 作者（enable_track_changes）。未開啟修訂時忽略")
+                        ]),
+                        "date": .object([
+                            "type": .string("string"),
+                            "description": .string("#275：追蹤插入的時間（ISO 8601，帶時區、不帶小數秒，例如 2026-10-01T00:00:00Z）；省略時用現在。未開啟修訂時忽略")
                         ]),
                         "into_table_cell": .object([
                             "type": .string("object"),
@@ -3427,7 +3494,7 @@ actor WordMCPServer {
             ),
             Tool(
                 name: "enable_track_changes",
-                description: "啟用修訂追蹤",
+                description: "啟用修訂追蹤。本 session 之後的 insert_paragraph 會以追蹤修訂插入（#275），直到 disable_track_changes；revert_to_disk、reload_from_disk、recover_from_autosave 之後仍有效",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -3473,7 +3540,7 @@ actor WordMCPServer {
                         ]),
                         "all": .object([
                             "type": .string("boolean"),
-                            "description": .string("是否接受所有修訂")
+                            "description": .string("是否接受所有修訂（結果與 accept_all_revisions 相同）")
                         ])
                     ]),
                     "required": .array([.string("doc_id")])
@@ -3495,7 +3562,7 @@ actor WordMCPServer {
                         ]),
                         "all": .object([
                             "type": .string("boolean"),
-                            "description": .string("是否拒絕所有修訂")
+                            "description": .string("是否拒絕所有修訂（結果與 reject_all_revisions 相同）")
                         ])
                     ]),
                     "required": .array([.string("doc_id")])
@@ -5205,7 +5272,7 @@ actor WordMCPServer {
             // 9.9 accept_all_revisions - 接受所有修訂
             Tool(
                 name: "accept_all_revisions",
-                description: "接受文件中所有的修訂",
+                description: "接受文件中所有的修訂，包含頁首、頁尾、註腳與尾註。逐筆處理：無法接受的修訂留在文件裡，結果列出它的 id 與原因",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -5221,7 +5288,7 @@ actor WordMCPServer {
             // 9.10 reject_all_revisions - 拒絕所有修訂
             Tool(
                 name: "reject_all_revisions",
-                description: "拒絕文件中所有的修訂",
+                description: "拒絕文件中所有的修訂，包含頁首、頁尾、註腳與尾註。逐筆處理：無法拒絕的修訂留在文件裡，結果列出它的 id 與原因",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -5665,7 +5732,7 @@ actor WordMCPServer {
             // 10.3 set_line_numbers - 行號
             Tool(
                 name: "set_line_numbers",
-                description: "設定文件行號顯示",
+                description: "設定文件行號顯示。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#310）；要寫入行號請用 set_line_numbers_for_section",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -5789,7 +5856,7 @@ actor WordMCPServer {
             // 10.6 set_text_direction - 文字方向
             Tool(
                 name: "set_text_direction",
-                description: "設定段落或文件的文字方向（支援直書）",
+                description: "設定段落或文件的文字方向（支援直書）。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#310）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -5813,7 +5880,7 @@ actor WordMCPServer {
             // 10.7 insert_drop_cap - 首字放大
             Tool(
                 name: "insert_drop_cap",
-                description: "將段落首字放大（首字下沉效果）",
+                description: "將段落首字放大（首字下沉效果）。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#357）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -6207,7 +6274,7 @@ actor WordMCPServer {
                                         ]),
                                         "required": .array([.string("doc_id"), .string("root_comment_id")])])),
             Tool(name: "sync_extended_comments",
-                 description: "確保 comments.xml 中每個 comment 在 commentsExtended/commentsIds 都有對應 entry，並移除孤立的 extended entries。回傳 { added_extended, added_ids, removed_orphans }。",
+                 description: "確保 comments.xml 中每個 comment 在 commentsExtended/commentsIds 都有對應 entry，並移除孤立的 extended entries。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#310）",
                  inputSchema: .object(["type": .string("object"),
                                         "properties": .object(["doc_id": .object(["type": .string("string")])]),
                                         "required": .array([.string("doc_id")])])),
@@ -6674,7 +6741,7 @@ actor WordMCPServer {
             // 12.2 insert_cross_reference - 插入交互參照
             Tool(
                 name: "insert_cross_reference",
-                description: "插入交互參照（連結到書籤、標題、圖表標號等）",
+                description: "插入交互參照（連結到書籤、標題、圖表標號等）。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#310）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -6746,7 +6813,7 @@ actor WordMCPServer {
             // 12.4 insert_index_entry - 標記索引項目
             Tool(
                 name: "insert_index_entry",
-                description: "標記文字為索引項目（用於生成索引）",
+                description: "標記文字為索引項目（用於生成索引）。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#310）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -6824,7 +6891,7 @@ actor WordMCPServer {
             // 13.1 set_language - 設定校訂語言
             Tool(
                 name: "set_language",
-                description: "設定文字的校訂語言（用於拼字檢查）",
+                description: "設定文字的校訂語言（用於拼字檢查）。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#310）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -7081,7 +7148,7 @@ actor WordMCPServer {
             // 13.11 delete_row_from_table - 刪除表格列
             Tool(
                 name: "delete_row_from_table",
-                description: "從表格中刪除一列",
+                description: "從表格中刪除一列。表格只剩一列時回 isError，請改用 delete_table",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -7105,7 +7172,7 @@ actor WordMCPServer {
             // 13.12 delete_column_from_table - 刪除表格欄
             Tool(
                 name: "delete_column_from_table",
-                description: "從表格中刪除一欄",
+                description: "從表格中刪除一欄。有任何一列只剩一格時回 isError，請改用 delete_table",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -7197,7 +7264,7 @@ actor WordMCPServer {
             // 13.15 set_table_alignment - 設定表格對齊
             Tool(
                 name: "set_table_alignment",
-                description: "設定表格在頁面上的對齊方式",
+                description: "設定表格在頁面上的對齊方式。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#310）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -7221,7 +7288,7 @@ actor WordMCPServer {
             // 13.16 set_cell_vertical_alignment - 設定儲存格垂直對齊
             Tool(
                 name: "set_cell_vertical_alignment",
-                description: "設定表格儲存格的垂直對齊方式",
+                description: "設定表格儲存格的垂直對齊方式。目前未實作，呼叫會回 isError 並具名缺少的 OOXML（#310）",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -8232,12 +8299,14 @@ actor WordMCPServer {
         // cosmetic: `enforceTrackChangesIfNeeded` runs on every dirty store and
         // re-enables track changes whenever `documentTrackChangesEnforced` is
         // true, so the first insert_paragraph would put the mode back and the
-        // saved settings.xml would still carry <w:trackChanges/>.
+        // saved settings.xml would still turn tracking on.
         //
         // That is what #13 missed — it added this override to open_document and
         // not here, so the two entry points disagreed for two major versions
         // while both reported a default.
         documentTrackChangesEnforced[docId] = trackChanges
+        trackChangesOptedIn[docId] = trackChanges
+        if trackChanges { trackChangesAuthor[docId] = doc.revisions.settings.author }
 
         if profile?.kind == .official {
             try await storeDocument(doc, for: docId)
@@ -8285,7 +8354,12 @@ actor WordMCPServer {
             doc.close()
             throw error
         }
-        if trackChanges && !doc.isTrackChangesEnabled() {
+        // #275 round 2: a file already in review mode carries no author
+        // (Word keeps it per user), so opting in on it left revisions by
+        // "Unknown".
+        if trackChanges && (!doc.isTrackChangesEnabled()
+                            || doc.revisions.settings.author.isEmpty
+                            || doc.revisions.settings.author == "Unknown") {
             doc.enableTrackChanges(author: defaultRevisionAuthor)
         }
         initializeSession(
@@ -8300,6 +8374,8 @@ actor WordMCPServer {
         recordImageBaseline(docId: docId, path: path)
         // Override trackChangesEnforced default (initializeSession sets true)
         documentTrackChangesEnforced[docId] = trackChanges
+        trackChangesOptedIn[docId] = trackChanges
+        if trackChanges { trackChangesAuthor[docId] = doc.revisions.settings.author }
 
         // Capture disk-hash + mtime from freshly opened file (3.0.0 — Refs #15)
         if let hash = try? SessionState.computeSHA256(path: path) {
@@ -8618,7 +8694,9 @@ actor WordMCPServer {
             """)
         }
 
-        let recoveredDoc = try DocxReader.read(from: URL(fileURLWithPath: autosavePath))
+        var recoveredDoc = try DocxReader.read(from: URL(fileURLWithPath: autosavePath))
+        // #275 round 4: same as revert_to_disk / reload_from_disk.
+        reapplySessionTracking(docId, to: &recoveredDoc)
         // R2 (#221 H1): mirrors `openDocument.archiveExtracted` — lets tests
         // pin the exact tempDir THIS read extracted, the same "one specific
         // path, not a namespace diff" technique #221's own tests use.
@@ -8710,7 +8788,8 @@ actor WordMCPServer {
         }
 
         let url = URL(fileURLWithPath: path)
-        let fresh = try DocxReader.read(from: url)
+        var fresh = try DocxReader.read(from: url)
+        reapplySessionTracking(docId, to: &fresh)
         // R2 (#221 H1): see `recoverFromAutosave`'s matching comment.
         logDebug(event: "revertToDisk.archiveExtracted", [
             ("doc_id", docId), ("archive_temp_dir", fresh.archiveTempDir?.path ?? "nil"),
@@ -8749,7 +8828,8 @@ actor WordMCPServer {
             throw ToolRefusal("document '\(docId)' has no known source path to reload from")
         }
         let url = URL(fileURLWithPath: path)
-        let fresh = try DocxReader.read(from: url)
+        var fresh = try DocxReader.read(from: url)
+        reapplySessionTracking(docId, to: &fresh)
         // R2 (#221 H1): see `recoverFromAutosave`'s matching comment.
         logDebug(event: "reloadFromDisk.archiveExtracted", [
             ("doc_id", docId), ("archive_temp_dir", fresh.archiveTempDir?.path ?? "nil"),
@@ -9118,6 +9198,8 @@ actor WordMCPServer {
         }
 
         let style = args["style"]?.stringValue
+        // #275: copy the anchor paragraph's formatting by default.
+        let inheritFormat = try optionalBool(args, "inherit_format") ?? true
 
         var para = Paragraph(text: text)
         if let style = style {
@@ -9152,6 +9234,52 @@ actor WordMCPServer {
         let matchOptions = try Self.parseAnchorLookupOptions(args, tool: "insert_paragraph")
         let resultMessage: String
 
+        // #275: a paragraph added next to existing text should look like it —
+        // Word's Enter copies the paragraph properties and applies the
+        // paragraph-mark run properties to the new text. Only for text
+        // anchors, and never over an explicit `style`.
+        if style == nil, inheritFormat,
+           let anchorText = args["after_text"]?.stringValue ?? args["before_text"]?.stringValue,
+           let anchorIdx = doc.findBodyChildContainingText(anchorText, nthInstance: textInstance, options: matchOptions),
+           case .paragraph(let anchor) = doc.body.children[anchorIdx] {
+            let inherited = Self.inheritableFormat(
+                from: anchor, after: args["after_text"]?.stringValue != nil, styles: doc.styles)
+            para.properties = inherited.paragraph
+            if let runProperties = inherited.run {
+                for i in para.runs.indices { para.runs[i].properties = runProperties }
+            }
+        }
+
+        // #275: with track changes opted into in this session, the paragraph
+        // is inserted as a tracked insertion (runs + paragraph mark); off →
+        // unchanged. Round 2: the session opt-in decides, not the file's own
+        // review-mode setting.
+        let tracked = (trackChangesOptedIn[docId] ?? false) && doc.isTrackChangesEnabled()
+        // Round 3: strict types; values only matter (and are only validated)
+        // when the insertion is tracked. Round 4: types too.
+        var revisionAuthor: String?
+        var revisionDate: Date?
+        if tracked {
+            revisionAuthor = try Self.optionalStrictString(args, "author")
+            let rawDate = try Self.optionalStrictString(args, "date")
+            if let revisionAuthor, let bad = Self.firstXMLIllegalScalar(in: revisionAuthor) {
+                throw ToolRefusal("insert_paragraph: author contains U+\(String(bad.value, radix: 16, uppercase: true)), which XML 1.0 cannot store")
+            }
+            revisionDate = parseISODate(rawDate)
+            if let rawDate, revisionDate == nil {
+                throw ToolRefusal("insert_paragraph: date '\(rawDate)' must have the form 2026-10-01T00:00:00Z (with a time zone, without fractional seconds)")
+            }
+        }
+        var revisionId: Int?
+        func place(_ location: InsertLocation) throws {
+            if tracked {
+                revisionId = try doc.insertParagraphAsRevision(
+                    para, at: location, author: revisionAuthor, date: revisionDate)
+            } else {
+                try doc.insertParagraph(para, at: location)
+            }
+        }
+
         if let cellDict = args["into_table_cell"]?.objectValue {
             // F5 (v3.15.1): malformed partial dict returns structured error instead of silent fallthrough.
             // #232 R4: each field parsed independently (not chained in one
@@ -9166,7 +9294,7 @@ actor WordMCPServer {
                 throw ToolRefusal("insert_paragraph: into_table_cell requires all three fields (table_index, row, col); got partial dict")
             }
             do {
-                try doc.insertParagraph(para, at: .intoTableCell(tableIndex: tableIdx, row: row, col: col))
+                try place(.intoTableCell(tableIndex: tableIdx, row: row, col: col))
                 resultMessage = "Inserted paragraph into table[\(tableIdx)] cell (row: \(row), col: \(col))"
             } catch let InsertLocationError.tableIndexOutOfRange(i) {
                 throw ToolRefusal("insert_paragraph: table index \(i) out of range")
@@ -9176,14 +9304,14 @@ actor WordMCPServer {
         } else if let afterImageId = args["after_image_id"]?.stringValue {
             // F1 (v3.15.1): after_image_id anchor.
             do {
-                try doc.insertParagraph(para, at: .afterImageId(afterImageId))
+                try place(.afterImageId(afterImageId))
                 resultMessage = "Inserted paragraph after image '\(afterImageId)'"
             } catch let InsertLocationError.imageIdNotFound(rId) {
                 throw ToolRefusal("insert_paragraph: image rId '\(rId)' not found")
             }
         } else if let afterText = args["after_text"]?.stringValue {
             do {
-                try doc.insertParagraph(para, at: .afterText(afterText, instance: textInstance, options: matchOptions))
+                try place(.afterText(afterText, instance: textInstance, options: matchOptions))
                 resultMessage = "Inserted paragraph after text '\(afterText)' (instance \(textInstance))"
             } catch let InsertLocationError.textNotFound(searchText, instance) {
                 throw WordMCPServer.anchorNotFoundRefusal(
@@ -9192,7 +9320,7 @@ actor WordMCPServer {
             }
         } else if let beforeText = args["before_text"]?.stringValue {
             do {
-                try doc.insertParagraph(para, at: .beforeText(beforeText, instance: textInstance, options: matchOptions))
+                try place(.beforeText(beforeText, instance: textInstance, options: matchOptions))
                 resultMessage = "Inserted paragraph before text '\(beforeText)' (instance \(textInstance))"
             } catch let InsertLocationError.textNotFound(searchText, instance) {
                 throw WordMCPServer.anchorNotFoundRefusal(
@@ -9200,10 +9328,19 @@ actor WordMCPServer {
                 )
             }
         } else if let index = indexArg {
-            doc.insertParagraph(para, at: index)
+            if tracked {
+                // Same clamping as the untracked Int overload.
+                try place(.paragraphIndex(min(max(0, index), doc.body.children.count)))
+            } else {
+                doc.insertParagraph(para, at: index)
+            }
             resultMessage = "Inserted paragraph at index \(index)"
         } else {
-            doc.appendParagraph(para)
+            if tracked {
+                try place(.paragraphIndex(doc.body.children.count))
+            } else {
+                doc.appendParagraph(para)
+            }
             // #69: report body.children index (matches Document.insertParagraph(_:at:Int)
             // semantics — Document.swift:266-270). getParagraphs() skips tables/SDTs so
             // its count - 1 mis-reports the index in docs with non-paragraph body children.
@@ -9212,7 +9349,53 @@ actor WordMCPServer {
 
         try await storeDocument(doc, for: docId)
 
+        if let revisionId {
+            return resultMessage + " as a tracked insertion (revision id \(revisionId))"
+        }
         return resultMessage
+    }
+
+    /// #275: the formatting a paragraph inserted next to `anchor` takes —
+    /// Word's Enter. `after` (Enter at the end of the anchor): a style with
+    /// `w:next` starts that style (Heading 1 → Normal) and nothing else of
+    /// the anchor carries. Otherwise the anchor's paragraph properties carry
+    /// (numbering and outline level continue). Run formatting: the
+    /// paragraph-mark rPr, else the run at the insertion point (the last run
+    /// when after, the first when before). Never copied: the section break,
+    /// page break before, revision markers (copying them would hand the new
+    /// paragraph someone else's revision ids) and hidden-text marks.
+    static func inheritableFormat(
+        from anchor: Paragraph, after: Bool, styles: [Style]
+    ) -> (paragraph: ParagraphProperties, run: RunProperties?) {
+        let revisionMarkers: Set<String> = ["ins", "del", "moveFrom", "moveTo", "rPrChange", "pPrChange"]
+        let hiddenMarks: Set<String> = ["vanish", "specVanish", "webHidden"]
+        func cleaned(_ properties: RunProperties) -> RunProperties {
+            var properties = properties
+            if let raw = properties.rawChildren {
+                let kept = raw.filter { !revisionMarkers.contains($0.name) && !hiddenMarks.contains($0.name) }
+                properties.rawChildren = kept.isEmpty ? nil : kept
+            }
+            return properties
+        }
+        if after, let styleId = anchor.properties.style,
+           let next = styles.first(where: { $0.id == styleId })?.nextStyle, next != styleId {
+            var properties = ParagraphProperties()
+            properties.style = next
+            return (properties, nil)
+        }
+        var properties = anchor.properties
+        properties.sectionBreak = nil
+        properties.pageBreakBefore = false
+        properties.rawChildren.removeAll { revisionMarkers.contains($0.name) || $0.name == "sectPr" }
+        if let mark = properties.markRunProperties {
+            properties.markRunProperties = cleaned(mark)
+        }
+        // A mark rPr that held only revision / hidden markers carries no
+        // formatting (round 3): fall back to the run at the insertion point.
+        let markFormatting = properties.markRunProperties.flatMap { $0.hasDirectFormatting ? $0 : nil }
+        let textRuns = anchor.runs.filter { !$0.text.isEmpty }
+        let adjacent = after ? textRuns.last : textRuns.first
+        return (properties, markFormatting ?? adjacent.map { cleaned($0.properties) })
     }
 
     private func updateParagraph(args: [String: Value]) async throws -> String {
@@ -12629,7 +12812,13 @@ actor WordMCPServer {
         }
 
         let author = args["author"]?.stringValue ?? "Unknown"
+        // #275 round 4: insert_paragraph writes the session author by default.
+        if let bad = Self.firstXMLIllegalScalar(in: author) {
+            throw ToolRefusal("enable_track_changes: author contains U+\(String(bad.value, radix: 16, uppercase: true)), which XML 1.0 cannot store")
+        }
         doc.enableTrackChanges(author: author)
+        trackChangesOptedIn[docId] = true
+        trackChangesAuthor[docId] = author
         try await storeDocument(doc, for: docId)
 
         return "Track changes enabled for '\(author)'"
@@ -12644,6 +12833,10 @@ actor WordMCPServer {
         }
 
         doc.disableTrackChanges()
+        trackChangesOptedIn[docId] = false
+        // #275: a session opened with `track_changes: true` enforces tracking on
+        // every store, so without this the next line turned it straight back on.
+        documentTrackChangesEnforced[docId] = false
         try await storeDocument(doc, for: docId)
 
         return "Track changes disabled"
@@ -12663,9 +12856,10 @@ actor WordMCPServer {
         let revisionIdIfPresent = try optionalInt(args, "revision_id")
 
         if acceptAll {
-            doc.acceptAllRevisions()
+            let total = doc.revisions.revisions.count
+            let (resolved, kept) = Self.resolveEachRevision(&doc, accept: true)
             try await storeDocument(doc, for: docId)
-            return "Accepted all revisions"
+            return Self.bulkRevisionSummary("Accepted", total: total, resolved: resolved, kept: kept)
         } else {
             guard let revisionId = revisionIdIfPresent else {
                 throw WordError.missingParameter("revision_id")
@@ -12690,9 +12884,10 @@ actor WordMCPServer {
         let revisionIdIfPresent = try optionalInt(args, "revision_id")
 
         if rejectAll {
-            doc.rejectAllRevisions()
+            let total = doc.revisions.revisions.count
+            let (resolved, kept) = Self.resolveEachRevision(&doc, accept: false)
             try await storeDocument(doc, for: docId)
-            return "Rejected all revisions"
+            return Self.bulkRevisionSummary("Rejected", total: total, resolved: resolved, kept: kept)
         } else {
             guard let revisionId = revisionIdIfPresent else {
                 throw WordError.missingParameter("revision_id")
@@ -15076,6 +15271,7 @@ actor WordMCPServer {
             throw StructuredRefusal("{ \"error\": \"not_found\", \"parent_id\": \(parentId) }")
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
         return "Updated repeating section parent_id=\(parentId) item_index=\(itemIndex)"
     }
@@ -15948,11 +16144,11 @@ actor WordMCPServer {
             throw WordError.documentNotFound(docId)
         }
 
-        let count = doc.getRevisions().count
-        doc.acceptAllRevisions()
+        let total = doc.revisions.revisions.count
+        let (resolved, kept) = Self.resolveEachRevision(&doc, accept: true)
         try await storeDocument(doc, for: docId)
 
-        return "Accepted \(count) revision(s)"
+        return Self.bulkRevisionSummary("Accepted", total: total, resolved: resolved, kept: kept)
     }
 
     // 9.10 reject_all_revisions - 拒絕所有修訂
@@ -15964,11 +16160,11 @@ actor WordMCPServer {
             throw WordError.documentNotFound(docId)
         }
 
-        let count = doc.getRevisions().count
-        doc.rejectAllRevisions()
+        let total = doc.revisions.revisions.count
+        let (resolved, kept) = Self.resolveEachRevision(&doc, accept: false)
         try await storeDocument(doc, for: docId)
 
-        return "Rejected \(count) revision(s)"
+        return Self.bulkRevisionSummary("Rejected", total: total, resolved: resolved, kept: kept)
     }
 
     // 9.11 set_document_properties - 設定文件屬性
@@ -17840,16 +18036,17 @@ actor WordMCPServer {
         let restart = try Self.optionalStrictEnumString(args, "restart", allowed: ["continuous", "newSection", "newPage"]) ?? "continuous"
         let distance = try optionalInt(args, "distance") ?? 360  // 預設 0.25 inch
 
-        // 行號需要在 sectPr 中設定 <w:lnNumType>
-        // 目前 OOXMLSwift 的 SectionProperties 沒有直接支援
-        // 這需要在 DocxWriter 中處理
-
-        // 暫時只回傳設定訊息，實際需要擴展 ooxml-swift
-        if enable {
-            return "Line numbers enabled (start: \(start), count by: \(countBy), restart: \(restart), distance: \(distance) twips)"
-        } else {
-            return "Line numbers disabled"
-        }
+        // #310: this handler never wrote `<w:lnNumType>` — it validated the
+        // arguments and answered "enabled". The arguments are still validated
+        // above (a bad `restart` is a parameter error, not "not implemented"),
+        // then the call fails honestly. `set_line_numbers_for_section` is the
+        // tool that does persist line numbering.
+        _ = (start, countBy, restart, distance)
+        throw ToolNotImplemented(
+            tool: "set_line_numbers", issue: "#310",
+            missing: enable
+                ? "<w:lnNumType> into the section properties (<w:sectPr>) — set_line_numbers_for_section does write it, for one named section"
+                : "the removal of <w:lnNumType> from the section properties (<w:sectPr>) — set_line_numbers_for_section does write line numbering, for one named section")
     }
 
     /// 設定頁面邊框
@@ -17976,6 +18173,10 @@ actor WordMCPServer {
             }
 
             if position == "start" {
+                // A paragraph read from a file is written in source order, and a
+                // run without a position goes last: "start" landed at the end
+                // (#357). Runs win a tie, so the first child's position is enough.
+                symbolRun.position = Self.firstSourcePosition(in: para)
                 para.runs.insert(symbolRun, at: 0)
             } else {
                 para.runs.append(symbolRun)
@@ -17983,6 +18184,7 @@ actor WordMCPServer {
             doc.body.children[actualIndex] = .paragraph(para)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         var result = "Inserted symbol (U+\(charCode.uppercased()))"
@@ -17991,6 +18193,20 @@ actor WordMCPServer {
         }
         result += " at \(position) of paragraph \(paragraphIndex)"
         return result
+    }
+
+    /// The lowest source position among the children of a paragraph read from a
+    /// file; nil for a paragraph built in the session, which is written in array
+    /// order (#357).
+    private static func firstSourcePosition(in para: Paragraph) -> Int? {
+        var positions: [Int?] = para.runs.map(\.position) + para.hyperlinks.map(\.position)
+        positions += para.fieldSimples.map(\.position) + para.alternateContents.map(\.position)
+        positions += para.bookmarkMarkers.map(\.position) + para.commentRangeMarkers.map(\.position)
+        positions += para.permissionRangeMarkers.map(\.position) + para.proofErrorMarkers.map(\.position)
+        positions += para.smartTags.map(\.position) + para.customXmlBlocks.map(\.position)
+        positions += para.bidiOverrides.map(\.position) + para.unrecognizedChildren.map(\.position)
+        positions += para.contentControls.map(\.position)
+        return positions.compactMap { $0 }.filter { $0 > 0 }.min()
     }
 
     /// 設定文字方向
@@ -18023,14 +18239,13 @@ actor WordMCPServer {
             }
         }
 
-        // 文字方向需要在段落或節屬性中設定 <w:textDirection>
-        // 目前 OOXMLSwift 沒有直接支援
-
-        if let pIndex = paragraphIndex {
-            return "Text direction set to '\(direction)' for paragraph \(pIndex)"
-        } else {
-            return "Text direction set to '\(direction)' for entire document"
-        }
+        // #310: `<w:textDirection>` was never written; the handler answered
+        // "set" after validating. Validation above stays, then fail honestly.
+        throw ToolNotImplemented(
+            tool: "set_text_direction", issue: "#310",
+            missing: paragraphIndex != nil
+                ? "<w:textDirection w:val=\"\(direction)\"/> into the paragraph properties (<w:pPr>)"
+                : "<w:textDirection w:val=\"\(direction)\"/> into the section properties (<w:sectPr>)")
     }
 
     /// 插入首字放大（Drop Cap）
@@ -18041,7 +18256,7 @@ actor WordMCPServer {
         guard let paragraphIndex = try optionalInt(args, "paragraph_index") else {
             throw WordError.missingParameter("paragraph_index")
         }
-        guard var doc = openDocuments[docId] else {
+        guard let doc = openDocuments[docId] else {
             throw WordError.documentNotFound(docId)
         }
 
@@ -18051,9 +18266,7 @@ actor WordMCPServer {
         // through undetected.
         let validTypes = ["drop", "margin", "none"]
         let dropCapType = try Self.optionalStrictEnumString(args, "type", allowed: validTypes) ?? "drop"
-        let lines = min(max(try optionalInt(args, "lines") ?? 3, 2), 10)
-        let distance = try optionalInt(args, "distance") ?? 0
-        let font = args["font"]?.stringValue
+        _ = (try optionalInt(args, "lines"), try optionalInt(args, "distance"))
 
         // 取得段落
         let paragraphIndices = doc.body.children.enumerated().compactMap { (i, child) -> Int? in
@@ -18065,32 +18278,14 @@ actor WordMCPServer {
             throw WordError.invalidIndex(paragraphIndex)
         }
 
-        let actualIndex = paragraphIndices[paragraphIndex]
-        if case .paragraph(let para) = doc.body.children[actualIndex] {
-            // Drop cap 需要特殊的 framePr 設定
-            // 在 OOXML 中，首字放大是透過 <w:framePr> 實現
-            // 目前 OOXMLSwift 沒有直接支援
-
-            if dropCapType == "none" {
-                // 移除 drop cap（清除 framePr）
-                doc.body.children[actualIndex] = .paragraph(para)
-                try await storeDocument(doc, for: docId)
-                return "Drop cap removed from paragraph \(paragraphIndex)"
-            }
-
-            // 暫時只更新文件
-            doc.body.children[actualIndex] = .paragraph(para)
-        }
-
-        try await storeDocument(doc, for: docId)
-
-        var result = "Drop cap (\(dropCapType)) applied to paragraph \(paragraphIndex)"
-        result += " (lines: \(lines), distance: \(distance) twips"
-        if let fontName = font {
-            result += ", font: \(fontName)"
-        }
-        result += ")"
-        return result
+        // `<w:framePr>` was never written or removed: the handler stored the
+        // paragraph unchanged and answered "applied". Fail honestly, as the
+        // seven tools of #310 do.
+        throw ToolNotImplemented(
+            tool: "insert_drop_cap", issue: "#357",
+            missing: dropCapType == "none"
+                ? "the removal of <w:framePr> from the paragraph properties (<w:pPr>) of paragraph \(paragraphIndex)"
+                : "<w:framePr w:dropCap=\"\(dropCapType)\"/> into the paragraph properties (<w:pPr>) of paragraph \(paragraphIndex)")
     }
 
     /// 插入水平線
@@ -18136,16 +18331,29 @@ actor WordMCPServer {
             }
 
             let borderStyle = ParagraphBorderStyle(type: borderType, color: color, size: size, space: 1)
-            para.properties.border = ParagraphBorder(bottom: borderStyle)
+            // Only the bottom edge: the paragraph keeps its other borders (#357).
+            var border = para.properties.border ?? ParagraphBorder()
+            border.bottom = borderStyle
+            para.properties.border = border
             doc.body.children[actualIndex] = .paragraph(para)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Horizontal line added below paragraph \(paragraphIndex) (style: \(style), color: #\(color), size: \(size))"
     }
 
     /// 設定避頭尾控制
+    /// Writes `<w:widowControl>` itself (#357). ooxml-swift has no typed field for it, so it goes
+    /// through `rawChildren`, like `<w:outlineLvl>` in `setOutlineLevel`. The value is always
+    /// spelled out: leaving the element away means "whatever the style says", not "off".
+    private static func setWidowControl(_ enable: Bool, on paragraph: inout Paragraph) {
+        paragraph.properties.rawChildren.removeAll { $0.name == "widowControl" }
+        paragraph.properties.rawChildren.append(
+            RawElement(name: "widowControl", xml: "<w:widowControl w:val=\"\(enable ? "1" : "0")\"/>"))
+    }
+
     private func setWidowOrphan(args: [String: Value]) async throws -> String {
         guard let docId = args["doc_id"]?.stringValue else {
             throw WordError.missingParameter("doc_id")
@@ -18156,9 +18364,6 @@ actor WordMCPServer {
 
         let enable = try optionalBool(args, "enable") ?? true
         let paragraphIndex = try optionalInt(args, "paragraph_index")
-
-        // 避頭尾在 OOXML 中是 <w:widowControl/>
-        // 這通常在段落或文件設定中
 
         if let pIndex = paragraphIndex {
             // 套用到指定段落
@@ -18173,11 +18378,11 @@ actor WordMCPServer {
 
             let actualIndex = paragraphIndices[pIndex]
             if case .paragraph(var para) = doc.body.children[actualIndex] {
-                // keepLines 是最接近的屬性（段落不分頁）
-                para.properties.keepLines = enable
+                Self.setWidowControl(enable, on: &para)
                 doc.body.children[actualIndex] = .paragraph(para)
             }
 
+            doc.markPartDirty("word/document.xml")
             try await storeDocument(doc, for: docId)
             return "Widow/orphan control \(enable ? "enabled" : "disabled") for paragraph \(pIndex)"
         } else {
@@ -18189,11 +18394,12 @@ actor WordMCPServer {
 
             for actualIndex in paragraphIndices {
                 if case .paragraph(var para) = doc.body.children[actualIndex] {
-                    para.properties.keepLines = enable
+                    Self.setWidowControl(enable, on: &para)
                     doc.body.children[actualIndex] = .paragraph(para)
                 }
             }
 
+            doc.markPartDirty("word/document.xml")
             try await storeDocument(doc, for: docId)
             return "Widow/orphan control \(enable ? "enabled" : "disabled") for all paragraphs"
         }
@@ -18229,6 +18435,7 @@ actor WordMCPServer {
             doc.body.children[actualIndex] = .paragraph(para)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Keep with next \(enable ? "enabled" : "disabled") for paragraph \(paragraphIndex)"
@@ -19306,14 +19513,12 @@ actor WordMCPServer {
             throw ToolRefusal("Invalid reference type. Valid options: \(validTypes.joined(separator: ", "))")
         }
 
-        // 交互參照使用 REF field
-        var result = "Cross-reference inserted at paragraph \(paragraphIndex)"
-        result += " (type: \(referenceType), target: \(referenceTarget), format: \(format)"
-        if includeHyperlink {
-            result += ", hyperlinked"
-        }
-        result += ")"
-        return result
+        // #310: the REF field was never written; the handler only composed
+        // a sentence saying it had been inserted. Fail honestly instead.
+        _ = (format, includeHyperlink)
+        throw ToolNotImplemented(
+            tool: "insert_cross_reference", issue: "#310",
+            missing: "a REF field ({ REF \(referenceTarget) … }) into paragraph \(paragraphIndex)")
     }
 
     /// 插入圖表目錄
@@ -19387,23 +19592,12 @@ actor WordMCPServer {
             throw WordError.invalidIndex(paragraphIndex)
         }
 
-        // 索引項目使用 XE field
-        // { XE "main entry:sub entry" \b \i \t "see also" }
-        var result = "Index entry marked: \"\(mainEntry)\""
-        if let sub = subEntry {
-            result += ":\"\(sub)\""
-        }
-        if let xref = crossReference {
-            result += " (see also: \(xref))"
-        }
-        if bold {
-            result += " [bold]"
-        }
-        if italic {
-            result += " [italic]"
-        }
-        result += " at paragraph \(paragraphIndex)"
-        return result
+        // #310: the XE field was never written; the handler only composed a
+        // sentence saying the entry had been marked. Fail honestly instead.
+        _ = (subEntry, crossReference, bold, italic)
+        throw ToolNotImplemented(
+            tool: "insert_index_entry", issue: "#310",
+            missing: "an XE field ({ XE \"\(mainEntry)\" }) into paragraph \(paragraphIndex)")
     }
 
     /// 插入索引
@@ -19466,23 +19660,13 @@ actor WordMCPServer {
         let paragraphIndex = try optionalInt(args, "paragraph_index")
         let noProofing = try optionalBool(args, "no_proofing") ?? false
 
-        // 語言設定需要在 RunProperties 中加入 <w:lang> 元素
-        // 目前 OOXMLSwift 的 RunProperties 沒有支援 language 屬性
-        // 需要擴展 ooxml-swift 來完整支援此功能
-
-        if let pIndex = paragraphIndex {
-            var result = "Language set to '\(language)' for paragraph \(pIndex)"
-            if noProofing {
-                result += " (proofing disabled)"
-            }
-            return result
-        } else {
-            var result = "Language set to '\(language)' for entire document"
-            if noProofing {
-                result += " (proofing disabled)"
-            }
-            return result
-        }
+        // #310: `<w:lang>` was never written (ooxml-swift's RunProperties
+        // has no language field); the handler answered "set" regardless.
+        // Fail honestly instead.
+        _ = (paragraphIndex, noProofing)
+        throw ToolNotImplemented(
+            tool: "set_language", issue: "#310",
+            missing: "<w:lang w:val=\"\(language)\"/> into the run properties (<w:rPr>) of the targeted text")
     }
 
     /// 設定段落不分頁
@@ -19514,6 +19698,7 @@ actor WordMCPServer {
             doc.body.children[actualIndex] = .paragraph(para)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Keep lines together \(enable ? "enabled" : "disabled") for paragraph \(paragraphIndex)"
@@ -19779,6 +19964,7 @@ actor WordMCPServer {
             doc.body.children[actualIndex] = .paragraph(para)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Page break before \(enable ? "enabled" : "disabled") for paragraph \(paragraphIndex)"
@@ -19865,6 +20051,7 @@ actor WordMCPServer {
             doc.body.children[actualIndex] = .paragraph(para)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Continuous section break inserted after paragraph \(paragraphIndex)"
@@ -19956,6 +20143,7 @@ actor WordMCPServer {
             doc.body.children[actualIndex] = .table(tbl)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Row added to table \(tableIndex) at position '\(position)'"
@@ -20009,6 +20197,7 @@ actor WordMCPServer {
             doc.body.children[actualIndex] = .table(tbl)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Column added to table \(tableIndex) at position '\(position)'"
@@ -20044,10 +20233,15 @@ actor WordMCPServer {
                 throw WordError.invalidIndex(rowIndex)
             }
 
+            // A table without rows is not a valid `<w:tbl>` (#357).
+            guard tbl.rows.count > 1 else {
+                throw ToolRefusal("delete_row_from_table: row \(rowIndex) is the only row of table \(tableIndex); use delete_table to remove the table")
+            }
             tbl.rows.remove(at: rowIndex)
             doc.body.children[actualIndex] = .table(tbl)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Row \(rowIndex) deleted from table \(tableIndex)"
@@ -20083,11 +20277,16 @@ actor WordMCPServer {
                 guard colIndex >= 0 && colIndex < tbl.rows[rowIdx].cells.count else {
                     throw WordError.invalidIndex(colIndex)
                 }
+                // A row without cells is not a valid `<w:tr>` (#357).
+                guard tbl.rows[rowIdx].cells.count > 1 else {
+                    throw ToolRefusal("delete_column_from_table: row \(rowIdx) of table \(tableIndex) has only one cell (a merged cell counts as one) and cannot be left without any; use delete_table to remove the whole table")
+                }
                 tbl.rows[rowIdx].cells.remove(at: colIndex)
             }
             doc.body.children[actualIndex] = .table(tbl)
         }
 
+        doc.markPartDirty("word/document.xml")
         try await storeDocument(doc, for: docId)
 
         return "Column \(colIndex) deleted from table \(tableIndex)"
@@ -20247,8 +20446,11 @@ actor WordMCPServer {
             throw WordError.invalidIndex(tableIndex)
         }
 
-        // 表格對齊需要在 <w:tblPr> 中設定 <w:jc>
-        return "Table \(tableIndex) alignment set to '\(alignment)'"
+        // #310: `<w:jc>` was never written into `<w:tblPr>`; the handler
+        // answered "set" after validating. Fail honestly instead.
+        throw ToolNotImplemented(
+            tool: "set_table_alignment", issue: "#310",
+            missing: "<w:jc w:val=\"\(alignment)\"/> into the table properties (<w:tblPr>) of table \(tableIndex)")
     }
 
     /// 設定儲存格垂直對齊
@@ -20290,8 +20492,11 @@ actor WordMCPServer {
             throw WordError.invalidIndex(col)
         }
 
-        // 儲存格垂直對齊需要在 <w:tcPr> 中設定 <w:vAlign>
-        return "Cell vertical alignment set to '\(alignment)' for table \(tableIndex), row \(row), col \(col)"
+        // #310: `<w:vAlign>` was never written into `<w:tcPr>`; the handler
+        // answered "set" after validating. Fail honestly instead.
+        throw ToolNotImplemented(
+            tool: "set_cell_vertical_alignment", issue: "#310",
+            missing: "<w:vAlign w:val=\"\(alignment)\"/> into the cell properties (<w:tcPr>) of table \(tableIndex), row \(row), col \(col)")
     }
 
     // MARK: - v3.3.0: Phase 2A — Theme tools (#28)
@@ -20984,12 +21189,14 @@ actor WordMCPServer {
         guard let docId = args["doc_id"]?.stringValue else {
             throw WordError.missingParameter("doc_id")
         }
-        guard let doc = openDocuments[docId] else {
+        guard openDocuments[docId] != nil else {
             throw WordError.documentNotFound(docId)
         }
-        let typedCommentCount = doc.comments.comments.count
-        // For MVP: report what would be synced based on typed model.
-        return "{\"added_extended\":0,\"added_ids\":0,\"removed_orphans\":0,\"typed_comment_count\":\(typedCommentCount)}"
+        // #310: nothing was ever compared or repaired; the handler answered
+        // with zeros, which read as "already in sync". Fail honestly.
+        throw ToolNotImplemented(
+            tool: "sync_extended_comments", issue: "#310",
+            missing: "the <w15:commentEx> (commentsExtended.xml) and <w16cid:commentId> (commentsIds.xml) entries the comments lack")
     }
 
     /// Parsed `<w15:person>` entry with full presenceInfo child.
@@ -22032,7 +22239,7 @@ actor WordMCPServer {
         }
         // R2 (LOW-MEDIUM, independent review of #138/#139/#140/#141/#235):
         // `insert_cross_reference`/`set_text_direction` are the other two
-        // stub tools with an index-shaped parameter — both got an upper
+        // not-implemented tools (#310) with an index-shaped parameter — both got an upper
         // bound so `Int.max` is rejected instead of reported as success.
         // This tool previously only checked the lower bound, leaving that
         // inconsistent. `doc.getAllSections()` always returns exactly one
